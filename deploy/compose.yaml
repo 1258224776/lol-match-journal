@@ -1,0 +1,144 @@
+name: lol
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  nginx:
+    image: docker.m.daocloud.io/library/nginx@sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5
+    restart: unless-stopped
+    mem_limit: 64m
+    memswap_limit: 96m
+    cpus: 0.5
+    pids_limit: 64
+    user: "101:101"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: ["nginx", "-g", "daemon off;"]
+    ports: ["80:8080", "127.0.0.1:18080:8081"]
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./web:/srv/www:ro
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+  backend:
+    image: lol-backend:0.1
+    restart: unless-stopped
+    mem_limit: 128m
+    memswap_limit: 192m
+    cpus: 1.0
+    pids_limit: 64
+    user: "65532:65532"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      GOMEMLIMIT: 96MiB
+      DATABASE_NAME: lol
+    secrets: [postgres_app, redis_password, api_token]
+    volumes:
+      - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
+      - ./backend/store.test:/app/store.test:ro
+    tmpfs:
+      - /tmp:size=8m,mode=1777
+    networks: [edge, data]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/server", "-healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging: *logging
+
+  postgres:
+    image: docker.m.daocloud.io/library/postgres@sha256:e80acae3f1109e8e4533618b594918936f2858c63afc7204c4773148a673add8
+    restart: unless-stopped
+    mem_limit: 384m
+    memswap_limit: 512m
+    cpus: 1.0
+    pids_limit: 96
+    shm_size: 64m
+    security_opt: [no-new-privileges:true]
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: postgres
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_admin
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --data-checksums"
+      TZ: Asia/Shanghai
+    secrets: [postgres_admin, postgres_app]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+      - ./postgres/init-app.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf"]
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+    stop_grace_period: 60s
+    logging: *logging
+
+  redis:
+    image: docker.m.daocloud.io/library/redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
+    restart: unless-stopped
+    mem_limit: 128m
+    memswap_limit: 192m
+    cpus: 0.5
+    pids_limit: 32
+    user: "999:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    secrets: [redis_password]
+    volumes:
+      - ./redis/redis.conf:/etc/redis/redis.conf:ro
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+      - /data:size=8m,mode=1777
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - 'umask 077; printf "include /etc/redis/redis.conf\nrequirepass %s\n" "$$(cat /run/secrets/redis_password)" > /tmp/redis-auth.conf; exec redis-server /tmp/redis-auth.conf'
+    networks: [data]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=$$(cat /run/secrets/redis_password) redis-cli ping | grep -qx PONG"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    logging: *logging
+
+networks:
+  edge:
+  data:
+    internal: true
+
+volumes:
+  postgres_data:
+
+secrets:
+  api_token:
+    file: ./secrets/api_token
+  postgres_admin:
+    file: ./secrets/postgres_admin
+  postgres_app:
+    file: ./secrets/postgres_app
+  redis_password:
+    file: ./secrets/redis_password

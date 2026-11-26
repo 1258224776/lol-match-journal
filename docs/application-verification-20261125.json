@@ -1,0 +1,9 @@
+{
+  "store_integration": true,
+  "http_auth_ingest_concurrency_queries_conflicts": true,
+  "public_api_closed_and_tunnel_api_ready": true,
+  "test_database_removed": true,
+  "production_matches": 0,
+  "tables": "guides,match_augments,match_participants,match_timelines,matches,sync_tasks",
+  "checked_at_utc": "2026-11-25T10:14:06.619977+00:00"
+}

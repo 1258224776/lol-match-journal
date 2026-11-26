@@ -1,0 +1,10 @@
+/dist/
+/tmp/
+/.env
+/.env.*
+!/.env.example
+*.log
+*.exe
+/data/
+/samples/private/
+/output/

@@ -1,0 +1,18 @@
+{
+  "go.useLanguageServer": true,
+  "go.toolsManagement.autoUpdate": false,
+  "[go]": {
+    "editor.defaultFormatter": "golang.go",
+    "editor.formatOnSave": true,
+    "editor.codeActionsOnSave": {
+      "source.organizeImports": "explicit"
+    }
+  },
+  "files.exclude": {
+    "dist": true
+  },
+  "files.watcherExclude": {
+    "**/dist/**": true,
+    "**/data/**": true
+  }
+}

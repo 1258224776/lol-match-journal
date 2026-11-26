@@ -1,0 +1,18 @@
+$ErrorActionPreference = 'Stop'
+$go = 'C:/Program Files/Go/bin/go.exe'
+$root = Split-Path -Parent $PSScriptRoot
+$savedOS = $env:GOOS; $savedArch = $env:GOARCH; $savedCGO = $env:CGO_ENABLED
+function Invoke-Go { & $go @args; if ($LASTEXITCODE -ne 0) { throw "Go failed: $args" } }
+Push-Location $root
+try {
+    New-Item -ItemType Directory -Force dist/release/backend | Out-Null
+    $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'
+    Invoke-Go test ./...
+    Invoke-Go vet ./...
+    Invoke-Go build -trimpath -ldflags '-s -w' -o dist/collector-windows-amd64.exe ./cmd/collector
+    $env:GOOS = 'linux'
+    Invoke-Go build -trimpath -ldflags '-s -w' -o dist/release/backend/server ./cmd/server
+    Invoke-Go test -c -o dist/release/backend/store.test ./internal/store
+    Copy-Item deploy/backend/Dockerfile dist/release/backend/Dockerfile -Force
+    Write-Output 'PASS: tests, vet, Windows collector and Linux server build.'
+} finally { $env:GOOS=$savedOS; $env:GOARCH=$savedArch; $env:CGO_ENABLED=$savedCGO; Pop-Location }
