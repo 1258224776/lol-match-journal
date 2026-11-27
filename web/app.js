@@ -1,27 +1,435 @@
-'use strict';
-const $=id=>document.getElementById(id);
-let token='',cursor='',activeFilters='',busy=false,detail=null;
-const secure=location.protocol==='https:'||['localhost','127.0.0.1','[::1]'].includes(location.hostname);
-const fmt=v=>v===null||v===undefined?'—':Number(v).toLocaleString('zh-CN',{maximumFractionDigits:1});
-const date=v=>v?new Date(v).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
-function notice(message,error=false){$('notice').textContent=message;$('notice').classList.toggle('error',error)}
-async function api(path){const response=await fetch('/api/v1/'+path,{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)});const data=await response.json();if(!response.ok)throw new Error(response.status===401?'访问令牌无效，请重新连接':response.status===429?'请求较频繁，请稍后再试':data.error||'暂时无法读取资料库');return data}
-const radar=echarts.init($('radar'));let timeline=null;
-const base={textStyle:{color:'#a4b3a9',fontFamily:'Segoe UI, Microsoft YaHei'},animation:false};
-function emptyChart(chart,text){chart.clear();chart.setOption({...base,title:{text,left:'center',top:'center',textStyle:{fontSize:13,fontWeight:400,color:'#a4b3a9'}}})}
-emptyChart(radar,'等待玩家数据');
-new ResizeObserver(()=>{radar.resize();timeline?.resize()}).observe(document.querySelector('main'));
-function filters(){const p=new URLSearchParams();for(const [id,key]of [['puuid','puuid'],['champion','champion_id'],['patch','patch'],['mode','mode']]){const value=$(id).value.trim();if(value)p.set(key,value)}return p.toString()}
-function cell(tr,value,cls){const td=document.createElement('td');td.textContent=value;if(cls)td.className=cls;tr.append(td);return td}
-function emptyList(text){$('match-list').replaceChildren();const box=document.createElement('div');box.className='empty';const h=document.createElement('h3');h.textContent=text;box.append(h);$('match-list').append(box)}
-async function matches(reset){const p=new URLSearchParams(activeFilters);p.set('limit','10');if(!reset&&cursor)p.set('cursor',cursor);const data=await api('matches?'+p);if(reset)$('match-list').replaceChildren();if(reset&&!data.items.length)emptyList('暂无符合筛选的对局');for(const m of data.items){const button=document.createElement('button');button.className='match-item';const left=document.createElement('span'),strong=document.createElement('strong'),small=document.createElement('small'),right=document.createElement('span');strong.textContent=m.mode+' · '+date(m.game_created_at);small.textContent=m.game_id+' / '+m.patch;right.textContent=Math.round(m.duration_seconds/60)+' 分钟 · '+m.participant_count+' 位玩家 ↗';left.append(strong,small);button.append(left,right);button.onclick=()=>showDetail(m.game_id);$('match-list').append(button)}cursor=data.next_cursor||'';$('more').hidden=!cursor}
-async function augments(){const p=new URLSearchParams(activeFilters);p.delete('puuid');p.set('min_samples',$('min-samples').value);const data=await api('augments?'+p);$('augment-body').replaceChildren();if(!data.items.length){const tr=document.createElement('tr');const td=cell(tr,'暂无符合条件的海克斯记录','table-empty');td.colSpan=4;$('augment-body').append(tr)}for(const a of data.items){const tr=document.createElement('tr');cell(tr,'海克斯 #'+a.augment_id);cell(tr,fmt(a.games));cell(tr,fmt(a.wins));const td=cell(tr,'');const bar=document.createElement('div');bar.className='win-rate';const meter=document.createElement('meter');meter.min=0;meter.max=100;meter.value=a.win_rate;meter.setAttribute('aria-label','胜率');bar.append(meter,document.createTextNode(fmt(a.win_rate)+'%'));td.append(bar);$('augment-body').append(tr)}}
-async function profile(){const p=new URLSearchParams(activeFilters),puuid=p.get('puuid');$('profile-values').replaceChildren();$('profile-games').textContent='—';if(!puuid){emptyChart(radar,'填写玩家标识后查看');$('profile-note').textContent='填写玩家标识，查看已采集指标的平均值。';return}p.delete('puuid');const d=await api('players/'+encodeURIComponent(puuid)+'/profile?'+p);$('profile-games').textContent=d.games+' 局 · '+d.wins+' 胜';const axes=[['击杀','kills',10,'/局'],['助攻','assists',20,'/局'],['英雄伤害','damage_per_minute',1500,'/分'],['承受伤害','taken_per_minute',2000,'/分'],['获得金币','gold_per_minute',1000,'/分'],['治疗','healing_per_minute',300,'/分']];for(const [label,key,,unit]of axes){const box=document.createElement('div'),value=document.createElement('strong');box.textContent=label+unit;value.textContent=fmt(d[key]);box.append(value);$('profile-values').append(box)}if(!d.games||axes.some(a=>d[a[1]]===null)){emptyChart(radar,d.games?'指标尚不完整，保留原始均值':'暂无该玩家的对局');$('profile-note').textContent='未采集到的指标显示“—”，不会按零分处理。';return}radar.clear();radar.setOption({...base,tooltip:{trigger:'item'},radar:{radius:'66%',indicator:axes.map(([name,key,max,unit])=>({name:name+unit,max:Math.max(max,d[key]*1.1)})),axisName:{color:'#a4b3a9',fontSize:11},splitArea:{show:false},splitLine:{lineStyle:{color:'#30403a'}},axisLine:{lineStyle:{color:'#30403a'}}},series:[{type:'radar',data:[{name:'场均 / 每分钟指标',value:axes.map(a=>d[a[1]])}],symbolSize:5,lineStyle:{color:'#d7ba7d',width:2},itemStyle:{color:'#d7ba7d'},areaStyle:{color:'#d7ba7d',opacity:.12}}]});$('profile-note').textContent='原始均值，坐标轴按各指标单位独立缩放，不代表能力评分。'}
-async function refresh(){if(busy)return;busy=true;$('apply').disabled=true;$('more').disabled=true;notice('正在读取对局资料…');activeFilters=filters();try{const d=await api('summary');$('total-matches').textContent=fmt(d.matches);$('total-players').textContent=fmt(d.players);$('total-augments').textContent=fmt(d.augment_choices);$('latest').textContent=date(d.latest_match);await Promise.all([matches(true),augments(),profile()]);notice(d.matches?'资料已更新。海克斯榜按英雄、版本和模式筛选，不限定玩家。':'资料库已连接，等待第一局真实数据。')}catch(e){notice(e.message,true)}finally{busy=false;$('apply').disabled=!token;$('more').disabled=false}}
-async function showDetail(id){try{detail=await api('matches/'+encodeURIComponent(id));$('detail-title').textContent=detail.game_id;$('detail-meta').textContent=detail.mode+' · '+date(detail.game_created_at)+' · '+detail.duration_seconds+' 秒';$('participants').replaceChildren();for(const p of detail.participants){const tr=document.createElement('tr');const td=cell(tr,p.puuid,'player-id');td.title=p.puuid;cell(tr,'#'+p.champion_id);cell(tr,p.is_win?'获胜':'未获胜',p.is_win?'result-win':'result-loss');cell(tr,[p.kills,p.deaths,p.assists].map(fmt).join(' / '));cell(tr,p.augments.map(a=>'#'+a.augment_id).join(' · ')||'未采集');$('participants').append(tr)}$('timeline-source').replaceChildren();for(const id of Object.keys(detail.timelines)){const o=document.createElement('option');o.value=id;o.textContent=id;$('timeline-source').append(o)}$('detail-dialog').showModal();if(!timeline)timeline=echarts.init($('timeline'));drawTimeline();requestAnimationFrame(()=>timeline.resize())}catch(e){notice(e.message,true)}}
-function drawTimeline(){const source=$('timeline-source').value,samples=detail?.timelines[source]||[];if(!samples.length){emptyChart(timeline,'这局尚无时间轴样本');$('timeline-note').textContent='时间轴只显示实际采集到的数据。';return}timeline.clear();timeline.setOption({...base,tooltip:{trigger:'axis'},legend:{data:['金币','生命值','等级'],textStyle:{color:'#a4b3a9'}},grid:{left:55,right:45,bottom:42,top:42},xAxis:{type:'category',name:'秒',data:samples.map(s=>s.second),axisLine:{lineStyle:{color:'#30403a'}}},yAxis:[{type:'value',splitLine:{lineStyle:{color:'#30403a'}}},{type:'value',name:'等级',splitLine:{show:false}}],series:[['金币','gold','#d7ba7d'],['生命值','health','#8dbca1'],['等级','level','#a4b3a9']].map(([name,key,color])=>({name,type:'line',showSymbol:false,connectNulls:false,yAxisIndex:key==='level'?1:0,data:samples.map(s=>s[key]??null),lineStyle:{color,width:2},itemStyle:{color}}))});$('timeline-note').textContent=samples.length+' 个采样点；仅代表所选采集者视角，缺失值保留为空。'}
-$('connect').onclick=()=>{$('auth-error').textContent='';$('auth-dialog').showModal()};$('close-auth').onclick=()=>$('auth-dialog').close();$('close-detail').onclick=()=>$('detail-dialog').close();$('timeline-source').onchange=drawTimeline;
-if(!secure){$('auth-help').textContent='当前为公网 HTTP 预览。请通过 SSH 隧道访问 localhost:18080，或配置 HTTPS 后连接；此页面禁止输入令牌。';$('token').disabled=true;$('auth-submit').disabled=true;notice('当前为页面预览。安全连接资料库后，才能读取真实战绩。')}
-$('auth-form').onsubmit=async e=>{e.preventDefault();if(!secure)return;token=$('token').value.trim();$('auth-submit').disabled=true;try{await api('summary');$('token').value='';$('auth-dialog').close();$('connect').textContent='切换访问令牌';await refresh()}catch(err){token='';$('auth-error').textContent=err.message}finally{$('auth-submit').disabled=false}};
-$('filters').onsubmit=e=>{e.preventDefault();if(token)refresh()};$('more').onclick=async()=>{$('more').disabled=true;try{await matches(false)}catch(e){notice(e.message,true)}finally{$('more').disabled=false}};$('min-samples').onchange=()=>{if(token)augments().catch(e=>notice(e.message,true))};
-fetch('/readyz',{signal:AbortSignal.timeout(10000)}).then(r=>{if(!r.ok)throw Error();$('health-dot').classList.add('live');$('health-label').textContent='服务已就绪'}).catch(()=>{$('health-label').textContent='服务暂不可用'});
+/* Production browser client. All account and match data comes from same-origin v2 APIs. */
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmt = (v, digits = 1) => v === null || v === undefined || !Number.isFinite(Number(v)) ? '—' : Number(v).toLocaleString('zh-CN', {maximumFractionDigits:digits});
+  const date = (v, full = false) => !v || Number.isNaN(Date.parse(v)) ? '—' : new Date(v).toLocaleString('zh-CN', full ? {year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'} : {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const short = v => String(v || '').length > 16 ? String(v).slice(0,8)+'…'+String(v).slice(-6) : String(v || '—');
+  const patchName = PatchLabels.name;
+  const patchOrder=(a,b)=>{const x=a.split('.').map(Number),y=b.split('.').map(Number);return y[0]-x[0]||y[1]-x[1];};
+  const numericPatches=()=>state.patches.filter(v=>/^\d+\.\d+$/.test(v)).sort(patchOrder);
+  const majorOf=v=>v==='all'||v==='unknown'?v:v.split('.')[0];
+  PatchLabels.ready.then(()=>{if(state.auth!=='checking')render();});
+  function renderVersions(){
+    const major=majorOf(state.version),majors=[...new Set(numericPatches().map(majorOf))];
+    const option=(value,label,selected)=>'<option value="'+esc(value)+'"'+(selected?' selected':'')+'>'+esc(label)+'</option>';
+    $('#majorVersionSelect').innerHTML=option('all','全部大版本',major==='all')+majors.map(v=>option(v,PatchLabels.major(v)+' 系列',major===v)).join('')+(state.patches.includes('unknown')?option('unknown','版本未知',major==='unknown'):'');
+    const patches=numericPatches().filter(v=>major==='all'||majorOf(v)===major),whole=major==='all'?'all':major==='unknown'?'unknown':major+'.*';
+    $('#versionSelect').innerHTML=option(whole,major==='all'?'全部小版本':patchName(whole),state.version===whole)+patches.map(v=>option(v,patchName(v),state.version===v)).join('');
+    $('#majorVersionSelect').disabled=state.loading;
+    $('#versionSelect').disabled=state.loading||major==='unknown';
+  }
+  const icons = {sync:'<path d="M20 7v5h-5"/><path d="M19.1 12a7.5 7.5 0 1 1-2.2-5.3L20 10"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',hex:'<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m12 7 4 2v6l-4 2-4-2V9z"/>',book:'<path d="M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3zM12 6v16"/>',user:'<circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',shield:'<path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6z"/><path d="m8 12 3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>'};
+  const icon = (name, size = 18) => `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">${icons[name] || icons.hex}</svg>`;
+  const state = {view:'dashboard', auth:'checking', user:null, csrf:'', accounts:[], account:'', version:'all', patches:[], matches:[], profile:null, insights:null, insightError:'', cursor:'', loading:false, moreBusy:false, allLoading:false, moreError:'', history:'all', error:'', profileError:'', matchError:'', authBusy:false, sync:null, syncError:'', syncCreating:false};
+  const expandedMatches=new Set();
+  const historyScroll=new Map();
+  let historyLoadRun=0;
+  const historyScope=()=>JSON.stringify([state.account,state.version,state.history]);
+  function rememberHistoryScroll(){const el=$('#matchList');if(el)historyScroll.set(el.dataset.scrollScope,el.scrollTop);}
+  let restoreSnapshot=null;
+  function saveNavigation(){if(!state.user?.id)return;try{sessionStorage.setItem('haidou.navigation.'+state.user.id,JSON.stringify({at:Date.now(),account:state.account,version:state.version,history:state.history,count:state.matches.length,scroll:scrollY,listScroll:$('#matchList')?.scrollTop||historyScroll.get(historyScope())||0,insightTab:InsightsUI.getTab(),expanded:[...expandedMatches]}));}catch{}}
+  function readNavigation(){try{const x=JSON.parse(sessionStorage.getItem('haidou.navigation.'+state.user.id)||'null');return x&&Date.now()-x.at<3600000&&typeof x.account==='string'&&typeof x.version==='string'?x:null;}catch{return null;}}
+  async function restoreHistory(){const x=restoreSnapshot;restoreSnapshot=null;if(!x||state.account!==x.account||state.version!==x.version)return;const scope=epoch;const count=Math.min(1000,Math.max(20,Number(x.count)||20));while(state.cursor&&state.matches.length<count){const before=state.matches.length;await loadMore();if(epoch!==scope||before===state.matches.length)return;}if(epoch!==scope)return;requestAnimationFrame(()=>{const el=$('#matchList');if(el){el.scrollTop=Math.max(0,Number(x.listScroll)||0);historyScroll.set(historyScope(),el.scrollTop);}window.scrollTo(0,Math.max(0,Number(x.scroll)||0));});}
+  const matchBrief=MatchBriefUI.create({
+    // GET still sends same-origin session credentials; handle 401 only for the current brief scope.
+    request:id=>api('matches/'+encodeURIComponent(id),{auth:false}),onUnauthorized:()=>expireSession()
+  });
+  function syncBriefScope(){if(matchBrief.setScope(state.auth==='signed-in'?state.user?.id:null,account()))expandedMatches.clear();}
+  function mountBriefs(){matchBrief.mount($('#viewContent'),state.matches);}
+  const brief=m=>matchBrief.content(m);
+  if(location.hash.startsWith('#invite=')) {
+    history.replaceState(null, '', location.pathname + location.search);
+  }
+  let epoch = 0, detailEpoch = 0, syncTimer = 0, syncEpoch = 0, syncStart = 0, syncDeadline = 0, syncFresh = false, confirmBusy = false;
+  let accountSessionVersion=0,companionUpdateBusy=false,honorRun=0;
+  let launchTicket = null, launchExpiryTimer = 0;
+  const account = () => state.accounts.find(a => a.id === state.account);
+  const accountName = a => a?.game_name ? a.game_name + (a.tag_line ? '#'+a.tag_line : '') : a ? '游戏账号 '+short(a.puuid) : '未绑定游戏账号';
+  const storedSync = () => { try { return sessionStorage.getItem('haidou.sync_id') || ''; } catch { return ''; } };
+  const saveSync = id => { try { if(id) sessionStorage.setItem('haidou.sync_id', id); else sessionStorage.removeItem('haidou.sync_id'); } catch { /* Recovery is optional when storage is blocked. */ } };
+  class APIError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code; } }
+  const statusMessages = {400:'请求信息不符合要求，请检查输入后重试。',401:'登录已失效，请重新登录。',403:'请求校验未通过，请刷新页面后重试。',404:'记录不存在、已过期或不属于当前账号。',409:'身份或数据状态冲突，请刷新后核对账号。',410:'本次请求已过期，请重新发起。',413:'提交内容过大，请缩小范围。',429:'请求较频繁，请稍后再试。',503:'服务暂时不可用，请稍后重试。'};
+  async function api(path, {method='GET', body, auth=true} = {}) {
+    const requestSessionVersion=accountSessionVersion;
+    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const headers = {Accept:'application/json'};
+      if(body !== undefined) headers['Content-Type'] = 'application/json';
+      if(method !== 'GET' && auth) headers['X-CSRF-Token'] = state.csrf;
+      const response = await fetch('/api/v2/'+path, {method, headers, credentials:'same-origin', cache:'no-store', body:body === undefined ? undefined : JSON.stringify(body), signal:controller.signal});
+      const data = await response.json().catch(() => null);
+      if(!response.ok) {
+        if(response.status === 401 && auth && state.auth === 'signed-in' && requestSessionVersion===accountSessionVersion) expireSession();
+        throw new APIError(statusMessages[response.status] || '请求未完成，请稍后重试。', response.status, data?.error);
+      }
+      if(data === null) throw new APIError('服务返回了无法读取的数据，请稍后重试。', 502);
+      return data;
+    } catch(error) {
+      if(error instanceof APIError) throw error;
+      throw new APIError(location.hostname === '127.0.0.1' ? '测试连接已断开，请双击桌面“打开海斗测试站”后刷新。' : error.name === 'AbortError' ? '请求超时，请检查网络后重试。' : '网络连接失败，请检查网络后重试。', 0);
+    } finally { clearTimeout(timeout); }
+  }
+  function expireSession() {
+    accountTools.reset();
+    state.insights=null;
+    stopHistoryLoading();stopPolling(); epoch++; detailEpoch++; state.csrf=''; state.user=null; state.auth='guest'; state.accounts=[]; state.account=''; state.matches=[]; state.profile=null; state.sync=null;state.patches=[];state.version='all';state.cursor='';state.error='';state.profileError='';state.matchError='';state.loading=false;
+    $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。');
+  }
+  function toast(message) { const box=document.createElement('div'); box.className='toast'; box.textContent=message; $('#toasts').append(box); setTimeout(()=>box.remove(),5500); }
+  function imageFailure(event) { if(event.target instanceof HTMLImageElement && event.target.classList.contains('data-image')) event.target.remove(); }
+  document.addEventListener('error', imageFailure, true);
+  const champion=(id,patch)=>GameUI.asset('champion',id,patch);
+  const portrait=(id,patch,extra='')=>GameUI.tile('champion',id,patch,{className:extra});
+  const items=(values,patch)=>GameUI.itemRow(values,patch);
+  const augments=(values,patch)=>GameUI.augmentRow(values,patch);
+  let profileChart=null;
+  const resizeProfile=()=>profileChart?.resize();
+  window.addEventListener('resize',resizeProfile);
+  function radarPanel(p){
+    const radar=p?.radar, dimensions=Array.isArray(radar?.dimensions)?radar.dimensions:[];
+    const axes=[['damage','输出'],['taken','承伤'],['participation','参团'],['gold','经济'],['healing_shielding','治疗护盾'],['control','控制']];
+    const valid=dimensions.some(d=>typeof d.score==='number');
+    return `<section class="panel radar-panel v4-radar"><div class="panel-head"><h2><span class="section-no">01 /</span> 六维表现</h2><span class="tag tag-lime">同局表现分位</span></div><div id="profileRadar" class="profile-radar" role="img" aria-label="六项同局表现分位图">${valid?'':'<div class="radar-empty"><span>⬡</span><strong>等待完整结算</strong><p>十人对应指标齐全后，才计入这一维度。</p></div>'}</div><div class="radar-score-grid">${axes.map(([key,label])=>{const d=dimensions.find(x=>x.key===key);return `<div><span>${esc(d?.label||label)}</span><strong class="num">${fmt(d?.score,1)}<small> / 100</small></strong><small>${fmt(d?.samples,0)} 场有效 · 均值 ${fmt(d?.raw_mean,1)} ${esc(d?.raw_unit||'')}</small></div>`;}).join('')}</div><details class="radar-method"><summary>这张图如何计算？</summary><p>每项取你在同局十人中的百分位，再对有效场次求平均。</p></details></section>`;
+  }
+  function drawRadar(){
+    profileChart?.dispose();profileChart=null;
+    const el=$('#profileRadar'),radar=state.profile?.radar;if(!el||!window.echarts||!Array.isArray(radar?.dimensions))return;
+    const axes=[['damage','输出'],['taken','承伤'],['participation','参团'],['gold','经济'],['healing_shielding','治疗护盾'],['control','控制']];
+    const dimensions=axes.map(([key,label])=>radar.dimensions.find(d=>d.key===key)||{key,label,score:null,samples:0});
+    if(dimensions.some(d=>typeof d.score!=='number')){el.innerHTML='<div class="radar-empty"><span>⬡</span><strong>部分维度待补齐</strong><p>可先查看下方各项均分。</p></div>';return;}
+    profileChart=echarts.init(el);profileChart.setOption({animation:false,textStyle:{fontFamily:'Microsoft YaHei'},radar:{radius:'64%',center:['50%','51%'],indicator:dimensions.map(d=>({name:d.label,max:100})),axisName:{color:'#111',fontSize:11,fontWeight:700},splitNumber:4,splitArea:{areaStyle:{color:['#fff','#f3f3eb']}},splitLine:{lineStyle:{color:'#aaa99e'}},axisLine:{lineStyle:{color:'#bbb'}},axisNameGap:10},series:[{type:'radar',symbol:'rect',symbolSize:6,lineStyle:{color:'#111',width:2},itemStyle:{color:'#111'},areaStyle:{color:'#00c2ff',opacity:.65},data:[{value:dimensions.map(d=>d.score),name:'同局表现分位'}]}]});
+  }
+  const infoBox = (title, message, action='refresh') => `<div class="empty-state"><span class="empty-symbol" aria-hidden="true">${icon('hex',38)}</span><h3>${esc(title)}</h3><p>${esc(message)}</p>${action ? `<button class="btn btn-lime" data-action="${action}">${action==='login'?'账号登录':action==='sync'?'同步我的战绩':'重试读取'} ${icon('arrow',15)}</button>` : ''}</div>`;
+  const headings = {dashboard:['PLAYER DASHBOARD','个人看板','把每一场海斗，变成下一场的底气。'],leaderboard:['AUGMENT LAB','海克斯胜率榜','整体环境、英雄细分、你的选择，分别看清。'],guides:['THE PLAYBOOK','海斗资料库','强化效果、英雄搭配、每个版本的改动。'],settings:['PLAYER SETTINGS','账号与同步','你的账号，你的数据，你决定何时同步。']};
+  let mountedPublicScope='', publicTab='';
+  function render() {
+    syncBriefScope();
+    rememberHistoryScroll();
+    profileChart?.dispose();profileChart=null;GameUI.hideTooltip();
+    const h=headings[state.view],publicView=['leaderboard','guides'].includes(state.view);
+    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${publicView?'GAME REFERENCE':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
+    $('#sessionButton').textContent=state.auth==='signed-in' ? '账号设置' : '账号登录';
+    $('#sessionButton').dataset.action=state.auth==='signed-in' ? 'account-settings' : 'login';
+    $('#connectionLabel').textContent=state.auth==='checking'?'正在检查登录状态…':state.auth==='signed-in'?'已登录 · 真实战绩资料':state.auth==='error'?'暂时无法连接服务':'登录后查看你的战绩';
+    $('#filterBar').hidden=(publicView&&publicTab!=='personal')||state.auth!=='signed-in'||!state.accounts.length;
+    $('#accountSelect').innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===state.account?' selected':''}>${esc(accountName(a))} · ${esc(a.platform_id)}</option>`).join('');
+    renderVersions();
+    $('#viewContent').setAttribute('aria-busy',String(state.loading||state.auth==='checking'));
+    const scope=publicView?JSON.stringify([state.view,state.user?.id||'',state.account,state.version,state.patches]):'';
+    if(!publicView||scope!==mountedPublicScope){
+      mountedPublicScope=scope;publicTab='';
+      InsightsUI.invalidate();PublicDataViews.invalidate();
+      $('#viewContent').innerHTML=state.view==='dashboard'?dashboard():state.view==='settings'?settings():PublicDataViews.shell();
+      if(publicView)PublicDataViews.mount({section:state.view,api,account:state.account,patch:state.version,patches:state.patches,navigate(view){if(['leaderboard','guides'].includes(view)){state.view=view;render();}},onTab(tab){publicTab=tab;$('#filterBar').hidden=tab!=='personal'||state.auth!=='signed-in'||!state.accounts.length;}});
+    }
+    setCompanionBusy(companionUpdateBusy);ComicUI.frame($('#viewContent'));const list=$('#matchList');if(list)list.scrollTop=historyScroll.get(historyScope())||0;if(state.view==='dashboard')drawRadar();mountBriefs();
+    document.querySelectorAll('[data-view]').forEach(b=>{const current=b.dataset.view===state.view;b.classList.toggle('active',current);if(b.closest('nav')) { if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }});
+  }
+  function guestPanel() {
+    return `<section class="panel welcome-panel"><div class="welcome-copy"><span class="tag tag-lime">YOUR GAME. YOUR RECORD.</span><h2>每一场尽兴，<br>都值得被记住<span>。</span></h2><p>登录网站，连接你的游戏账号。<br>把海克斯大乱斗的结算，留在自己的战绩室。</p><button class="btn btn-lime" data-action="login">账号登录 ${icon('arrow')}</button></div><div class="welcome-art" aria-hidden="true"><img src="/ui/hero.jpg" alt=""><span class="num">ONE MORE<br>GAME.</span></div></section><div class="onboard-grid"><article class="panel onboard-card"><b class="num">01</b><h3>登录网站</h3><p>使用站长提供的账号，进入你的战绩室。</p></article><article class="panel onboard-card"><b class="num">02</b><h3>一键发起同步</h3><p>先登录游戏客户端，再启动 Windows 同步器。</p></article><article class="panel onboard-card"><b class="num">03</b><h3>确认账号，查看战绩</h3><p>首次同步确认当前游戏身份，随后查看已入库的对局。</p></article></div>`;
+  }
+  function dashboard() {
+    if(state.auth==='checking') return '<div class="panel loading-state"><span class="loader"></span> 正在检查登录状态…</div>';
+    if(state.auth==='error') return `<section class="panel">${infoBox('暂时无法连接服务',state.error,'reconnect')}</section>`;
+    if(state.auth!=='signed-in') return guestPanel();
+    if(state.error) return `<section class="panel">${infoBox('暂时无法读取游戏账号',state.error)}</section>`;
+    if(state.loading && !state.account) return '<div class="panel loading-state"><span class="loader"></span> 正在读取游戏账号…</div>';
+    if(!state.accounts.length) return `<section class="panel first-sync"><div><span class="tag tag-lime">FIRST GAME STARTS HERE</span><h2>你的战绩室，<br>等第一场海斗入场。</h2><p>还没有绑定游戏账号。先在 Windows 上登录英雄联盟客户端，然后点击同步。检测到身份后，由你确认绑定。</p><button class="btn btn-lime" data-action="sync">${icon('sync',17)} 绑定账号并同步</button><a class="text-link" href="/downloads/haidou-setup.exe">${icon('download',16)} 下载 Windows 同步器</a></div><ol class="first-steps"><li><b class="num">01</b><span>安装同步器<small>只需安装一次，用于响应网页同步操作</small></span></li><li><b class="num">02</b><span>登录游戏客户端<small>留在客户端首页，退出正在进行的对局</small></span></li><li><b class="num">03</b><span>确认当前游戏身份<small>核对区服与游戏昵称</small></span></li></ol></section>`;
+    const p=state.profile,a=account(),games=p?.games,wins=p?.wins,rate=games>0?(wins/games*100):null;
+    const favorite=p?.favorite_champion,hero=favorite?champion(favorite.champion_id,state.version):null;
+    const heroArt=hero?.splash?`<img src="${esc(GameUI.local(hero.splash))}" alt="${esc(hero.name)}原画" class="profile-art">`:'';
+    return `<div class="dashboard-grid v4-dashboard"><section class="panel overview-panel" aria-label="个人数据概览"><div class="profile-cover favorite-cover">${heroArt}<div class="favorite-cover-content">${favorite?portrait(favorite.champion_id,state.version,'asset-portrait-large'):`<span class="profile-avatar generic-avatar">${icon('user',34)}</span>`}<div class="profile-text"><div class="eyebrow">PLAYER ONE / LET'S GO</div><h2>${esc(accountName(a))}</h2><div class="profile-meta">${esc(a?.platform_id)} <span>/</span> 海克斯大乱斗 <span>/</span> ${esc(patchName(state.version))}</div></div></div><div class="favorite-hero-note"><span class="num">YOUR MOST PLAYED</span><strong>${esc(hero?.name||'等待第一位拿手英雄')}</strong><span>${favorite?fmt(favorite.games,0)+' 场 · 当前筛选范围':'同步后自动选择最常用英雄'}</span></div></div><div class="profile-body"><div class="kpis"><div class="kpi"><div class="kpi-label">已收录对局 <span class="muted num">MATCHES</span></div><div class="kpi-number">${fmt(games,0)}<small>场</small></div><div class="kpi-foot">${p?fmt(wins,0)+' 胜 · '+fmt(games-wins,0)+' 负':'等待统计'}</div></div><div class="kpi"><div class="kpi-label">当前胜率 <span class="num">WIN RATE</span></div><div class="kpi-number">${fmt(rate)}<small>%</small></div><div class="kpi-foot">所选账号与版本范围</div></div><div class="kpi"><div class="kpi-label">完整结算 <span class="num">COMPLETE</span></div><div class="kpi-number">${fmt(p?.complete_games,0)}<small>场</small></div><div class="kpi-foot">10 人及必要字段完整</div></div></div><div class="range-note"><div><span>收录时间范围</span><strong class="num">${date(p?.earliest_match,true)} → ${date(p?.latest_match,true)}</strong></div><div><span>场均击杀 / 死亡 / 助攻</span><strong class="num">${fmt(p?.kills)} / ${fmt(p?.deaths)} / ${fmt(p?.assists)}</strong></div></div>${state.profileError?`<p class="inline-error">${esc(state.profileError)} <button class="text-link" data-action="refresh">重试</button></p>`:''}</div></section>${radarPanel(p)}${InsightsUI.dashboard(state.insights,state.insightError,state.account,p)}<section class="panel history-panel v4-history"><div class="panel-head"><h2><span class="section-no">02 /</span> 近期海斗战绩 <span class="tag">${esc(patchName(state.version))}</span></h2><div class="history-tools">${[['all','全部'],['win','胜利'],['loss','失败']].map(([id,name])=>`<button data-history="${id}" class="filter-chip ${state.history===id?'active':''}" aria-pressed="${state.history===id}">${name}</button>`).join('')}</div></div><div class="history-toolbar" id="historyControls">${historyControls()}</div><div id="matchList" class="history-scroll" role="region" aria-label="历史战绩，可在此区域内滚动" tabindex="0" data-scroll-scope="${esc(historyScope())}" data-rendered-count="${state.matches.length}">${historyContent()}</div><div class="history-footer"><span>在列表内滚动，接近底部自动加载下一批 · 点击对局查看完整结算</span></div></section><aside class="sidebar-stack"><section class="panel real-sync-note"><div class="panel-head"><h2><span class="section-no">03 /</span> 每场都值得复盘</h2>${icon('shield')}</div><div class="aside-copy"><h3>十人结算，完整展开。</h3><p>打开任意对局，比较伤害、承伤、经济与团队贡献；查看装备、符文和海克斯的实际选择。</p><button class="btn btn-lime" data-action="sync">${icon('sync',17)} 同步当前账号</button></div></section></aside></div>`;
+  }
+
+  function historyControls() {
+    const total=Number(state.profile?.games),known=Number.isFinite(total)&&state.profile!==null;
+    const count=state.matches.length,complete=!state.cursor&&!state.loading&&!state.matchError&&(!known||count>=total);
+    const progress=known?'已加载 '+count+' / '+total+' 场':'已加载 '+count+' 场';
+    return '<div class="history-progress" role="status"><strong class="num">'+progress+'</strong><small>'+(state.moreBusy?'正在读取下一批…':state.loading?'正在读取战绩…':complete?'当前版本范围已全部加载':state.history==='all'?'向下滚动自动续载，也可以直接加载全部':'胜负筛选仅显示已加载记录；加载全部可查看完整筛选结果')+'</small></div><div class="history-page-actions">'+(state.cursor?'<button class="btn btn-lime small" data-action="more"'+(state.moreBusy||state.allLoading?' disabled':'')+'>'+(state.moreBusy?'正在加载…':'加载更多 ↓')+'</button><button class="btn small" data-action="load-all"'+(state.moreBusy&&!state.allLoading?' disabled':'')+'>'+(state.allLoading?'停止连续加载':'加载全部')+'</button>':complete?'<span class="history-end">全部已加载 ✓</span>':!state.loading&&!state.matchError?'<button class="btn small" data-action="refresh">重新读取剩余记录 ↻</button>':'')+'</div>'+(state.moreError?'<p class="history-page-error" role="alert">'+esc(state.moreError)+' 点击“加载更多”重试。</p>':'');
+  }
+  function renderHistory() {
+    const list=$('#matchList'),controls=$('#historyControls');if(!list||!controls)return;
+    rememberHistoryScroll();const y=historyScroll.get(historyScope())||0;
+    const previous=Number(list.dataset.renderedCount)||0;
+    if(previous<state.matches.length){
+      const html=historyContent(previous);if(html){list.querySelector('.empty-state')?.remove();list.insertAdjacentHTML('beforeend',html);}
+      list.dataset.renderedCount=String(state.matches.length);
+      const max=Math.max(1,...state.matches.map(m=>Number(m.damage_to_champions)||0));
+      for(const meter of list.querySelectorAll('.comic-meter[data-damage]'))meter.firstElementChild.style.width=Math.min(100,Number(meter.dataset.damage)/max*100)+'%';
+    }
+    list.scrollTop=y;list.setAttribute('aria-busy',String(state.moreBusy));controls.innerHTML=historyControls();mountBriefs();
+  }
+  function stopHistoryLoading(){historyLoadRun++;state.allLoading=false;state.moreBusy=false;state.moreError='';}
+  function historyContent(offset=0) {
+    if(state.loading) return '<div class="loading-state"><span class="loader"></span> 正在读取战绩…</div>';
+    if(state.matchError) return infoBox('战绩暂时读取失败',state.matchError);
+    const matches=state.matches.slice(offset).filter(m=>state.history==='all'||(state.history==='win'?m.is_win:!m.is_win));
+    if(offset&&!matches.length)return '';
+    if(!matches.length) return infoBox(state.matches.length?'已加载记录中没有符合筛选的对局':'这个范围还没有战绩',state.matches.length?'切换到全部，或加载更多对局。':'尝试切换版本，或登录游戏后同步最近的结算。',state.matches.length?'':'sync');
+    const damageMax=Math.max(1,...state.matches.map(m=>Number(m.damage_to_champions)||0));
+    return matches.map(m=>{const c=champion(m.champion_id,m.patch),payload=m.payload||m,href='/match.html?'+new URLSearchParams({id:m.game_id,account_id:state.account});return `<article class="match v4-match"><a class="match-open" href="${esc(href)}" aria-label="查看${m.is_win?'胜利':'失败'}对局 ${esc(m.game_id)}"><span class="result-band${m.is_win?'':' loss'}"><span class="result-word">${m.is_win?'WIN':'LOSS'}</span><span class="result-cn">${m.is_win?'胜利':'失败'}</span><span class="result-patch">${esc(patchName(m.patch))}</span></span><span class="match-main"><span class="match-champion">${portrait(m.champion_id,m.patch)}<span><b>${esc(c.name)}</b><small>${date(m.game_created_at)}</small><small>${Math.floor((m.duration_seconds||0)/60)} 分 ${Math.floor((m.duration_seconds||0)%60)} 秒</small></span></span><span class="match-kda"><strong>${fmt(m.kills,0)}<i>/</i>${fmt(m.deaths,0)}<i>/</i>${fmt(m.assists,0)}</strong><small>${m.data_complete?'完整结算':'基础结算待补齐'}</small></span><span class="match-damage"><strong class="damage-value">${fmt(m.damage_to_champions,0)}</strong><span class="damage-label">英雄伤害</span><span class="comic-meter" data-damage="${Math.max(0,Number(m.damage_to_champions)||0)}" title="相对当前已加载对局的最高伤害" aria-hidden="true"><i style="width:${Math.min(100,Math.max(0,Number(m.damage_to_champions)||0)/damageMax*100)}%"></i></span></span><span class="match-open-label">完整结算 <b>→</b></span></span></a><button class="match-brief-toggle" data-brief="${esc(m.game_id)}" aria-expanded="${expandedMatches.has(m.game_id)}" aria-controls="brief-${esc(m.game_id)}">${expandedMatches.has(m.game_id)?'收起简报 ▴':'简报 ▾'}</button><div class="match-brief" data-match-brief="${esc(m.game_id)}" id="brief-${esc(m.game_id)}"${expandedMatches.has(m.game_id)?'':' hidden'}>${brief(m)}</div><div class="match-build-strip"><div><span class="build-label num">ITEMS / 装备</span>${items(m.items??payload.items,m.patch)}</div><div><span class="build-label num">AUGMENTS / 海克斯</span>${augments(payload.augments,m.patch)}</div></div></article>`;}).join('');
+  }
+
+  function settings() {
+    if(state.auth==='checking') return '<div class="panel loading-state">正在检查登录状态…</div>';
+    if(state.auth!=='signed-in') return `<section class="panel">${infoBox('先登录，管理你的战绩室','网站账号与游戏账号独立管理。登录后可查看绑定账号和同步状态。','login')}</section>`;
+    const job=state.sync, saved=storedSync();
+    return `<div class="sec-context"><span class="tag">YOUR ACCOUNT. YOUR DATA.</span><span>每个游戏账号独立记录，只有你决定何时同步。</span></div><div class="sec-settings-layout"><div class="sec-settings-main"><section class="panel sec-bound-panel"><div class="panel-head"><div><span class="sec-index num">01 /</span><h2>已绑定游戏账号</h2></div><span class="tag">${state.accounts.length} 个账号</span></div><div class="sec-account-list">${state.error?infoBox('账号暂时无法读取',state.error):state.loading&&!state.accounts.length?'<div class="loading-state">正在读取账号…</div>':state.accounts.length?state.accounts.map(a=>`<article class="sec-account-card${a.id===state.account?' is-selected':''}"><span class="generic-avatar sec-account-portrait">${icon('user',28)}</span><div class="sec-account-info"><div><h3>${esc(accountName(a))}</h3>${a.id===state.account?'<span class="sec-current-tag">当前账号</span>':''}</div><p>${esc(a.platform_id)} <span class="sec-confirmed">${icon('shield',12)} ${a.binding_method==='manual_confirmation'?'人工确认绑定':'已绑定'}</span></p><code title="${esc(a.puuid)}">PUUID ${esc(short(a.puuid))}</code><small class="muted">确认时间 ${date(a.confirmed_at,true)}</small></div><div class="sec-account-actions"><button class="text-link" data-account="${esc(a.id)}"${a.id===state.account?' disabled':''}>${a.id===state.account?'已选中':'切换账号 →'}</button><span class="muted tiny">解绑尚未开放</span></div></article>`).join(''):infoBox('还没有绑定游戏账号','登录游戏客户端，启动同步后确认当前身份。','sync')}</div><button class="sec-add-account" data-action="bind">${icon('user',17)} 绑定另一个游戏账号<span>先登录目标游戏账号，再进行身份确认 ${icon('arrow',15)}</span></button><div class="sec-shield-note">${icon('shield',23)}<div><strong>同步前核对账号</strong><p>确认网页所选账号与客户端登录账号一致。</p></div></div></section><section class="panel sec-receipts"><div class="panel-head"><div><span class="sec-index num">02 /</span><h2>本次同步状态</h2></div><span class="eyebrow">CURRENT SYNC</span></div><div class="receipt-content">${job?`<span class="tag ${job.state==='completed'?'tag-lime':''}">${esc(syncStateLabel(job))}</span><p>${esc(accountName(job.identity))}</p><div class="sync-counters"><span>已扫描<strong class="num">${fmt(job.scanned,0)}</strong></span><span>已上传<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>已跳过<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="muted">${esc(job.state==='completed'?stopText(job.stop_reason):job.state==='failed'?failureText(job):'这里只展示当前会话读取到的任务回执。')}</p><button class="text-link" data-action="resume-sync">查看本次状态 →</button>`:saved?'<p>检测到尚未读取的同步任务。</p><button class="btn" data-action="resume-sync">恢复查看同步状态</button>':'<p class="muted">本次会话尚未发起同步。同步后，这里会显示实际任务进度与结果。</p>'}</div></section></div><aside class="sec-settings-side"><section class="panel sec-download-panel"><span class="eyebrow">ONE SHOT. ZERO STAY.</span><h2>同步完，就下班。</h2><div class="sync-download-symbol">${icon('download',58)}<span class="num">WINDOWS<br>SYNC TOOL</span></div><p>按需启动，完成即退出。<br>让游戏拿回全部注意力。</p><ol class="sec-install-steps"><li><b class="num">01</b><span><strong>安装一次同步器</strong><small>注册网页唤起协议</small></span></li><li><b class="num">02</b><span><strong>登录游戏，点击同步</strong><small>首次使用需核对当前游戏身份</small></span></li><li><b class="num">03</b><span><strong>同步完成，自动退出</strong><small>仅保存客户端当前可返回的结算</small></span></li></ol><a href="/downloads/haidou-setup.exe" class="btn btn-dark">${icon('download',18)} 下载 Windows 同步器 <span class="num">.EXE</span></a><button class="usage-settings-link" data-account-tool="usage">查看使用介绍与常见问题 ↗</button></section><section class="panel sec-security-panel"><span class="eyebrow">KEEP IT PERSONAL</span><h2>网站账号</h2><div class="sec-security-row"><span>当前会话</span><strong>${esc(state.user?.username || '已登录')}</strong></div><div class="sec-security-row"><span>登录方式</span><strong>站长提供账号 · 密码登录</strong></div><div class="sec-security-row"><span>访问范围</span><strong>本人绑定账号</strong></div><div class="sec-security-actions"><button class="btn btn-lime" data-account-tool="password">修改密码 ${icon('shield',17)}</button><button class="btn" data-action="logout">退出登录 ${icon('arrow',17)}</button></div><p class="muted">忘记密码请联系站长；修改密码后需要重新登录，已保存的战绩会保留。</p></section></aside></div>`;
+  }
+  function query(cursor='',limit=20) { const q=new URLSearchParams({account_id:state.account,queue_id:'2400',limit:String(limit)});if(state.version!=='all')q.set('patch',state.version);if(cursor)q.set('cursor',cursor);return q.toString(); }
+  async function loadAccounts(preferred='') {
+    matchBrief.invalidate();
+    state.insights=null;
+    stopHistoryLoading();
+    const version=++epoch; state.loading=true;state.error='';state.matches=[];state.profile=null;state.cursor='';render();
+    try {
+      const data=await api('accounts'); if(version!==epoch)return;
+      state.accounts=Array.isArray(data.items)?data.items:[];
+      state.account=state.accounts.some(a=>a.id===(preferred||state.account))?(preferred||state.account):(state.accounts[0]?.id||'');
+      if(!state.account){state.patches=[];state.version='all';state.loading=false;render();return;}
+      await loadScope(true);
+    } catch(error){if(version!==epoch)return;state.loading=false;state.error=error.message;render();}
+  }
+  async function loadScope(loadPatches=false) {
+    stopHistoryLoading();
+    const version=++epoch;state.loading=true;state.matches=[];state.profile=null;state.insights=null;state.insightError='';state.cursor='';state.error='';state.matchError='';state.profileError='';render();
+    try {
+      if(loadPatches) {
+        const data=await api('patches?'+new URLSearchParams({account_id:state.account,queue_id:'2400'}));if(version!==epoch)return;
+        state.patches=(Array.isArray(data.items)?data.items:[]).filter(v=>typeof v==='string');
+        if(state.version!=='all'&&!state.patches.includes(state.version)&&!(state.version.endsWith('.*')&&numericPatches().some(p=>majorOf(p)===majorOf(state.version))))state.version='all';
+      }
+      const q=query(), results=await Promise.allSettled([api('profile?'+q),api('matches?'+q),api('insights?'+q)]);if(version!==epoch)return;
+      if(results[2].status==='fulfilled')state.insights=results[2].value;else state.insightError=results[2].reason.message;
+      if(results[0].status==='fulfilled') state.profile=results[0].value;else state.profileError=results[0].reason.message;
+      if(results[1].status==='fulfilled'){state.matches=results[1].value.items||[];state.cursor=results[1].value.next_cursor||'';}else state.matchError=results[1].reason.message;
+    } catch(error){if(version!==epoch)return;state.matchError=error.message;state.profileError=error.message;state.insightError=error.message;}
+    if(version===epoch){state.loading=false;render();}
+  }
+  async function loadMore() {
+    if(!state.cursor||state.moreBusy||state.loading)return false;
+    const version=epoch,cursor=state.cursor;state.moreBusy=true;state.moreError='';renderHistory();
+    try {
+      const data=await api('matches?'+query(cursor,50));if(version!==epoch)return false;
+      if(!Array.isArray(data.items)||data.next_cursor===cursor)throw new Error('分页没有继续前进，请稍后重试。');
+      const ids=new Set(state.matches.map(m=>m.game_id)),added=data.items.filter(m=>!ids.has(m.game_id));
+      if(!added.length&&data.next_cursor)throw new Error('暂时没有读到下一批记录，请稍后重试。');
+      state.matches.push(...added);state.cursor=data.next_cursor||'';return true;
+    } catch(error){if(version===epoch)state.moreError=error.message;return false;}
+    finally{if(version===epoch){state.moreBusy=false;renderHistory();}}
+  }
+  async function loadAllHistory(){
+    if(state.allLoading){historyLoadRun++;state.allLoading=false;renderHistory();return;}
+    if(!state.cursor||state.moreBusy||state.loading)return;
+    const run=++historyLoadRun,scope=epoch;state.allLoading=true;renderHistory();
+    try{while(run===historyLoadRun&&scope===epoch&&state.cursor){if(!await loadMore())break;await new Promise(resolve=>setTimeout(resolve,30));}}
+    finally{if(run===historyLoadRun&&scope===epoch){state.allLoading=false;renderHistory();}}
+  }
+  async function selectAccount(id) { if(!state.accounts.some(a=>a.id===id))return;state.account=id;state.version='all';state.history='all';await loadScope(true); }
+  async function initSession() {
+    state.auth='checking';state.error='';render();
+    try {const d=await api('auth/me',{auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user={id:d.user_id,username:d.username};state.auth='signed-in';restoreSnapshot=readNavigation();if(restoreSnapshot){InsightsUI.setTab(restoreSnapshot.insightTab);state.account=restoreSnapshot.account;state.version=restoreSnapshot.version;state.history=['all','win','loss'].includes(restoreSnapshot.history)?restoreSnapshot.history:'all';for(const id of restoreSnapshot.expanded||[])if(typeof id==='string')expandedMatches.add(id);}await loadAccounts();await restoreHistory();if(storedSync())resumeSync();}
+    catch(error){state.auth=error.status===401?'guest':'error';state.error=error.message;render();}
+  }
+  const loginButton=()=>'<span>登录并查看战绩</span>'+icon('arrow',16);
+  function openAuth() {
+    if(state.auth==='signed-in'){state.view='settings';render();return;}
+    if(!state.authBusy){$('#authError').textContent='';$('#authSubmit').innerHTML=loginButton();}
+    $('#authHelp').textContent='请使用站长提供的网站账号登录。';
+    $('#authDialog').showModal();
+  }
+  async function submitAuth(event) {
+    event.preventDefault();if(state.authBusy)return;
+    const body={username:$('#username').value.trim(),password:$('#password').value};
+    state.authBusy=true;$('#authSubmit').disabled=true;$('#authError').textContent='';$('#authSubmit').textContent='正在登录…';
+    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';$('#password').value='';$('#authDialog').close();await loadAccounts();if(storedSync())resumeSync();}
+    catch(error){$('#authError').textContent=error.status===401?'用户名或密码不正确，请重新输入。':error.message;}
+    finally{state.authBusy=false;$('#authSubmit').disabled=false;$('#authSubmit').innerHTML=loginButton();}
+  }
+  async function logout(button) {
+    button.disabled=true;
+    try{await api('auth/logout',{method:'POST',body:{}});accountSessionVersion++;saveSync('');state.sync=null;expireSession();$('#toasts').replaceChildren();toast('已退出网站登录。');}
+    catch(error){button.disabled=false;toast(error.message);}
+  }
+  const failures={game_unavailable:'未读取到可用的游戏客户端。请先登录英雄联盟，停留在客户端首页后重试。',identity_changed:'客户端游戏身份发生变化。请核对网页选中账号，并重新发起同步。',game_in_progress:'检测到正在进行的对局。请结束对局、回到客户端首页后重试。',binding_timeout:'等待绑定确认超时。请重新发起同步，并在网页确认游戏身份。',network_error:'同步器未能完成网络请求。已入库的数据会保留，请检查网络后重试。',unsupported_platform:'当前客户端区服暂不支持，请联系管理员检查适配。',invalid_data:'客户端返回的数据未通过校验。已保存记录会保留，请联系管理员检查。',conflict:'检测到身份或结算数据冲突，本次同步已停止。请核对账号后重试。',cancelled:'同步器已结束本次任务。可以重新发起同步。',internal_error:'同步器出现内部错误，请重新发起；若重复出现请联系管理员。'};
+  function failureText(job){return failures[job.message]||failures[job.reason]||failures[job.failure_reason]||'本次同步未完成。已保存数据会保留，请核对客户端状态后重试。';}
+  function stopText(reason){return ({caught_up:'已核对到上次同步的位置。',empty_page:'已读取到客户端本次返回的末页，客户端可访问的历史范围可能有限。',page_limit:'本次已达到分页上限。已读取的战绩已保存，不代表完整历史。',time_budget:'本次已达到运行时间上限。已读取的战绩已保存，可再次同步补齐。',repeated_page:'客户端返回了重复页面，本次读取已结束，已接收的战绩已保存。',partial:'本次只完成了部分记录。可重新同步，系统会识别已保存的对局。'})[reason]||'本次可读取的战绩已处理。可查看已入库记录，历史范围受客户端返回结果限制。';}
+  function effectiveSyncState(job){if(!job)return 'loading';if(['completed','failed','expired','paused','unavailable'].includes(job.state))return job.state;if(job.expires_at&&Date.parse(job.expires_at)<=Date.now())return 'expired';return job.state;}
+  function syncStateLabel(job){const status=effectiveSyncState(job);return ({loading:'读取同步状态',started:Number(job?.version)===0?'等待同步器启动':'同步器已启动',needs_binding:'请确认游戏身份',ready:'正在同步战绩',completed:'本次同步完成',failed:'本次同步失败',expired:'任务已过期',paused:'已暂停网页查询',unavailable:'任务已无法读取'})[status]||'等待同步器状态';}
+  function stopPolling(){clearTimeout(syncTimer);syncTimer=0;syncEpoch++;}
+  function clearLaunchTicket(){
+    clearTimeout(launchExpiryTimer);launchExpiryTimer=0;launchTicket=null;
+    document.querySelectorAll('[data-sync-launch]').forEach(el=>el.remove());
+  }
+  function hasLaunchTicket(){return launchTicket&&launchTicket.id===state.sync?.id&&Date.now()<launchTicket.expiresAt&&state.sync?.state==='started'&&Number(state.sync.version)===0;}
+  function drawSync(){
+    const job=state.sync, status=effectiveSyncState(job), noReceipt=job&&Number(job.version)===0&&Date.now()-syncStart>=10000&&status==='started';
+    if(launchTicket&&(!hasLaunchTicket()||status!=='started'))clearLaunchTicket();
+    const launchAction=hasLaunchTicket()?`<div class="launch-notice" data-sync-launch><a class="btn btn-lime" data-action="launch-sync" href="${esc(launchTicket.url)}">打开同步器 ↗</a><p>若自动启动未弹出提示，请直接点击上方按钮，再允许浏览器打开同步器。此启动票据 60 秒内有效。</p></div>`:'';
+    const focusAction=document.activeElement?.closest('#syncDialog [data-action]')?.dataset.action;
+    let main='';
+    if(state.syncCreating)main='<div class="loading-state"><span class="loader"></span> 正在建立本次同步任务…</div>';
+    else if(!job)main=`<p>${esc(state.syncError||'正在读取同步任务…')}</p>`;
+    else if(status==='needs_binding')main=`<span class="tag tag-lime">首次绑定 · 需要你确认</span><h3 class="sync-status-title">这是你当前登录的游戏账号吗？</h3><div class="binding-identity"><span class="generic-avatar">${icon('user',32)}</span><div><strong>${esc(accountName(job.identity))}</strong><span>区服：${esc(job.identity?.platform_id||'未提供')}</span><code>PUUID ${esc(short(job.identity?.puuid))}</code></div></div><p>请核对区服、游戏名与账号标识。确认后会将此游戏账号绑定到你的网站账号，并继续同步。</p><button class="btn btn-lime confirm-binding" data-action="confirm-binding"${confirmBusy?' disabled':''}>${confirmBusy?'正在确认…':'确认，这是我的游戏账号'}</button>`;
+    else if(status==='completed'){
+      const title=job.stop_reason==='caught_up'&&job.uploaded===0?'战绩已经是最新的':job.uploaded>0?`本次新增 ${fmt(job.uploaded,0)} 场战绩`:'本次同步已完成';
+      main=`<span class="tag tag-lime">SYNC COMPLETE</span><h3 class="sync-status-title">${esc(title)}</h3><p>${esc(stopText(job.stop_reason))}</p>${syncCounters(job)}<div class="sync-result">前往个人看板查看战绩。</div>`;
+    }
+    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${syncCounters(job)}`;
+    else if(status==='expired')main='<span class="tag">SESSION EXPIRED</span><h3 class="sync-status-title">本次同步任务已过期。</h3><p>已保存的战绩会保留。核对游戏客户端后，重新发起同步即可。</p>';
+    else if(status==='paused')main='<span class="tag">CHECK PAUSED</span><h3 class="sync-status-title">已达到本次网页查询时限。</h3><p>网页已停止轮询。你可以重新查看任务状态；关闭此窗口不会取消同步器正在执行的工作。</p>';
+    else if(status==='unavailable')main='<span class="tag">SESSION UNAVAILABLE</span><h3 class="sync-status-title">这条同步任务已无法读取。</h3><p>任务可能已过期或不属于当前登录账号。可以重新发起同步。</p>';
+    else main=`<div class="sync-step ${Number(job.version)>0?'done':'running'}"><span class="step-number num">01</span><div><h3>${Number(job.version)>0?'已收到同步器启动回执':'等待同步器启动回执'}</h3><small>浏览器可能会询问是否打开海斗同步器</small></div></div><div class="sync-step ${job.identity?'done':Number(job.version)>0?'running':''}"><span class="step-number num">02</span><div><h3>${job.identity?'已识别 '+esc(accountName(job.identity)):'读取当前游戏身份'}</h3><small>${job.identity?esc(job.identity.platform_id):'先在英雄联盟客户端登录目标游戏账号'}</small></div></div><div class="sync-step ${status==='ready'?'running':''}"><span class="step-number num">03</span><div><h3>${status==='ready'?'正在读取并保存战绩':'等待同步结算'}</h3><small>补齐缺失记录，保留已保存的对局</small></div></div>${status==='ready'?syncCounters(job):''}${launchAction}${noReceipt?`<div class="launch-notice"><strong>尚未收到启动回执</strong><p>${hasLaunchTicket()?'可以直接点击“打开同步器”再次尝试，无需新建任务。':'启动票据已过期或无法恢复，请重新发起同步。'} 也请检查浏览器的外部应用提示及游戏客户端。</p><a class="text-link" href="/downloads/haidou-setup.exe">下载 Windows 同步器 ↗</a><button class="text-link" data-action="retry-sync">重新发起 →</button></div>`:''}`;
+    $('#syncContent').innerHTML=`<div class="dialog-head"><div><span class="eyebrow">ONE SHOT. ZERO STAY.</span><h2 id="syncTitle">${state.syncCreating?'准备同步':esc(syncStateLabel(job))}</h2></div><button class="close-button" data-action="close-sync" aria-label="关闭同步状态">×</button></div><div class="dialog-body"><div class="sync-live" role="status" aria-live="polite">${state.syncCreating?'正在申请一次性启动票据':esc(syncStateLabel(job))}</div>${main}${state.syncError&&job?`<p class="inline-error" role="alert">${esc(state.syncError)}</p>`:''}<div class="dialog-actions"><button class="btn" data-action="close-sync">${status==='completed'?'查看战绩':'关闭状态窗口'}</button>${['failed','expired','unavailable'].includes(status)||(!job&&!state.syncCreating)?'<button class="btn btn-lime" data-action="retry-sync">重新发起同步 ↻</button>':status==='paused'?'<button class="btn btn-lime" data-action="resume-sync">重新查看状态 ↻</button>':''}</div><p class="sync-subnote">关闭窗口只停止网页查询，不会向同步器发送取消。${job?.expires_at?'任务有效期至 '+date(job.expires_at,true)+'。':''}</p></div>`;
+    if(focusAction){const same=[...$('#syncDialog').querySelectorAll('[data-action]')].find(b=>b.dataset.action===focusAction);same?.focus({preventScroll:true});}
+  }
+  function syncCounters(job){return `<div class="sync-counters"><span>扫描记录<strong class="num">${fmt(job.scanned,0)}</strong></span><span>读取页数<strong class="num">${fmt(job.pages,0)}</strong></span><span>上传记录<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>跳过记录<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="sync-subnote">任务进度计数，非数据库对局总数。</p>`;}
+  async function createSync(fresh=false) {
+    if(state.auth!=='signed-in'){openAuth();return;}if(state.syncCreating)return;
+    stopPolling();clearLaunchTicket();const current=syncEpoch;syncFresh=fresh;state.sync=null;state.syncError='';state.syncCreating=true;drawSync();if(!$('#syncDialog').open)$('#syncDialog').showModal();
+    try {
+      const body={queue_id:2400};if(!fresh&&state.account)body.account_id=state.account;
+      const requestedAt=Date.now(),ticket=await api('sync/tickets',{method:'POST',body});
+      if(typeof ticket.sync_id!=='string'||typeof ticket.ticket!=='string')throw new Error('服务返回的启动票据不完整，请重新发起。');
+      saveSync(ticket.sync_id);if(current!==syncEpoch||!$('#syncDialog').open)return;
+      syncStart=Date.now();syncDeadline=syncStart+10*60*1000;state.sync={id:ticket.sync_id,state:'started',version:0,expires_at:new Date(syncStart+10*60*1000).toISOString()};
+      launchTicket={id:ticket.sync_id,url:'haidou://sync?ticket='+encodeURIComponent(ticket.ticket),expiresAt:requestedAt+Math.min(60,Math.max(0,Number(ticket.expires_in)||60))*1000};
+      launchExpiryTimer=setTimeout(()=>{clearLaunchTicket();if($('#syncDialog').open)drawSync();},Math.max(0,launchTicket.expiresAt-Date.now()));
+      state.syncCreating=false;drawSync();
+      // This path runs only in response to the user's Sync / Retry click. Never on page load or polling.
+      try{if(hasLaunchTicket())window.location.assign('haidou://sync?ticket='+encodeURIComponent(ticket.ticket));}catch{state.syncError='浏览器未能自动打开外部应用。请直接点击“打开同步器”；需要时先安装同步器。';drawSync();}
+      pollSync(ticket.sync_id,current);
+    }catch(error){if(current!==syncEpoch)return;state.syncCreating=false;state.syncError=error.message;drawSync();}
+    finally{state.syncCreating=false;}
+  }
+  async function resumeSync(){
+    if(state.auth!=='signed-in'){openAuth();return;}const id=state.sync?.id||storedSync();if(!id){toast('本次会话没有可恢复的同步任务。');return;}
+    stopPolling();clearLaunchTicket();const current=syncEpoch;syncStart=Date.now();syncDeadline=syncStart+10*60*1000;state.syncError='';if(state.sync?.state==='paused')state.sync=null;drawSync();if(!$('#syncDialog').open)$('#syncDialog').showModal();await pollSync(id,current);
+  }
+  async function pollSync(id,current){
+    if(current!==syncEpoch||!$('#syncDialog').open)return;
+    if(Date.now()>=syncDeadline){state.sync={...(state.sync||{id}),state:'paused'};drawSync();return;}
+    try {
+      const job=await api('sync/'+encodeURIComponent(id));if(current!==syncEpoch||!$('#syncDialog').open)return;
+      // A polling response can arrive after a newer confirmation response.
+      if(state.sync?.id===job.id&&Number.isFinite(state.sync.version)&&job.version<state.sync.version){syncTimer=setTimeout(()=>pollSync(id,current),3000);return;}
+      const wasDone=state.sync?.id===job.id&&state.sync?.state==='completed';state.sync=job;state.syncError='';
+      const status=effectiveSyncState(job);if(status==='expired')state.sync={...job,state:'expired'};drawSync();if(state.view==='settings')render();
+      if(['completed','failed','expired'].includes(status)){if(status==='completed'&&!wasDone){await loadAccounts(job.account_id||state.account);toast(state.error||state.profileError||state.matchError?'同步任务已完成，网页数据暂未刷新，请稍后重试。':'同步完成，已刷新当前账号的数据。');}return;}
+    }catch(error){
+      if(current!==syncEpoch||!$('#syncDialog').open)return;
+      if(error.status===401)return;
+      if(error.status===404||error.status===410){state.sync={id,state:'unavailable'};state.syncError='';drawSync();return;}
+      state.syncError=error.message+' 正在尝试重新读取任务状态。';drawSync();
+    }
+    if(Date.now()>=syncDeadline){state.sync={...(state.sync||{id}),state:'paused'};drawSync();return;}
+    syncTimer=setTimeout(()=>pollSync(id,current),3000);
+  }
+  async function confirmBinding(){
+    if(confirmBusy||!state.sync?.id||effectiveSyncState(state.sync)!=='needs_binding')return;
+    const id=state.sync.id,current=syncEpoch;
+    confirmBusy=true;state.syncError='';drawSync();
+    try{const job=await api('sync/'+encodeURIComponent(id)+'/confirm',{method:'POST',body:{}});if(current!==syncEpoch||state.sync?.id!==id)return;if(!Number.isFinite(state.sync.version)||job.version>=state.sync.version)state.sync=job;state.syncError='';if($('#syncDialog').open)drawSync();}
+    catch(error){if(current!==syncEpoch)return;state.syncError=error.message;if($('#syncDialog').open)drawSync();}
+    finally{confirmBusy=false;if($('#syncDialog').open)drawSync();}
+  }
+  document.addEventListener('click',event=>{
+    const destination=event.target.closest('a.match-open,a[data-record-link]');if(destination)saveNavigation();
+    const briefButton=event.target.closest('[data-brief]');if(briefButton){const id=briefButton.dataset.brief,open=!expandedMatches.has(id);if(open)expandedMatches.add(id);else expandedMatches.delete(id);briefButton.setAttribute('aria-expanded',String(open));briefButton.textContent=open?'收起简报 ▴':'简报 ▾';const box=document.getElementById('brief-'+id);if(box)box.hidden=!open;if(open)mountBriefs();return;}
+    const briefRetry=event.target.closest('[data-brief-retry]');if(briefRetry){matchBrief.retry(state.matches.find(m=>m.game_id===briefRetry.dataset.briefRetry));return;}
+    const insightTab=event.target.closest('[data-insight-tab]');if(insightTab){const y=scrollY;InsightsUI.setTab(insightTab.dataset.insightTab);render();requestAnimationFrame(()=>scrollTo(0,y));return;}
+    const peer=event.target.closest('[data-peer]');if(peer){markFriend(peer);return;}
+    const honorButton=event.target.closest('[data-stranger-honor]');if(honorButton){detectStrangerHonor(honorButton);return;}
+    const launch=event.target.closest('a[data-action="launch-sync"]');
+    if(launch){if(!hasLaunchTicket()){event.preventDefault();clearLaunchTicket();drawSync();toast('启动票据已过期，请重新发起同步。');}return;}
+    const button=event.target.closest('button');if(!button||button.disabled)return;
+    if(button.dataset.view){historyLoadRun++;state.allLoading=false;state.view=button.dataset.view;render();return;}
+    if(button.dataset.history){state.history=button.dataset.history;render();return;}
+    if(button.dataset.account){selectAccount(button.dataset.account);return;}
+    switch(button.dataset.action){
+      case 'login':openAuth();break;
+      case 'account-settings':state.view='settings';render();break;
+      case 'close-auth':$('#authDialog').close();break;
+      case 'close-detail':detailEpoch++;$('#detailDialog').close();break;
+      case 'close-sync':stopPolling();clearLaunchTicket();$('#syncDialog').close();if(state.sync?.state==='completed'){state.view='dashboard';render();}break;
+      case 'sync':createSync(false);break;
+      case 'bind':createSync(true);break;
+      case 'retry-sync':createSync(syncFresh);break;
+      case 'resume-sync':resumeSync();break;
+      case 'confirm-binding':confirmBinding();break;
+      case 'more':loadMore();break;
+      case 'load-all':loadAllHistory();break;
+      case 'refresh':if(state.auth==='signed-in')loadAccounts();else initSession();break;
+      case 'reconnect':initSession();break;
+      case 'logout':logout(button);break;
+    }
+  });
+  function setCompanionBusy(busy){
+    document.querySelectorAll('[data-peer]').forEach(b=>b.disabled=busy);
+    const status=$('.friend-update-status');if(status)status.hidden=!busy;
+    const stamp=$('.stranger-stamp');
+    if(stamp)stamp.disabled=busy||state.loading||stamp.parentElement.getAttribute('aria-busy')==='true';
+  }
+  async function detectStrangerHonor(button){
+    const data=state.insights;
+    if(button.disabled||companionUpdateBusy||state.loading||state.auth!=='signed-in'||!data)return;
+    const generation=++honorRun,scope=epoch,session=accountSessionVersion;
+    const current=()=>generation===honorRun&&scope===epoch&&session===accountSessionVersion&&state.auth==='signed-in'&&data===state.insights;
+    FriendsUI.setHonor(data,{reason:'loading'});
+    try{
+      const result=await api('stranger-honor?'+query(),{auth:false});
+      if(!current())return;
+      const validRank=result?.reason==='ranked'&&Array.isArray(result.items)&&result.items.length>0&&result.items.every(p=>p&&Number.isInteger(p.games)&&p.games>=2);
+      if(!validRank&&!['no_matches','friends_unavailable'].includes(result?.reason))throw Error('检测结果不完整，请重试。');
+      FriendsUI.setHonor(data,result);
+    }catch(error){
+      if(!current())return;
+      if(error.status===401){expireSession();return;}
+      FriendsUI.setHonor(data,{reason:'error',message:error.message});
+    }
+  }
+  async function markFriend(button){
+    if(companionUpdateBusy||button.disabled)return;
+    honorRun++;FriendsUI.setHonor(state.insights,null);
+    companionUpdateBusy=true;setCompanionBusy(true);
+    const accountID=state.account,version=epoch,q=query(),wasOpen=$('.companion-list')?.open;
+    const current=()=>version===epoch&&accountID===state.account;
+    try{
+      await api('companions',{method:'POST',body:{account_id:accountID,puuid:button.dataset.peer,is_friend:button.dataset.friend==='true'}});
+      if(!current())return;
+      const d=await api('insights?'+q);if(!current())return;
+      state.insights=d;const y=scrollY;companionUpdateBusy=false;render();if(wasOpen&&$('.companion-list'))$('.companion-list').open=true;requestAnimationFrame(()=>scrollTo(0,y));
+    }catch(e){if(current())toast(e.message);}
+    finally{companionUpdateBusy=false;setCompanionBusy(false);}
+  }
+  document.addEventListener('scroll',event=>{
+    const list=event.target;if(list?.id!=='matchList'||!event.isTrusted||state.loading||state.moreBusy||state.allLoading||state.moreError||!state.cursor)return;
+    // Ignore scroll events produced by restoring the remembered position after a render.
+    const last=historyScroll.get(historyScope())||0,y=list.scrollTop;historyScroll.set(historyScope(),y);
+    if(y>last+1&&list.scrollHeight-y-list.clientHeight<120)loadMore();
+  },true);
+  window.addEventListener('pagehide',saveNavigation);
+  $('#authForm').addEventListener('submit',submitAuth);
+  $('#accountSelect').addEventListener('change',event=>selectAccount(event.target.value));
+  $('#majorVersionSelect').addEventListener('change',event=>{const v=event.target.value;state.version=v==='all'||v==='unknown'?v:v+'.*';state.history='all';loadScope();});
+  $('#versionSelect').addEventListener('change',event=>{state.version=event.target.value;state.history='all';loadScope();});
+  $('#syncDialog').addEventListener('close',()=>{stopPolling();clearLaunchTicket();});
+  $('#detailDialog').addEventListener('close',()=>{detailEpoch++;});
+  $('#authDialog').addEventListener('close',()=>{$('#password').value='';});
+  const accountTools=AccountTools.create({
+    request:body=>api('auth/password',{method:'POST',body}),
+    isAuthenticated:()=>state.auth==='signed-in',
+    sessionGeneration:()=>accountSessionVersion,
+    onLogin:openAuth,
+    onChanged(){passwordReauthenticate('密码已修改，请使用新密码重新登录。');},
+    onReauthenticate:passwordReauthenticate
+  });
+  function passwordReauthenticate(message){saveSync('');state.sync=null;expireSession();$('#toasts').replaceChildren();toast(message);openAuth();$('#authHelp').textContent=message;}
+  document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});
+  initSession();
+  Promise.resolve(window.HextechAssets?.ready()).then(()=>{
+    if(state.auth!=='checking'&&state.view==='dashboard')render();
+  }).catch(()=>{});
+})();

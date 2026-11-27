@@ -1,0 +1,491 @@
+{
+  "generatedAt": "2026-11-26T08:54:37Z",
+  "sourceGameVersion": "16.23.8406595+branch.releases-16-23.code.publictencent.content.release",
+  "samples": {
+    "matches": 933,
+    "patches": {
+      "16.23": 53,
+      "16.22": 78,
+      "16.21": 60,
+      "16.20": 52,
+      "16.19": 60,
+      "16.18": 29,
+      "16.17": 36,
+      "16.16": 19,
+      "16.12": 14,
+      "16.11": 73,
+      "16.10": 42,
+      "16.9": 6,
+      "16.8": 6,
+      "16.6": 15,
+      "16.5": 30,
+      "16.3": 70,
+      "16.2": 54,
+      "16.1": 90,
+      "15.24": 146
+    }
+  },
+  "coverage": {
+    "champion": {
+      "observedIDs": 173,
+      "mappedIDs": 173,
+      "missingIDs": [],
+      "catalogueEntries": 173
+    },
+    "item": {
+      "observedIDs": 203,
+      "mappedIDs": 203,
+      "missingIDs": [],
+      "catalogueEntries": 863
+    },
+    "augment": {
+      "observedIDs": 307,
+      "mappedIDs": 307,
+      "missingIDs": [],
+      "catalogueEntries": 600
+    },
+    "spell": {
+      "observedIDs": 8,
+      "mappedIDs": 8,
+      "missingIDs": [],
+      "catalogueEntries": 36
+    },
+    "rune": {
+      "observedIDs": 0,
+      "mappedIDs": 0,
+      "missingIDs": [],
+      "catalogueEntries": 103
+    }
+  },
+  "historicalMetadata": {
+    "16.23": {
+      "champion": {
+        "observed": 150,
+        "exactMetadata": 150
+      },
+      "item": {
+        "observed": 170,
+        "exactMetadata": 170
+      },
+      "augment": {
+        "observed": 225,
+        "exactMetadata": 225
+      },
+      "spell": {
+        "observed": 7,
+        "exactMetadata": 7
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.22": {
+      "champion": {
+        "observed": 162,
+        "exactMetadata": 162
+      },
+      "item": {
+        "observed": 177,
+        "exactMetadata": 177
+      },
+      "augment": {
+        "observed": 219,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.21": {
+      "champion": {
+        "observed": 158,
+        "exactMetadata": 158
+      },
+      "item": {
+        "observed": 182,
+        "exactMetadata": 182
+      },
+      "augment": {
+        "observed": 214,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 7,
+        "exactMetadata": 7
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.20": {
+      "champion": {
+        "observed": 154,
+        "exactMetadata": 154
+      },
+      "item": {
+        "observed": 171,
+        "exactMetadata": 171
+      },
+      "augment": {
+        "observed": 200,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.19": {
+      "champion": {
+        "observed": 157,
+        "exactMetadata": 157
+      },
+      "item": {
+        "observed": 173,
+        "exactMetadata": 173
+      },
+      "augment": {
+        "observed": 201,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.18": {
+      "champion": {
+        "observed": 120,
+        "exactMetadata": 120
+      },
+      "item": {
+        "observed": 162,
+        "exactMetadata": 162
+      },
+      "augment": {
+        "observed": 189,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.17": {
+      "champion": {
+        "observed": 129,
+        "exactMetadata": 129
+      },
+      "item": {
+        "observed": 162,
+        "exactMetadata": 162
+      },
+      "augment": {
+        "observed": 184,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 7,
+        "exactMetadata": 7
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.16": {
+      "champion": {
+        "observed": 109,
+        "exactMetadata": 109
+      },
+      "item": {
+        "observed": 148,
+        "exactMetadata": 148
+      },
+      "augment": {
+        "observed": 163,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 6,
+        "exactMetadata": 6
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.12": {
+      "champion": {
+        "observed": 90,
+        "exactMetadata": 90
+      },
+      "item": {
+        "observed": 143,
+        "exactMetadata": 143
+      },
+      "augment": {
+        "observed": 148,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 6,
+        "exactMetadata": 6
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.11": {
+      "champion": {
+        "observed": 157,
+        "exactMetadata": 157
+      },
+      "item": {
+        "observed": 176,
+        "exactMetadata": 176
+      },
+      "augment": {
+        "observed": 190,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.10": {
+      "champion": {
+        "observed": 143,
+        "exactMetadata": 143
+      },
+      "item": {
+        "observed": 171,
+        "exactMetadata": 171
+      },
+      "augment": {
+        "observed": 188,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 7,
+        "exactMetadata": 7
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.9": {
+      "champion": {
+        "observed": 53,
+        "exactMetadata": 53
+      },
+      "item": {
+        "observed": 95,
+        "exactMetadata": 95
+      },
+      "augment": {
+        "observed": 107,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 6,
+        "exactMetadata": 6
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.8": {
+      "champion": {
+        "observed": 45,
+        "exactMetadata": 45
+      },
+      "item": {
+        "observed": 101,
+        "exactMetadata": 101
+      },
+      "augment": {
+        "observed": 96,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 6,
+        "exactMetadata": 6
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.6": {
+      "champion": {
+        "observed": 89,
+        "exactMetadata": 89
+      },
+      "item": {
+        "observed": 145,
+        "exactMetadata": 145
+      },
+      "augment": {
+        "observed": 157,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.5": {
+      "champion": {
+        "observed": 123,
+        "exactMetadata": 123
+      },
+      "item": {
+        "observed": 150,
+        "exactMetadata": 150
+      },
+      "augment": {
+        "observed": 174,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.3": {
+      "champion": {
+        "observed": 155,
+        "exactMetadata": 155
+      },
+      "item": {
+        "observed": 177,
+        "exactMetadata": 177
+      },
+      "augment": {
+        "observed": 185,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.2": {
+      "champion": {
+        "observed": 154,
+        "exactMetadata": 154
+      },
+      "item": {
+        "observed": 166,
+        "exactMetadata": 166
+      },
+      "augment": {
+        "observed": 150,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "16.1": {
+      "champion": {
+        "observed": 164,
+        "exactMetadata": 164
+      },
+      "item": {
+        "observed": 174,
+        "exactMetadata": 174
+      },
+      "augment": {
+        "observed": 155,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    },
+    "15.24": {
+      "champion": {
+        "observed": 166,
+        "exactMetadata": 166
+      },
+      "item": {
+        "observed": 178,
+        "exactMetadata": 178
+      },
+      "augment": {
+        "observed": 156,
+        "exactMetadata": 0
+      },
+      "spell": {
+        "observed": 8,
+        "exactMetadata": 8
+      },
+      "rune": {
+        "observed": 0,
+        "exactMetadata": 0
+      }
+    }
+  },
+  "limitations": [
+    "Current icon and splash artwork may be used for historical records; iconSourceVersion identifies it.",
+    "Augment source has no description text. Effects are not invented.",
+    "No player identifiers, credentials, raw matches, or per-match details are included."
+  ],
+  "validation": {
+    "referencedImages": 1430,
+    "validImages": 1430,
+    "failedDownloads": [],
+    "imageBytes": 8504568
+  }
+}

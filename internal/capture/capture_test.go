@@ -1,9 +1,31 @@
 package capture
 
 import (
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strconv"
 	"testing"
 )
+
+func TestGetQueryPreservesPaginationAndCredentials(t *testing.T) {
+	s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, password, ok := r.BasicAuth()
+		if !ok || user != "riot" || password != "private" || r.URL.Path != "/history" || r.URL.Query().Get("begIndex") != "20" || r.URL.Query().Get("endIndex") != "39" {
+			t.Error("request did not preserve path, query, or authentication")
+		}
+		w.Write([]byte(`{"accessToken":"private","gameId":9007199254740993}`))
+	}))
+	defer s.Close()
+	u, _ := url.Parse(s.URL)
+	port, _ := strconv.Atoi(u.Port())
+	b, err := GetQuery(context.Background(), Client(), port, "/history", url.Values{"begIndex": {"20"}, "endIndex": {"39"}}, "private")
+	if err != nil || string(b) != `{"accessToken":"[REDACTED]","gameId":9007199254740993}` {
+		t.Fatalf("unexpected sanitized response: %s, %v", b, err)
+	}
+}
 
 func TestGameIDNoPrecisionLoss(t *testing.T) {
 	id, e := GameID([]byte(`{"gameData":{"gameId":9007199254740993}}`))

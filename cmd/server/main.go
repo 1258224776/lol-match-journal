@@ -7,11 +7,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 	"log/slog"
-	"lol.local/arena/internal/api"
-	"lol.local/arena/internal/store"
+	"lol.local/arena/internal/backend"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -99,17 +99,16 @@ func run() error {
 	if e = ready(start); e != nil {
 		return e
 	}
-	repo := &store.Store{Pool: db}
+	repo := &backend.Store{Pool: db}
 	if e = repo.Migrate(start); e != nil {
 		return e
 	}
-	// Redis TIME makes the shared token bucket independent of application clocks.
-	bucket := redis.NewScript(`local t=redis.call('TIME');local now=tonumber(t[1])+tonumber(t[2])/1000000;local b=redis.call('HMGET',KEYS[1],'tokens','at');local tokens=math.min(60,(tonumber(b[1]) or 60)+math.max(0,now-(tonumber(b[2]) or now)));local ok=0;if tokens>=1 then tokens=tokens-1;ok=1 end;redis.call('HSET',KEYS[1],'tokens',tokens,'at',now);redis.call('EXPIRE',KEYS[1],120);return ok`)
-	limiter := func(c context.Context) (bool, error) {
-		n, e := bucket.Run(c, cache, []string{"lol:api:" + cfg.ConnConfig.Database + ":bucket"}).Int()
-		return n == 1, e
+	secureCookies, e := strconv.ParseBool(env("COOKIE_SECURE", "true"))
+	if e != nil {
+		return fmt.Errorf("invalid COOKIE_SECURE: %w", e)
 	}
-	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: api.New(repo, token, ready, limiter), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	sessions := backend.NewSessions(cache, "lol:v2:"+cfg.ConnConfig.Database)
+	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: backend.NewHandler(repo, sessions, token, ready, secureCookies), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	errors := make(chan error, 1)
 	go func() { slog.Info("server listening", "address", srv.Addr); errors <- srv.ListenAndServe() }()
 	select {

@@ -8,3 +8,6 @@
 /data/
 /samples/private/
 /output/
+/.playwright-cli/
+__pycache__/
+/web/data-catalog/

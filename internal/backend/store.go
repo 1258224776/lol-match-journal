@@ -1,0 +1,181 @@
+package backend
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	legacy "lol.local/arena/internal/store"
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+type Store struct{ Pool *pgxpool.Pool }
+
+var _ Repository = (*Store)(nil)
+
+func (s *Store) Migrate(ctx context.Context) error {
+	if err := (&legacy.Store{Pool: s.Pool}).Migrate(ctx); err != nil {
+		return err
+	}
+	tx, err := s.Pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(782346129)"); err != nil {
+		return err
+	}
+	if _, err = tx.Exec(ctx, `CREATE TABLE IF NOT EXISTS backend_migrations(version text PRIMARY KEY,checksum text NOT NULL,applied_at timestamptz NOT NULL DEFAULT now())`); err != nil {
+		return err
+	}
+	entries, err := migrations.ReadDir("migrations")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		body, e := migrations.ReadFile("migrations/" + entry.Name())
+		if e != nil {
+			return e
+		}
+		hash := sha256.Sum256(body)
+		checksum := hex.EncodeToString(hash[:])
+		var recorded string
+		e = tx.QueryRow(ctx, "SELECT checksum FROM backend_migrations WHERE version=$1", entry.Name()).Scan(&recorded)
+		if e == nil {
+			if recorded != checksum {
+				return fmt.Errorf("migration checksum mismatch: %s", entry.Name())
+			}
+			continue
+		}
+		if !errors.Is(e, pgx.ErrNoRows) {
+			return e
+		}
+		if _, e = tx.Exec(ctx, string(body)); e != nil {
+			return fmt.Errorf("migration %s: %w", entry.Name(), e)
+		}
+		if _, e = tx.Exec(ctx, "INSERT INTO backend_migrations(version,checksum) VALUES($1,$2)", entry.Name(), checksum); e != nil {
+			return e
+		}
+	}
+	return tx.Commit(ctx)
+}
+func dbError(err error) error {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	var pg *pgconn.PgError
+	if errors.As(err, &pg) && pg.Code == "23505" {
+		return ErrConflict
+	}
+	return err
+}
+func newID() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]{2,31}$`)
+
+func (s *Store) CreateUser(ctx context.Context, name, hash string) (User, error) {
+	name = strings.ToLower(strings.TrimSpace(name))
+	if !usernamePattern.MatchString(name) || hash == "" || len(hash) > 1024 {
+		return User{}, ErrInvalid
+	}
+	id, err := newID()
+	if err != nil {
+		return User{}, err
+	}
+	u := User{ID: id, Username: name, PasswordHash: hash, AuthVersion: 1}
+	_, err = s.Pool.Exec(ctx, "INSERT INTO users(id,username,password_hash) VALUES($1,$2,$3)", id, name, hash)
+	return u, dbError(err)
+}
+func (s *Store) UserByName(ctx context.Context, name string) (User, error) {
+	var u User
+	err := s.Pool.QueryRow(ctx, "SELECT id,username,password_hash,auth_version FROM users WHERE username=$1", strings.ToLower(strings.TrimSpace(name))).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.AuthVersion)
+	return u, dbError(err)
+}
+func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
+	var u User
+	err := s.Pool.QueryRow(ctx, "SELECT id,username,password_hash,auth_version FROM users WHERE id=$1", id).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.AuthVersion)
+	return u, dbError(err)
+}
+
+// ChangePassword commits the new hash and revokes every previous authentication
+// snapshot in the same database update. A concurrent password change cannot win
+// with a hash that was verified before the first change committed.
+func (s *Store) ChangePassword(ctx context.Context, id, expectedHash, newHash string) error {
+	if id == "" || expectedHash == "" || newHash == "" || len(expectedHash) > 1024 || len(newHash) > 1024 || expectedHash == newHash {
+		return ErrInvalid
+	}
+	result, err := s.Pool.Exec(ctx, "UPDATE users SET password_hash=$3,auth_version=auth_version+1 WHERE id=$1 AND password_hash=$2", id, expectedHash, newHash)
+	if err != nil {
+		return dbError(err)
+	}
+	if result.RowsAffected() != 1 {
+		return ErrConflict
+	}
+	return nil
+}
+
+const accountColumns = "id,user_id,platform_id,puuid,game_name,tag_line,binding_method,confirmed_at"
+
+func scanAccount(row pgx.Row) (Account, error) {
+	var a Account
+	err := row.Scan(&a.ID, &a.UserID, &a.PlatformID, &a.PUUID, &a.GameName, &a.TagLine, &a.BindingMethod, &a.ConfirmedAt)
+	return a, dbError(err)
+}
+func (s *Store) Account(ctx context.Context, user, id string) (Account, error) {
+	return scanAccount(s.Pool.QueryRow(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 AND id=$2", user, id))
+}
+func (s *Store) FindAccount(ctx context.Context, user string, i Identity) (Account, error) {
+	return scanAccount(s.Pool.QueryRow(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 AND platform_id=$2 AND puuid=$3", user, i.PlatformID, i.PUUID))
+}
+func (s *Store) ListAccounts(ctx context.Context, user string) ([]Account, error) {
+	result := []Account{}
+	rows, err := s.Pool.Query(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 ORDER BY confirmed_at,id", user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		a, e := scanAccount(rows)
+		if e != nil {
+			return nil, e
+		}
+		result = append(result, a)
+	}
+	return result, rows.Err()
+}
+func (s *Store) BindAccount(ctx context.Context, user string, i Identity) (Account, error) {
+	if !platformPattern.MatchString(i.PlatformID) || !identityPattern.MatchString(i.PUUID) || len(i.GameName) > 128 || len(i.TagLine) > 64 {
+		return Account{}, ErrInvalid
+	}
+	id, err := newID()
+	if err != nil {
+		return Account{}, err
+	}
+	// Updating labels is allowed only for the existing owner. A conflicting owner
+	// produces no RETURNING row, with no change to either owner's binding.
+	row := s.Pool.QueryRow(ctx, `INSERT INTO user_game_accounts(id,user_id,platform_id,puuid,game_name,tag_line) VALUES($1,$2,$3,$4,$5,$6)
+ ON CONFLICT(platform_id,puuid) DO UPDATE SET game_name=EXCLUDED.game_name,tag_line=EXCLUDED.tag_line
+ WHERE user_game_accounts.user_id=EXCLUDED.user_id RETURNING `+accountColumns, id, user, i.PlatformID, i.PUUID, i.GameName, i.TagLine)
+	a, err := scanAccount(row)
+	if errors.Is(err, ErrNotFound) {
+		return Account{}, ErrConflict
+	}
+	return a, err
+}

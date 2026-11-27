@@ -1,0 +1,7 @@
+.user-notice { text-align: left; font-size: 13px; line-height: 1.7; }
+.user-notice summary { cursor: pointer; width: fit-content; font-weight: 800; padding-block: 5px; }
+.user-notice p { margin: 7px 0; max-width: 68ch; color: inherit; }
+.user-notice a { color: inherit; text-decoration: underline; }
+.user-notice summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+#authDialog [data-user-notice] { margin-top: 12px; border-top: 1px solid #bbb; }
+.report-footer [data-user-notice] { min-width: 8em; }

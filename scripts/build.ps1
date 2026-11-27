@@ -10,9 +10,11 @@ try {
     Invoke-Go test ./...
     Invoke-Go vet ./...
     Invoke-Go build -trimpath -ldflags '-s -w' -o dist/collector-windows-amd64.exe ./cmd/collector
+    Invoke-Go build -trimpath -ldflags '-s -w -H windowsgui' -o dist/haidou-setup.exe ./cmd/syncer
     $env:GOOS = 'linux'
     Invoke-Go build -trimpath -ldflags '-s -w' -o dist/release/backend/server ./cmd/server
     Invoke-Go test -c -o dist/release/backend/store.test ./internal/store
+    Invoke-Go test -c -o dist/release/backend/backend.test ./internal/backend
     Copy-Item deploy/backend/Dockerfile dist/release/backend/Dockerfile -Force
-    Write-Output 'PASS: tests, vet, Windows collector and Linux server build.'
+    Write-Output 'PASS: tests, vet, Windows one-shot sync tool, collector and Linux server build.'
 } finally { $env:GOOS=$savedOS; $env:GOARCH=$savedArch; $env:CGO_ENABLED=$savedCGO; Pop-Location }

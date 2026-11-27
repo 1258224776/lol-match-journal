@@ -1,0 +1,26 @@
+[Unit]
+Description=Refresh Tencent League of Legends announcements
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=haidou-data
+Group=haidou-data
+WorkingDirectory=/opt/lol
+ExecStart=/opt/lol/tools/haidou-data announcements -out /opt/lol/web/data-catalog/announcements -concurrency 2 -interval 350ms -deadline 35m -request-timeout 45s
+TimeoutStartSec=36min
+Nice=10
+CPUQuota=30%
+MemoryMax=128M
+TasksMax=24
+Environment=GOMEMLIMIT=80MiB
+Environment=GOGC=75
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/lol/web/data-catalog/announcements
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0022
+

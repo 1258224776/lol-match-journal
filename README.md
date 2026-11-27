@@ -1,20 +1,30 @@
-# 局录 · LOL 对局资料库
+# 海斗数据 · HEXTECH DATA
 
-本项目使用 Go 开发 Windows 采集器与 Linux 后端，前端使用原生 HTML/CSS/JavaScript 和 Apache ECharts。
-基础版本已部署：六表结构、鉴权上报、战绩/海克斯统计/个人指标接口和页面已接通。Windows 工具当前用于实战留样，尚未实现真实字段适配与自动上传。
+本项目使用 Go 开发 Windows 一次性同步工具与 Linux 后端，前端使用原生 HTML/CSS/JavaScript 和 Apache ECharts。
+当前测试版 0.10 支持一次性 Windows 战绩同步、十人结算、六维表现图、同队伙伴统计与分版本的海斗资料库。站长分发网站账号。首次绑定后，同步器导入可查历史，并在后续同步中优先补录新对局。英雄与皮肤库存只在对应账号下展示。
 
-页面预览：[101.133.130.1](http://101.133.130.1/)。公网 HTTP 只开放页面与健康检查；API 使用 SSH 隧道，HTTPS 留待域名配置。
+服务器定位为测试环境；本站通过本机 SSH 隧道访问。公网根路径返回 503、业务 API 返回 426。前端已接入 v2，旧共享 Token 的 v1 接口已停用。当前先服务这台电脑，朋友接入后续安排。
+
+2026-11-27 更新（后端 0.7）：账号设置已支持修改密码，旧登录与同步凭据随改密失效；页面新增可在登录前查看的使用介绍。
 
 ## 当前使用入口
 
+- [使用介绍与修改密码](docs/usage.md)
+- [初版工具使用说明](docs/first-tool.md)
+- [0.5 分析统计与验收](docs/insights-verification.md)
+
 - [完整项目方案与分阶段路线](docs/project-plan.md)
 - [云端运维与 SSH 隧道](deploy/README.md)
-- [Windows 实战留样说明](docs/collector.md)
-- [上报协议与查询接口](docs/api-v1.md)
-- [本次验证记录](docs/bootstrap-verification.md)
+- [Windows 一次性历史探测说明](docs/collector.md)
+- [真实 LCU 字段与分页实测](docs/lcu-probe-2026-11-26.md)
+- [海克斯历史深度回溯验证](docs/history-depth-verification.md)
+- [后端 v2 接口与技术栈](docs/backend-v2.md)
+- [后端 v2 部署与验证记录](docs/backend-v2-verification.md)
+- [完整结算字段与统计口径](docs/full-stats-fields.md)
+- [游戏素材覆盖与历史版本说明](docs/game-assets.md)
 
-构建：在 PowerShell 运行 `./scripts/build.ps1`，会测试并生成 `dist/collector-windows-amd64.exe` 和 `dist/release/backend/server`。
-源码结构：`cmd/server` 为 Go 后端，`cmd/collector` 为留样 CLI，`internal/store` 为六表及事务存储，`internal/api` 为 HTTP 接口，`web` 为原生页面。
+构建：在 PowerShell 运行 `./scripts/build.ps1`，测试后生成 `dist/haidou-setup.exe`、诊断 CLI 与 Linux 服务端。
+源码结构：`cmd/syncer` 为面向用户的同步器，`internal/gameclient` 读取 LCU/SGP，`internal/winapp` 负责 Windows 安装与客户端发现，`internal/syncer` 管理票据/上报/续传。`cmd/server` 和 `internal/backend` 为 v2 后端，`web` 为真实页面；`cmd/collector` 保留诊断用途。
 
 ## 已确定的技术栈
 

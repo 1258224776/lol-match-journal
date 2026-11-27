@@ -1,0 +1,31 @@
+{
+  "images": {
+    "Jinx": "Jinx.png",
+    "Ahri": "Ahri.png",
+    "Ekko": "Ekko.png",
+    "Sett": "Sett.png",
+    "Yasuo": "Yasuo.png",
+    "Vi": "Vi.png",
+    "Lucian": "Lucian.png",
+    "Lux": "Lux.png",
+    "Zed": "Zed.png",
+    "Leona": "Leona.png",
+    "item3031": "item3031.png",
+    "item3006": "item3006.png",
+    "item3085": "item3085.png",
+    "item3072": "item3072.png",
+    "item3094": "item3094.png",
+    "item6676": "item6676.png",
+    "item3089": "item3089.png",
+    "item3020": "item3020.png",
+    "item3157": "item3157.png",
+    "item3137": "item3137.png",
+    "item3153": "item3153.png",
+    "item3078": "item3078.png",
+    "hero": "hero.jpg"
+  },
+  "fonts": {
+    "bold": "barlow-bold.ttf",
+    "italic": "barlow-italic.ttf"
+  }
+}

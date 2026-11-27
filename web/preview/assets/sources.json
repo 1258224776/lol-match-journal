@@ -1,0 +1,158 @@
+[
+  {
+    "file": "Jinx.png",
+    "bytes": 27938,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Jinx.png",
+    "ok": true
+  },
+  {
+    "file": "Ahri.png",
+    "bytes": 28511,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Ahri.png",
+    "ok": true
+  },
+  {
+    "file": "Ekko.png",
+    "bytes": 26511,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Ekko.png",
+    "ok": true
+  },
+  {
+    "file": "Sett.png",
+    "bytes": 26531,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Sett.png",
+    "ok": true
+  },
+  {
+    "file": "Yasuo.png",
+    "bytes": 28213,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Yasuo.png",
+    "ok": true
+  },
+  {
+    "file": "Vi.png",
+    "bytes": 33358,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Vi.png",
+    "ok": true
+  },
+  {
+    "file": "Lucian.png",
+    "bytes": 27998,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Lucian.png",
+    "ok": true
+  },
+  {
+    "file": "Lux.png",
+    "bytes": 29188,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Lux.png",
+    "ok": true
+  },
+  {
+    "file": "Zed.png",
+    "bytes": 28879,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Zed.png",
+    "ok": true
+  },
+  {
+    "file": "Leona.png",
+    "bytes": 31573,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/champion/Leona.png",
+    "ok": true
+  },
+  {
+    "file": "item3031.png",
+    "bytes": 7104,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3031.png",
+    "ok": true
+  },
+  {
+    "file": "item3006.png",
+    "bytes": 6568,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3006.png",
+    "ok": true
+  },
+  {
+    "file": "item3085.png",
+    "bytes": 6348,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3085.png",
+    "ok": true
+  },
+  {
+    "file": "item3072.png",
+    "bytes": 6532,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3072.png",
+    "ok": true
+  },
+  {
+    "file": "item3094.png",
+    "bytes": 6629,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3094.png",
+    "ok": true
+  },
+  {
+    "file": "item6676.png",
+    "bytes": 6659,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/6676.png",
+    "ok": true
+  },
+  {
+    "file": "item3089.png",
+    "bytes": 6981,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3089.png",
+    "ok": true
+  },
+  {
+    "file": "item3020.png",
+    "bytes": 6091,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3020.png",
+    "ok": true
+  },
+  {
+    "file": "item3157.png",
+    "bytes": 7290,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3157.png",
+    "ok": true
+  },
+  {
+    "file": "item3137.png",
+    "bytes": 6866,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3137.png",
+    "ok": true
+  },
+  {
+    "file": "item3153.png",
+    "bytes": 6909,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3153.png",
+    "ok": true
+  },
+  {
+    "file": "item3078.png",
+    "bytes": 6498,
+    "url": "https://ddragon.leagueoflegends.com/cdn/16.23.1/img/item/3078.png",
+    "ok": true
+  },
+  {
+    "file": "hero.jpg",
+    "bytes": 161141,
+    "url": "https://ddragon.leagueoflegends.com/cdn/img/champion/splash/Jinx_0.jpg",
+    "ok": true
+  },
+  {
+    "file": "barlow-bold.ttf",
+    "bytes": 109912,
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-Bold.ttf",
+    "ok": true
+  },
+  {
+    "file": "barlow-italic.ttf",
+    "bytes": 113004,
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/BarlowCondensed-ExtraBoldItalic.ttf",
+    "ok": true
+  },
+  {
+    "file": "OFL.txt",
+    "bytes": 4377,
+    "url": "https://raw.githubusercontent.com/google/fonts/main/ofl/barlowcondensed/OFL.txt",
+    "ok": true
+  }
+]

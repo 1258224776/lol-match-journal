@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Tencent announcements every 15 minutes
+
+[Timer]
+OnCalendar=*-*-* *:01,16,31,46:00
+Persistent=true
+AccuracySec=20s
+Unit=haidou-announcements.service
+
+[Install]
+WantedBy=timers.target

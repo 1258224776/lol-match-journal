@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily public Mayhem data update
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 Asia/Shanghai
+RandomizedDelaySec=15min
+Persistent=true
+Unit=haidou-data.service
+
+[Install]
+WantedBy=timers.target

@@ -92,7 +92,11 @@ func Client() *http.Client {
 	return &http.Client{Transport: transport, Timeout: 5 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("redirect rejected") }}
 }
 func Get(ctx context.Context, client *http.Client, port int, path, password string) ([]byte, error) {
-	u := url.URL{Scheme: "https", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), Path: path}
+	return GetQuery(ctx, client, port, path, nil, password)
+}
+
+func GetQuery(ctx context.Context, client *http.Client, port int, path string, query url.Values, password string) ([]byte, error) {
+	u := url.URL{Scheme: "https", Host: net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), Path: path, RawQuery: query.Encode()}
 	r, e := http.NewRequestWithContext(ctx, "GET", u.String(), nil)
 	if e != nil {
 		return nil, e

@@ -33,7 +33,7 @@ services:
     logging: *logging
 
   backend:
-    image: lol-backend:0.1
+    image: lol-backend:0.10
     restart: unless-stopped
     mem_limit: 128m
     memswap_limit: 192m
@@ -46,10 +46,13 @@ services:
     environment:
       GOMEMLIMIT: 96MiB
       DATABASE_NAME: lol
+      # The API is reachable only through the loopback SSH tunnel. Set true with HTTPS.
+      COOKIE_SECURE: "false"
     secrets: [postgres_app, redis_password, api_token]
     volumes:
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
       - ./backend/store.test:/app/store.test:ro
+      - ./backend/backend.test:/app/backend.test:ro
     tmpfs:
       - /tmp:size=8m,mode=1777
     networks: [edge, data]
