@@ -1,0 +1,28 @@
+{
+  "patches": 27,
+  "patchRecords": 5440,
+  "historicalIdentities": 312,
+  "currentAugments": 238,
+  "distinctRevisions": 577,
+  "unresolvedTemplateRecords": 0,
+  "partialDetailFallbacks": 84,
+  "currentPartialFallbacks": [
+    "KeepGoing"
+  ],
+  "tests": [
+    "8 numeric parser tests",
+    "27 patch archive source and media checks",
+    "312 identity browser search/filter/navigation tests",
+    "406 item version/recipe checks and desktop/mobile",
+    "public rates and matching tooltip descriptions",
+    "cold item route and escaped formula paragraphs"
+  ],
+  "live": {
+    "live": true,
+    "hashesVerified": 6,
+    "consistentLibraryHeaders": 3,
+    "desktopAndMobile": true,
+    "fixedAndScalingValues": true,
+    "errors": []
+  }
+}

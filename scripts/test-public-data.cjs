@@ -39,7 +39,10 @@ const account={id:'public-fixture-account',puuid:'public-fixture-player',platfor
   assert.equal(await page.locator('#publicLab img[onerror]').count(),0);assert(!(await page.locator('#publicLab').innerHTML()).includes('<script>alert'));
   assert.deepEqual(await page.evaluate(()=>{const a=PublicData.augment(1001,'16.23');return {sourcePatch:a.sourcePatch,fallback:a.fallback};}),{sourcePatch:'',fallback:true});
   await page.locator('[data-public="search"]').fill('1001');assert.equal(await page.locator('.public-table tbody tr').count(),1);
-  await page.locator('.public-augment summary').click();assert.equal(await page.locator('.public-augment p').innerText(),'获得 （动态数值） 点生命值。\n测试文字 <strong>仍应是文字</strong>');
+  await page.locator('.public-augment summary').click();
+  const exactEffect=await page.evaluate(()=>GameUI.description(MayhemEras.augment(1001,'16.23')));
+  assert.equal(await page.locator('.public-augment p').innerText(),exactEffect);
+  assert.doesNotMatch(exactEffect,/动态数值|@[a-z]/i);
   await page.locator('.public-augment [data-asset-kind="augment"]').focus();
   const tip=page.getByRole('tooltip');await tip.waitFor();const versionedEffect=await page.evaluate(()=>GameUI.description(MayhemEras.augment(1001,'16.23')));assert((await tip.innerText()).includes(versionedEffect));assert.doesNotMatch(await tip.innerText(),noInlineNotice);assert.equal(await tip.locator('p strong').count(),0);
   const historical=await page.evaluate(()=>({desc:GameUI.description(HextechAssets.augment(1001,'15.1')),hero:HextechAssets.champion(14,'14.1'),missing:GameUI.description(HextechAssets.augment(9999999,'15.1'))}));

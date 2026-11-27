@@ -15,6 +15,7 @@ from pathlib import Path
 import requests
 import xxhash
 from PIL import Image
+from augment_values import Resolver
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -163,9 +164,8 @@ def read_patch(patch, sources, media, art_by_band):
         name = get_text(entries, row.get('NameTra')) or localized.get('nameTRA', '')
         assert name.strip() and row.get('__type') == 'AugmentData', (key, id_)
         spell = data.get(row.get('RootSpell'), {}).get('mSpell', {})
-        values = {str(v.get('mName', v.get('name', ''))).lower(): v.get('mValues', v.get('values'))
-                  for v in spell.get('DataValues', [])}
-        desc = get_text(entries, row.get('DescriptionTra')) or get_text(entries, row.get('AugmentTooltipTra'))
+        resolver = Resolver(spell, row, data, lambda key: get_text(entries, key))
+        desc = resolver.description()
         # Public card data can carry an unresolved localization key for one option.
         if name == row.get('NameTra'):
             raise ValueError('Unresolved name ' + key + ' ' + str(id_))
@@ -177,7 +177,7 @@ def read_patch(patch, sources, media, art_by_band):
                 icon = candidate
             elif small.startswith('assets/'):
                 icon = small
-        records.append({'id': id_, 'key': row['AugmentNameId'].lower(), 'name': plain(name), 'description': plain(desc, values),
+        records.append({'id': id_, 'key': row['AugmentNameId'].lower(), 'name': plain(name), 'description': desc,
                         'rarity': ['silver', 'gold', 'prism'][row.get('rarity', 0)],
                         'icon': icon_asset(k, icon, patch, media)})
     active_members = {data[k]['AugmentNameId'].lower(): data[k]['AugmentPlatformId'] for k in keys}

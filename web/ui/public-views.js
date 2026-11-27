@@ -32,7 +32,7 @@
     return parts.length?`<div class="public-period">${parts.map(esc).join(' · ')}</div>`:'';
   }
   function augmentCell(b,id,expanded=false){
-    const effect=esc(U.description(b.catalogue.augments?.[id]));
+    const effect=esc(U.description(window.MayhemEras?.augment(id,b.game_patch)||b.catalogue.augments?.[id]));
     return `<div class="public-augment">${U.tile('augment',id,b.game_patch)}<div><strong>${esc(title(b,'augments',id))}</strong><small>${esc(tierName(rarity(b,id)))} · #${esc(id)}</small>${expanded?`<p>${effect}</p>`:`<details><summary>强化效果</summary><p>${effect}</p></details>`}</div></div>`;
   }
   function controls(b,idx){

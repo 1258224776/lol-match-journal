@@ -17,6 +17,7 @@
   }
   function effect(text,items=[]) {
     const input=String(text??''),labels=[...input.matchAll(/(即刻|即时|任务|奖励|被动|主动)[：:]/g)];
+    if(input.includes('\n\n'))return input.split(/\n\n+/).filter(Boolean).map(p=>effect(p,items)).join('');
     if(!labels.length)return '<p>'+rich(input,items)+'</p>';
     let out=labels[0].index?'<p>'+rich(input.slice(0,labels[0].index),items)+'</p>':'';
     labels.forEach((m,i)=>{const body=input.slice(m.index+m[0].length,labels[i+1]?.index??input.length).trim();out+='<p><span class="md-effect-label">'+escape(m[1])+'</span>'+rich(body,items)+'</p>';});

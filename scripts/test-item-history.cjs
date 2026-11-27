@@ -133,7 +133,10 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     assert.equal((await book.locator('.ib-body>.ib-description').innerText()).split('主动使用以强化你的下次普攻').length-1,1);
     for(const id of [3074,6698,3748])assert(await tree.locator('[data-ib-open="'+id+'"]').isVisible());
     assert(await book.locator('.ib-grid-scroll').evaluate(el=>el.scrollHeight>el.clientHeight));
-    assert((await book.locator('.ib-card').first().boundingBox()).y<350,'compact first screen');
+    assert(await page.locator('#pageHeading').isVisible(),'shared library title must remain visible');
+    assert(await page.locator('.library-tabs').isVisible());
+    assert.equal(await book.locator('.library-tabs').count(),0,'tabs stay in the common page header');
+    assert((await book.locator('.ib-card').first().boundingBox()).y<650,'title, tabs and first row fit the desktop viewport');
     assert.equal(await book.locator('.ib-workbench').evaluate(el=>getComputedStyle(el).position),'sticky');
     assert.equal(loads.filter(f=>groups.has(f)).length,1);
     // Different IDs for the same item are mode variants, not exclusive items.
@@ -242,7 +245,7 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('item-workspace')),false);
     assert(await page.locator('#pageHeading').isVisible());
     await page.goBack();await book.locator('.ib-card').first().waitFor();
-    assert.equal(await book.locator('.library-tabs').count(),1);
+    assert.equal(await page.locator('.library-tabs').count(),1);
     // An older, slower version request must never replace a newer selection.
     const grouped=[...groups].filter(f=>!loads.includes(f)&&index.builds.some(b=>b.file===f&&Number(b.v.split('.')[0])<15));
     const slow=index.builds.find(b=>b.file===grouped[0]),fast=index.builds.find(b=>b.file===grouped[1]);
@@ -255,7 +258,7 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     await select.selectOption(failure.v);await book.getByRole('button',{name:'重新载入',exact:true}).waitFor();
     blockedFile='';await book.getByRole('button',{name:'重新载入',exact:true}).click();
     await book.locator('.ib-card').first().waitFor();assert.equal(await select.inputValue(),failure.v);
-    assert.equal(await book.locator('.library-tabs').count(),1);
+    assert.equal(await page.locator('.library-tabs').count(),1);
     assert.deepEqual(errors,[]);
     console.log('PASS',snapshots,'historical builds;',sourceCount,'source/recipe checks; mode-specific workbench, full scrolling list, recursive prices, navigation, 390px and large-text layout.');
 

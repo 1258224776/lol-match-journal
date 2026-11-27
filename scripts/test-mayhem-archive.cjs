@@ -22,6 +22,7 @@ const api = window.MayhemEras;
     const cards=p.cards.map(i=>archive.cards[i]);
     for(const c of cards) {
       assert(c.name && c.description && !c.name.includes('�'), version+' '+c.id);
+      assert(!/动态数值|随游戏状态变化|@[^@]+@|\{\{/.test(c.description),version+' unresolved '+c.key);
       assert(['gold','silver','prism'].includes(c.rarity));
       assert(!api.isRuleSlot(c.id,version));
       assert(fs.existsSync(path.join(web,c.icon)));

@@ -250,7 +250,6 @@
   const empty=text=>'<p class="ib-empty" role="status">'+esc(text)+'</p>';
   async function mount(host) {
     const book=document.createElement('section');book.className='items-book';host.replaceChildren(book);
-    const nav=host.parentElement.querySelector(':scope > .library-tabs');
     const alive=()=>book.parentElement===host && host.isConnected;
     const filters={query:'',stage:'all',attribute:'all',mode:'mayhem'};
     let index,version,items,byVersion,navigation=0,selected=null,selectionHistory=[],visibleIDs=new Set();
@@ -265,7 +264,7 @@
     function controls() {
       const available=index.modeIndex.patches[patch(version)]?.modes || [];
       const offered=Object.fromEntries(Object.entries(modes).filter(([id])=>id!=='classic' || available.includes(id)));
-      return '<header class="ib-controls"><div class="ib-toolbar"><div class="ib-identity"><h3 class="sr-only">装备图鉴</h3><div data-ib-tabs></div><span class="ib-total" title="本版装备与升级形态总数">'+items.size+'</span></div>'+
+      return '<header class="ib-controls"><div class="ib-toolbar"><div class="ib-identity"><h3>装备图鉴</h3><span class="ib-total" title="本版装备与升级形态总数">'+items.size+'</span></div>'+
         '<label class="ib-search"><span class="sr-only">搜索装备</span><input type="search" data-ib-search placeholder="搜索装备、属性、效果…" value="'+esc(filters.query)+'"></label>'+
         '<label class="ib-version"><span class="sr-only">资料版本</span><select data-ib-version>'+versionSelect()+'</select></label>'+filterRow('游戏模式','mode',offered,filters.mode,available)+'</div>'+
         '<div class="ib-refine">'+filterRow('合成阶段','stage',{all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始 / 特殊',exclusive:'模式专属'},filters.stage)+
@@ -304,7 +303,6 @@
     }
     function layout() {
       book.classList.remove('ib-detail-active');book.innerHTML=controls();
-      if(nav)book.querySelector('[data-ib-tabs]').append(nav);
       results();
     }
     async function load(v) {

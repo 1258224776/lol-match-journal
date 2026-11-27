@@ -5,4 +5,5 @@ const result=d.effect('即刻：获得1个【班比的熔渣】。任务：持�
 assert.equal((result.match(/class="md-effect-label"/g)||[]).length,3);
 assert(result.includes('md-number'));assert(result.includes('md-item'));assert(!result.includes('<img'));
 assert(result.includes('&lt;img'));assert(d.effect('普通效果，没有任务。').includes('普通效果'));
+assert.equal((d.effect('获得20护甲。\n\n额外护甲提升25%。').match(/<p>/g)||[]).length,2);
 console.log('PASS safe labelled effect paragraphs, numeric and equipment emphasis, escaped markup');

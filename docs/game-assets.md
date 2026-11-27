@@ -27,8 +27,8 @@ const rune = HextechAssets.rune(8369, '16.23');
 - 游戏原始 patch 不改写。Data Dragon 各 patch 的中文英雄、装备、技能、符文元数据优先匹配；没有精确历史映射时按同 ID 使用当前展示资料，`fallback=true`。
 - 图片经过统一压缩去重，使用当前客户端原图。`iconSourceVersion` 给出来源；历史 patch 与当前不同则 `iconFallback=true`。原画也属于当前展示素材，不宣称是历史客户端原画。
 - 历史装备数值来自对应版本的说明文本；退回当前说明时接口会自动加“当前展示资料，不是该历史版本数值”提示。
-- 任何 `@变量@` 或 `{{变量}}` 模板都替换为“〔动态数值〕”，不会猜测实际效果数值。
-- 当前客户端 `cherry-augments.json` 含 600 个强化的中文名称、图标和品质，但全部 `summaryDescription` 为空，并无 `description/tooltip/desc` 字段。强化说明返回明确缺失提示。已检查独立说明、字符串及地图资源路径，未获得可核验文字；不会把斗魂竞技场的同名说明冒充海斗说明。
+- 海斗强化优先使用 `mayhem-archive.json` 的对应补丁档案。解析器读取 RootSpell 的常量、哈希字段、计算公式和任务数据：固定加成显示数字，成长显示 1～18 级区间与成长条件，属性加成显示公式，近战／远程分别显示。不会套用斗魂的 `cherry` 覆盖值。
+- `cherry-augments.json` 仅补全名称与图标；说明来自同版海斗模式 BIN 和中文 stringtable。图鉴、胜率榜说明与战绩提示共用档案。当前 27 个补丁、312 个历史强化身份、238 个当前强化均已检查模板残留。部分退休强化以及当前“装填”的特定技能冷却缩减在静态文件中只有运行时变量；保留能验证的文字规则，不编造秒数。
 - 完整当前目录包含历史样本之外的英雄、装备、强化、技能与符文；未见过的历史 ID 仍能按当前同 ID 回退，不因 patch 不一致整体隐藏图片。
 
 ## 构建与验证
@@ -45,3 +45,7 @@ python scripts/build-game-assets.py --samples samples/private/depth-20261126T063
 - 图标限制 128×128，原画限制 960×540，WebP 去重；每个引用图像都经过 Pillow 解码验证。
 
 资源版权归 Riot Games 及相关权利人所有。项目展示用途及法律说明见网站页脚。来源参考：[Riot Data Dragon 文档](https://developer.riotgames.com/docs/lol?from=20423&from_column=20423)、[Data Dragon 版本目录](https://ddragon.leagueoflegends.com/api/versions.json)、[CommunityDragon 静态资源路径文档](https://www.communitydragon.org/docs/assets)。本次优先使用客户端实际安装版本，CommunityDragon 相应路径访问失败时不以未知来源替代。
+
+### 分版本强化数值构建
+
+依赖 Python 3、requests、Pillow、xxhash。运行 `python scripts/build-mayhem-archive.py`，再运行 `python scripts/test-augment-values.py` 和 `node scripts/test-mayhem-archive.cjs`。公式解析见 `scripts/augment_values.py`；未知数值不填 0，整条说明无法解析时构建失败。BIN 名称哈希使用 FNV-1a；中文 RST 引用使用 XXH3。原始文件的来源地址与 SHA-256 保存在档案中。
