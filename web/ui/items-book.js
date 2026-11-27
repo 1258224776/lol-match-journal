@@ -119,17 +119,33 @@
       const id='mayhem-'+upgrade.augment+'-'+baseID;
       items.set(id,{...base,id,variantOf:baseID,name:displayName(base)+'（升级）',
         iconFile:base.iconFile ?? baseID+'.png',
-        modes:['mayhem'],upgradeName:upgrade.name,upgradeText:upgrade.text,
+        modes:['mayhem'],exclusivityKnown:true,upgradeName:upgrade.name,upgradeText:upgrade.text,
         from:[],into:[],special:baseID,questFrom:[],reward:false,acquisition:'',
         buyable:false,price:null,sell:null,base:null,hidden:false,
-        keywords:(base.keywords || '')+' '+upgrade.name});
+        keywords:(base.keywords || '')+' '+upgrade.name+' 升级'+displayName(base)});
     }
+    // The client assigns separate IDs to mode-balanced versions of one item.
+    // Same-name active records can disprove exclusivity, but must never merge
+    // their availability, stats or recipes. Work only within this snapshot;
+    // augment upgrades are distinct forms even when they reuse the base art.
+    const families=new Map();
+    for (const i of items.values()) {
+      if (i.variantOf || !i.modes.length || !normalize(i.name)) continue;
+      const key=normalize(i.name), family=families.get(key) || new Set();
+      i.modes.forEach(mode=>family.add(mode));families.set(key,family);
+    }
+    for (const i of items.values()) i.familyModes=i.variantOf || !i.modes.length ? [...i.modes] : [...(families.get(normalize(i.name)) || i.modes)];
   }
-  const exclusive = (i,mode) => i.exclusivityKnown && i.modes.length===1 && i.modes[0]===mode;
+  const exclusive = (i,mode) => i.exclusivityKnown && i.familyModes.length===1 && (!mode || i.familyModes[0]===mode);
+  function scopeLabel(i) {
+    if (!i.modes.length) return '';
+    if (exclusive(i)) return modeNames[i.familyModes[0]]+'专属';
+    if (i.familyModes.length>1) return (i.modes.length===1?modeNames[i.modes[0]]+'版 · ':'')+'多模式共用';
+    return i.modes.map(m=>modeNames[m]).join(' / ')+'可用';
+  }
   function modeBadge(i) {
     if (!i.modes.length) return '';
-    const only=i.modes.length===1, unique=only && i.exclusivityKnown;
-    return '<span class="ib-mode'+(unique?' ib-exclusive':'')+'">'+esc(i.modes.map(m=>modeNames[m]).join(' / '))+(unique?'专属':only?'可用':'共用')+'</span>';
+    return '<span class="ib-mode'+(exclusive(i)?' ib-exclusive':'')+'" title="'+esc('本编号适用：'+i.modes.map(m=>modeNames[m]).join(' / '))+'">'+esc(scopeLabel(i))+'</span>';
   }
   function prepare(items,v) {
     for (const i of items.values()) {
@@ -179,7 +195,7 @@
   }
   function tile(i,v,selected) {
     return '<button type="button" class="ib-card" data-ib-item="'+esc(i.id)+'" data-ib-open="'+esc(i.id)+'" aria-pressed="'+(i.id===selected)+'" aria-controls="ibWorkbench" title="'+esc(displayName(i))+'">'+
-      '<span class="ib-icon ib-quality-'+quality(i)+'">'+image(i,v)+'</span><span class="ib-card-copy"><span class="ib-card-name">'+esc(displayName(i))+'</span><span class="ib-price">'+esc(price(i))+(i.reward?' <small>价值</small>':'')+'</span><span class="ib-core">'+esc(coreStats(i))+'</span></span></button>';
+      '<span class="ib-icon ib-quality-'+quality(i)+'">'+image(i,v)+'</span><span class="ib-card-copy"><span class="ib-card-name">'+esc(displayName(i))+'</span>'+(i.modes.length?'<span class="ib-card-scope'+(exclusive(i)?' ib-exclusive':'')+'">'+esc(scopeLabel(i))+'</span>':'')+'<span class="ib-price">'+esc(price(i))+(i.reward?' <small>价值</small>':'')+'</span><span class="ib-core">'+esc(coreStats(i))+'</span></span></button>';
   }
   function node(id,items,v,qty=1,target=false) {
     const i=items.get(id);
@@ -275,7 +291,7 @@
     function results() {
       const q=normalize(filters.query),filtered=[...items.values()].filter(i=>(!q || i.search.includes(q))&&
         (filters.mode==='all' || i.modes.includes(filters.mode))&&
-        (filters.stage==='all' || (filters.stage==='exclusive'?(filters.mode==='all'?i.exclusivityKnown&&i.modes.length===1:exclusive(i,filters.mode)):i.stage===filters.stage))&&
+        (filters.stage==='all' || (filters.stage==='exclusive'?exclusive(i,filters.mode==='all'?undefined:filters.mode):i.stage===filters.stage))&&
         (filters.attribute==='all' || attributeTags[filters.attribute].some(t=>i.tags.includes(t))));
       const group=i=>filters.mode==='all'?0:exclusive(i,filters.mode)?0:1;
       filtered.sort((a,b)=>group(a)-group(b)||(filters.mode==='all'?0:Number(!!b.reward)-Number(!!a.reward)||Number(!!b.variantOf)-Number(!!a.variantOf))||Number(b.buyable!==false)-Number(a.buyable!==false)||(typeof a.id==='number'&&typeof b.id==='number'?a.id-b.id:String(a.id).localeCompare(String(b.id))));

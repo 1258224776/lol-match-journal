@@ -132,6 +132,40 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     assert((await book.locator('.ib-card').first().boundingBox()).y<350,'compact first screen');
     assert.equal(await book.locator('.ib-workbench').evaluate(el=>getComputedStyle(el).position),'sticky');
     assert.equal(loads.filter(f=>groups.has(f)).length,1);
+    // Different IDs for the same item are mode variants, not exclusive items.
+    await mode('sr');await search.fill('狂妄');await chosen(6697);
+    assert.doesNotMatch(await detail.locator('.ib-mode').innerText(),/专属/,'Hubris is also available in Mayhem and Arena');
+    assert.equal(await detail.locator('.ib-stat-grid dd').first().innerText(),'55');
+    await book.locator('[data-ib-stage="exclusive"]').click();assert.equal(await book.locator('.ib-card').count(),0);
+    await book.locator('[data-ib-stage="all"]').click();await mode('arena');await chosen(226697);
+    assert.doesNotMatch(await detail.locator('.ib-mode').innerText(),/专属/);
+    assert.equal(await detail.locator('.ib-stat-grid dd').first().innerText(),'50','Arena keeps its own stats');
+    await mode('mayhem');await chosen(126697);
+    assert.doesNotMatch(await detail.locator('.ib-mode').innerText(),/专属/);
+    await search.fill('花晓之剑');await chosen('mayhem-1379-124011');
+    assert.match(await book.locator('.ib-card[data-ib-item="mayhem-1379-124011"] .ib-card-scope').innerText(),/海斗专属/);
+    await pick(124011);assert.doesNotMatch(await detail.locator('.ib-mode').innerText(),/专属/,'base Dawn sword also has an Arena variant');
+    await search.fill('升级无尽');await chosen('mayhem-1336-3031');
+    assert.match(await book.locator('.ib-card').first().innerText(),/海斗专属/);
+    await book.locator('[data-ib-stage="exclusive"]').click();assert.equal(await book.locator('.ib-card').count(),1);
+    await search.fill('无尽之刃');assert.equal(await book.locator('.ib-card').count(),1,'base item must not enter the exclusive filter');
+    await book.locator('[data-ib-stage="all"]').click();await mode('all');await search.fill('');
+    const currentAtlas=read(path.join(web,'ui/atlas-data/16.23.1/items.json'));
+    const sharedNames=new Map();
+    for(const row of currentAtlas){const active=Object.entries(currentModes.modes).filter(([,ids])=>ids.includes(row.id)).map(([m])=>m);if(!active.length)continue;const family=sharedNames.get(row.name)||new Set();active.forEach(m=>family.add(m));sharedNames.set(row.name,family);}
+    const sharedIDs=currentAtlas.filter(row=>sharedNames.get(row.name)?.size>1&&Object.values(currentModes.modes).some(ids=>ids.includes(row.id))).map(row=>String(row.id));
+    const scopes=await book.locator('.ib-card').evaluateAll(cards=>Object.fromEntries(cards.map(c=>[c.dataset.ibItem,c.querySelector('.ib-card-scope')?.textContent||''])));
+    for(const id of sharedIDs){assert(scopes[id],'visible mode label for '+id);assert.doesNotMatch(scopes[id],/专属/,'same-name mode variants are not exclusive: '+id);}
+    const upgradeScopes=Object.entries(scopes).filter(([id])=>id.startsWith('mayhem-'));
+    assert.equal(upgradeScopes.length,17);for(const [,scope] of upgradeScopes)assert.equal(scope,'海斗专属');
+    assert.equal(scopes['664011'],'','inactive records do not borrow availability from same-name active items');
+    await book.locator('[data-ib-stage="exclusive"]').click();
+    const exclusiveIDs=await book.locator('.ib-card').evaluateAll(cards=>cards.map(c=>c.dataset.ibItem));
+    for(const id of sharedIDs)assert(!exclusiveIDs.includes(id),'all-modes exclusive filter must also use shared identity: '+id);
+    assert(exclusiveIDs.includes('mayhem-1336-3031'));await book.locator('[data-ib-stage="all"]').click();
+    await mode('mayhem');await search.fill('226668');await chosen(226668);
+    assert.match(await book.locator('.ib-card .ib-card-scope').innerText(),/海斗专属/,'real mode-exclusive reward keeps its label');
+    await search.fill('');
     // Selection changes the workbench without losing the list's scroll position.
     await book.locator('.ib-grid-scroll').evaluate(el=>el.scrollTop=400);
     const before=await book.locator('.ib-grid-scroll').evaluate(el=>el.scrollTop);
