@@ -1,0 +1,30 @@
+{
+  "brief": {
+    "fixture_only": true,
+    "ten_players": true,
+    "lazy_cached_details": true,
+    "retry": true,
+    "unknown_is_not_zero": true,
+    "scoped_account_and_identity": true,
+    "stale_401_ignored": true,
+    "rebind_after_render": true,
+    "pagination_and_back": true,
+    "mobile_contained_scroll": true,
+    "script_errors": []
+  },
+  "champion_history": {
+    "fixture_only": true,
+    "full_ranking": true,
+    "champion_pagination": true,
+    "same_window": true,
+    "return_restores_dashboard": true,
+    "account_patch_isolation": true,
+    "stale_401_ignored": true,
+    "current_401_clears_history": true,
+    "mobile_no_overflow": true,
+    "script_errors": []
+  },
+  "local_backend_tests": "go test ./internal/backend -count=1 passed",
+  "backend_vet": "go vet ./internal/backend passed",
+  "public_data_regression": "node scripts/test-public-data.cjs passed"
+}

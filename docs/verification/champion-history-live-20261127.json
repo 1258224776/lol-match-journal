@@ -1,0 +1,11 @@
+{
+  "live": true,
+  "guest_champion_page_requires_login": true,
+  "assets_and_ready": {
+    "/ui/champion-history.js?v=champion-history-2": 200,
+    "/ui/champion-history.css?v=champion-history-1": 200,
+    "/ui/match-brief.js?v=champion-history-1": 200,
+    "/readyz": 200
+  },
+  "script_errors": []
+}

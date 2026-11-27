@@ -220,7 +220,9 @@ GET /api/v2/matches?account_id=<id>&queue_id=2400&patch=16.23&limit=20
 
 `account_id` 必填且必须属于当前网站用户；`queue_id` 省略时为 2400。`patch` 省略时查询该队列的所有版本，也可以指定 `unknown`。因此当前个人查询默认并不是“自动选最新版本”；网页需根据 `/patches` 的结果显式选择。
 
-列表按时间、对局 ID 倒序，默认 20 条，`limit` 范围 1～50。响应为 `items` 和可选 `next_cursor`；下一页将游标原样作为 `cursor`，切换账号、队列或版本后应清空游标。
+列表支持可选 `champion_id`（1～1000000 的整数）；不传时包含全部英雄。按时间、对局 ID 倒序，默认 20 条，`limit` 范围 1～50。响应为 `items` 和可选 `next_cursor`；下一页将游标原样作为 `cursor`，切换账号、队列、版本或英雄后应清空游标。游标与这些条件绑定，不能跨范围复用。
+
+`/profile` 的 `champions` 为当前账号、队列及版本范围的完整英雄场数榜，不受战绩列表分页影响。每项包含 `champion_id`、`games`、`wins`、`decided_games`、`latest_match`；按场数、最近出场倒序及英雄 ID 升序排序。`favorite_champion` 继续返回第一项，无记录时为 `null`。英雄筛选仅作用于 `/matches`，不改变个人总览与海克斯榜原有筛选语义。
 
 ```text
 GET /api/v2/matches/HN1:123456789

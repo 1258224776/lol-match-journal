@@ -53,6 +53,7 @@ func TestInsightsHTTPRequiresOwnerAndCSRF(t *testing.T) {
 		{"GET", "/api/v2/stranger-honor?account_id=account1&patch=bad", "", "browser1", "", 400},
 		{"GET", "/api/v2/stranger-honor?account_id=account1&queue_id=450&patch=16.*", "", "browser1", "", 200},
 		{"GET", "/api/v2/augments?account_id=account1&champion_id=abc", "", "browser1", "", 400},
+		{"GET", "/api/v2/augments?account_id=account1&champion_id=0", "", "browser1", "", 200},
 		{"GET", "/api/v2/augments?account_id=account1&scope=all-users", "", "browser1", "", 400},
 		{"POST", "/api/v2/companions", `{"account_id":"account1","puuid":"p","is_friend":true}`, "browser1", "", 403},
 		{"POST", "/api/v2/companions", `{"account_id":"foreign","puuid":"p","is_friend":true}`, "browser1", "csrf1", 404},

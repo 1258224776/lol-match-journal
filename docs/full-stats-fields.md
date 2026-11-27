@@ -30,7 +30,7 @@ MatchUpload 和每名 Participant 保留既有字段，分别增加 detail_versi
 
 MatchDetail 顶层 details 包含 teams、gameName、endOfGameResult、原始开始/结束时间和其他已审计比赛元信息。teams 为数组，元素包含 teamId、win、bans 与 objectives；objectives 按目标种类保存 first/kills。participants 数组中的 details 是已展平的玩家统计，当前 SGP 来源不存在 LCU 的 stats/timeline 包装层。
 
-Profile 保留现有原始均值，增加 favorite_champion 和 radar。favorite_champion 是当前账号、队列、版本筛选下使用场数最多的英雄；同次数按最近对局降序、champion_id 升序打破平局，无比赛时为 null，结构为 {champion_id,games,latest_match}。
+Profile 保留现有原始均值、favorite_champion 和 radar，并增加完整场数榜 champions。两处英雄对象结构为 {champion_id,games,wins,decided_games,latest_match}。favorite_champion 是当前账号、队列、版本筛选下使用场数最多的英雄；同次数按最近对局降序、champion_id 升序打破平局，无比赛时为 null。champions 返回所有已使用英雄，不截取列表前 20 场；空范围返回 []。
 
 radar={version:1,method:"same_match_midrank_percentile",scale:100,official:false,description,dimensions:[...] }。每个维度包含 key、中文 label、score、samples、raw_mean、raw_unit、source_fields。score 和 raw_mean 无有效样本时为 null，不填 0。
 

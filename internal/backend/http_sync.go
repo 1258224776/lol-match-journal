@@ -326,6 +326,15 @@ func (h *httpHandler) matches(w http.ResponseWriter, r *http.Request, s BrowserS
 	if !ok {
 		return
 	}
+	q := r.URL.Query()
+	if ids, supplied := q["champion_id"]; supplied {
+		v, e := strconv.Atoi(q.Get("champion_id"))
+		if e != nil || len(ids) != 1 || v < 1 || v > 1000000 {
+			httpFail(w, 400, "invalid champion_id")
+			return
+		}
+		f.ChampionID = v
+	}
 	v, e := h.repo.ListMatches(r.Context(), f)
 	httpRespond(w, v, e)
 }

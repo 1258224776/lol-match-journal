@@ -1,0 +1,21 @@
+{
+  "installed": 8,
+  "file_hashes_verified": true,
+  "backend_image": "lol-backend:0.13",
+  "checks": {
+    "ready": 200,
+    "private_site": 200,
+    "auth_required": 401,
+    "public_site_closed": 503,
+    "public_api_closed": 426
+  },
+  "database_tests": {
+    "database_isolated": true,
+    "pass": 130,
+    "skipped": 0,
+    "champion_scope_pagination_ownership": true
+  },
+  "artwork_readiness_verified": true,
+  "final_hashes_verified": true,
+  "temporary_keys_revoked": true
+}

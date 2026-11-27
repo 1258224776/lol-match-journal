@@ -29,9 +29,10 @@
   const historyScope=()=>JSON.stringify([state.account,state.version,state.history]);
   function rememberHistoryScroll(){const el=$('#matchList');if(el)historyScroll.set(el.dataset.scrollScope,el.scrollTop);}
   let restoreSnapshot=null;
-  function saveNavigation(){if(!state.user?.id)return;try{sessionStorage.setItem('haidou.navigation.'+state.user.id,JSON.stringify({at:Date.now(),account:state.account,version:state.version,history:state.history,count:state.matches.length,scroll:scrollY,listScroll:$('#matchList')?.scrollTop||historyScroll.get(historyScope())||0,insightTab:InsightsUI.getTab(),expanded:[...expandedMatches]}));}catch{}}
+  function saveNavigation(){if(!state.user?.id)return;if(state.view==='champions'){try{sessionStorage.setItem('haidou.champion-navigation.'+state.user.id,JSON.stringify({at:Date.now(),account:state.account,version:state.version,tab:state.tab}));}catch{}return;}if(state.view!=='dashboard')return;try{sessionStorage.setItem('haidou.navigation.'+state.user.id,JSON.stringify({at:Date.now(),account:state.account,version:state.version,history:state.history,count:state.matches.length,scroll:scrollY,listScroll:$('#matchList')?.scrollTop||historyScroll.get(historyScope())||0,insightTab:InsightsUI.getTab(),expanded:[...expandedMatches]}));}catch{}}
   function readNavigation(){try{const x=JSON.parse(sessionStorage.getItem('haidou.navigation.'+state.user.id)||'null');return x&&Date.now()-x.at<3600000&&typeof x.account==='string'&&typeof x.version==='string'?x:null;}catch{return null;}}
-  async function restoreHistory(){const x=restoreSnapshot;restoreSnapshot=null;if(!x||state.account!==x.account||state.version!==x.version)return;const scope=epoch;const count=Math.min(1000,Math.max(20,Number(x.count)||20));while(state.cursor&&state.matches.length<count){const before=state.matches.length;await loadMore();if(epoch!==scope||before===state.matches.length)return;}if(epoch!==scope)return;requestAnimationFrame(()=>{const el=$('#matchList');if(el){el.scrollTop=Math.max(0,Number(x.listScroll)||0);historyScroll.set(historyScope(),el.scrollTop);}window.scrollTo(0,Math.max(0,Number(x.scroll)||0));});}
+  function restoreChampionScope(){if(state.view!=='champions')return;try{const key='haidou.champion-navigation.'+state.user.id,x=JSON.parse(sessionStorage.getItem(key)||'null');sessionStorage.removeItem(key);if(x&&Date.now()-x.at<3600000&&x.tab===state.tab&&typeof x.account==='string'&&typeof x.version==='string'){state.account=x.account;state.version=x.version;}}catch{}}
+  async function restoreHistory(){const x=restoreSnapshot;restoreSnapshot=null;if(!x||state.account!==x.account||state.version!==x.version)return;const scope=epoch;const count=Math.min(1000,Math.max(20,Number(x.count)||20));while(state.cursor&&state.matches.length<count){const before=state.matches.length;await loadMore();if(epoch!==scope||before===state.matches.length)return;}if(epoch!==scope)return;requestAnimationFrame(()=>{const el=$('#matchList');historyScroll.set(historyScope(),Math.max(0,Number(x.listScroll)||0));routeScroll.set('dashboard/',Math.max(0,Number(x.scroll)||0));if(el)el.scrollTop=historyScroll.get(historyScope());if(state.view==='dashboard')window.scrollTo(0,Math.max(0,Number(x.scroll)||0));});}
   const matchBrief=MatchBriefUI.create({
     // GET still sends same-origin session credentials; handle 401 only for the current brief scope.
     request:id=>api('matches/'+encodeURIComponent(id),{auth:false}),onUnauthorized:()=>expireSession()
@@ -103,6 +104,7 @@
   }
   const infoBox = (title, message, action='refresh') => `<div class="empty-state"><span class="empty-symbol" aria-hidden="true">${icon('hex',38)}</span><h3>${esc(title)}</h3><p>${esc(message)}</p>${action ? `<button class="btn btn-lime" data-action="${action}">${action==='login'?'账号登录':action==='sync'?'同步我的战绩':'重试读取'} ${icon('arrow',15)}</button>` : ''}</div>`;
   const headings = {
+    champions:['CHAMPION RECORDS','我的英雄战绩','一位英雄，一本自己的战绩簿。'],
     dashboard:['PLAYER DASHBOARD','个人看板','把每一场海斗，变成下一场的底气。'],
     leaderboard:['AUGMENT LAB','海克斯胜率榜','按英雄与版本比较强化胜率。'],
     guides:['ARAM MAYHEM','海斗资料库','海克斯强化、活动阶段与地图规则。'],
@@ -111,22 +113,30 @@
     settings:['PLAYER SETTINGS','账号与同步','管理绑定账号、同步和登录密码。']
   };
   const tabsByView={guides:['catalog','rules','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
+  const routeScroll=new Map();
+  let lastRouteHash=location.hash;
+  const routeKey=()=>state.view+'/'+(state.tab||'');
+  const routeTab=(view,tab)=>view==='champions'?(/^(0|[1-9]\d{0,5}|1000000)$/.test(tab||'')?tab:'0'):tabsByView[view]?.includes(tab)?tab:'';
+  function restoreRouteScroll(){const key=routeKey();requestAnimationFrame(()=>{if(routeKey()===key)window.scrollTo(0,routeScroll.get(key)||0);});}
   function readRoute(){
     const [view,tab]=location.hash.replace(/^#\/?/,'').split('?')[0].split('/');
     const dest=Object.hasOwn(headings,view)?view:'dashboard';
-    return {view:dest,tab:tabsByView[dest]?.includes(tab)?tab:''};
+    return {view:dest,tab:routeTab(dest,tab)};
   }
   function navigate(view,tab=''){
     if(!Object.hasOwn(headings,view))return;
-    state.view=view;state.tab=tabsByView[view]?.includes(tab)?tab:'';
+    routeScroll.set(routeKey(),scrollY);rememberHistoryScroll();
+    state.view=view;state.tab=routeTab(view,tab);
     const hash='#/'+view+(state.tab?'/'+state.tab:'');
     if(location.hash!==hash)history.pushState(null,'',hash);
+    lastRouteHash=location.hash;
     if($('#navDrawer').open&&!document.body.classList.contains('nav-pinned'))$('#navDrawer').close();
-    render();
+    render();restoreRouteScroll();
   }
   Object.assign(state,readRoute());
-  window.addEventListener('popstate',()=>{Object.assign(state,readRoute());render();});
-  window.addEventListener('hashchange',()=>{Object.assign(state,readRoute());render();});
+  function routeChanged(){if(location.hash===lastRouteHash)return;lastRouteHash=location.hash;const next=readRoute();routeScroll.set(routeKey(),scrollY);rememberHistoryScroll();Object.assign(state,next);render();restoreRouteScroll();}
+  window.addEventListener('popstate',routeChanged);
+  window.addEventListener('hashchange',routeChanged);
   const drawer=$('#navDrawer'),toggle=$('#navToggle'),largeText=$('#largeText');
   const pin=$('#pinNavigation'),wide=window.matchMedia('(min-width:1250px)');
   function setPinned(value){
@@ -156,7 +166,7 @@
     syncBriefScope();
     rememberHistoryScroll();
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();
-    const h=headings[state.view],publicView=Object.hasOwn(tabsByView,state.view), wardrobe=state.view==='skins';
+    const h=headings[state.view],publicView=Object.hasOwn(tabsByView,state.view), wardrobe=state.view==='skins',championView=state.view==='champions';
     $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
     $('#sessionButton').textContent=state.auth==='signed-in' ? '账号设置' : '账号登录';
     $('#sessionButton').dataset.action=state.auth==='signed-in' ? 'account-settings' : 'login';
@@ -166,11 +176,12 @@
     $('#accountSelect').innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===state.account?' selected':''}>${esc(accountName(a))} · ${esc(a.platform_id)}</option>`).join('');
     renderVersions();
     $('#viewContent').setAttribute('aria-busy',String(state.loading||state.auth==='checking'));
-    const scope=publicView||wardrobe?JSON.stringify([state.view,state.tab,location.hash.split('?')[1]||'',state.user?.id||'',wardrobe?state.auth:'',state.account,state.version,state.patches]):'';
+    const scope=championView?JSON.stringify([state.view,state.tab,state.user?.id,state.auth,state.account,state.version,epoch,state.loading,state.profileError,state.error]):publicView||wardrobe?JSON.stringify([state.view,state.tab,location.hash.split('?')[1]||'',state.user?.id||'',wardrobe?state.auth:'',state.account,state.version,state.patches]):'';
     if(!scope||scope!==mountedPublicScope){
       mountedPublicScope=scope;publicTab='';
-      InsightsUI.invalidate();PublicDataViews.invalidate();
-      $('#viewContent').innerHTML=state.view==='dashboard'?dashboard():state.view==='settings'?settings():wardrobe?'<section id="wardrobePanel"></section>':PublicDataViews.shell();
+      InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();
+      $('#viewContent').innerHTML=state.view==='dashboard'?dashboard():state.view==='settings'?settings():championView?championPage():wardrobe?'<section id="wardrobePanel"></section>':PublicDataViews.shell();
+      if(championView&&$('#championHistoryPanel'))ChampionHistory.mount($('#championHistoryPanel'),{api,profile:state.profile,account:account(),patch:state.version,championId:Number(state.tab)||0,onUnauthorized:()=>expireSession()});
       if(wardrobe)Wardrobe.mount($('#wardrobePanel'),{account:state.account,accountName:accountName(state.accounts.find(a=>a.id===state.account)),user:state.user,auth:state.auth,api});
       if(publicView)PublicDataViews.mount({section:state.view,tab:state.tab,api,account:state.account,patch:state.version,patches:state.patches,navigate,onTab(tab){publicTab=tab;$('#filterBar').hidden=tab!=='personal'||state.auth!=='signed-in'||!state.accounts.length;}});
     }
@@ -190,7 +201,15 @@
     const p=state.profile,a=account(),games=p?.games,wins=p?.wins,rate=games>0?(wins/games*100):null;
     const favorite=p?.favorite_champion,hero=favorite?champion(favorite.champion_id,state.version):null;
     const heroArt=hero?.splash?`<img src="${esc(GameUI.local(hero.splash))}" alt="${esc(hero.name)}原画" class="profile-art">`:'';
-    return `<div class="dashboard-grid v4-dashboard"><section class="panel overview-panel" aria-label="个人数据概览"><div class="profile-cover favorite-cover">${heroArt}<div class="favorite-cover-content">${favorite?portrait(favorite.champion_id,state.version,'asset-portrait-large'):`<span class="profile-avatar generic-avatar">${icon('user',34)}</span>`}<div class="profile-text"><div class="eyebrow">PLAYER ONE / LET'S GO</div><h2>${esc(accountName(a))}</h2><div class="profile-meta">${esc(a?.platform_id)} <span>/</span> 海克斯大乱斗 <span>/</span> ${esc(patchName(state.version))}</div></div></div><div class="favorite-hero-note"><span class="num">YOUR MOST PLAYED</span><strong>${esc(hero?.name||'等待第一位拿手英雄')}</strong><span>${favorite?fmt(favorite.games,0)+' 场 · 当前筛选范围':'同步后自动选择最常用英雄'}</span></div></div><div class="profile-body"><div class="kpis"><div class="kpi"><div class="kpi-label">已收录对局 <span class="muted num">MATCHES</span></div><div class="kpi-number">${fmt(games,0)}<small>场</small></div><div class="kpi-foot">${p?fmt(wins,0)+' 胜 · '+fmt(games-wins,0)+' 负':'等待统计'}</div></div><div class="kpi"><div class="kpi-label">当前胜率 <span class="num">WIN RATE</span></div><div class="kpi-number">${fmt(rate)}<small>%</small></div><div class="kpi-foot">所选账号与版本范围</div></div><div class="kpi"><div class="kpi-label">完整结算 <span class="num">COMPLETE</span></div><div class="kpi-number">${fmt(p?.complete_games,0)}<small>场</small></div><div class="kpi-foot">10 人及必要字段完整</div></div></div><div class="range-note"><div><span>收录时间范围</span><strong class="num">${date(p?.earliest_match,true)} → ${date(p?.latest_match,true)}</strong></div><div><span>场均击杀 / 死亡 / 助攻</span><strong class="num">${fmt(p?.kills)} / ${fmt(p?.deaths)} / ${fmt(p?.assists)}</strong></div></div>${state.profileError?`<p class="inline-error">${esc(state.profileError)} <button class="text-link" data-action="refresh">重试</button></p>`:''}</div></section>${radarPanel(p)}${InsightsUI.dashboard(state.insights,state.insightError,state.account,p)}<section class="panel history-panel v4-history"><div class="panel-head"><h2><span class="section-no">02 /</span> 近期海斗战绩 <span class="tag">${esc(patchName(state.version))}</span></h2><div class="history-tools">${[['all','全部'],['win','胜利'],['loss','失败']].map(([id,name])=>`<button data-history="${id}" class="filter-chip ${state.history===id?'active':''}" aria-pressed="${state.history===id}">${name}</button>`).join('')}</div></div><div class="history-toolbar" id="historyControls">${historyControls()}</div><div id="matchList" class="history-scroll" role="region" aria-label="历史战绩，可在此区域内滚动" tabindex="0" data-scroll-scope="${esc(historyScope())}" data-rendered-count="${state.matches.length}">${historyContent()}</div><div class="history-footer"><span>在列表内滚动，接近底部自动加载下一批 · 点击对局查看完整结算</span></div></section><aside class="sidebar-stack"><section class="panel real-sync-note"><div class="panel-head"><h2><span class="section-no">03 /</span> 每场都值得复盘</h2>${icon('shield')}</div><div class="aside-copy"><h3>十人结算，完整展开。</h3><p>打开任意对局，比较伤害、承伤、经济与团队贡献；查看装备、符文和海克斯的实际选择。</p><button class="btn btn-lime" data-action="sync">${icon('sync',17)} 同步当前账号</button></div></section></aside></div>`;
+    return `<div class="dashboard-grid v4-dashboard"><section class="panel overview-panel" aria-label="个人数据概览"><div class="profile-cover favorite-cover">${heroArt}<div class="favorite-cover-content">${favorite?portrait(favorite.champion_id,state.version,'asset-portrait-large'):`<span class="profile-avatar generic-avatar">${icon('user',34)}</span>`}<div class="profile-text"><div class="eyebrow">PLAYER ONE / LET'S GO</div><h2>${esc(accountName(a))}</h2><div class="profile-meta">${esc(a?.platform_id)} <span>/</span> 海克斯大乱斗 <span>/</span> ${esc(patchName(state.version))}</div></div></div><div class="favorite-hero-note"><span class="num">YOUR MOST PLAYED</span><strong>${esc(hero?.name||'等待第一位拿手英雄')}</strong><span>${favorite?fmt(favorite.games,0)+' 场 · 当前筛选范围':'同步后自动选择最常用英雄'}</span></div></div><div class="profile-body"><div class="kpis"><div class="kpi"><div class="kpi-label">已收录对局 <span class="muted num">MATCHES</span></div><div class="kpi-number">${fmt(games,0)}<small>场</small></div><div class="kpi-foot">${p?fmt(wins,0)+' 胜 · '+fmt(games-wins,0)+' 负':'等待统计'}</div></div><div class="kpi"><div class="kpi-label">当前胜率 <span class="num">WIN RATE</span></div><div class="kpi-number">${fmt(rate)}<small>%</small></div><div class="kpi-foot">所选账号与版本范围</div></div><div class="kpi"><div class="kpi-label">完整结算 <span class="num">COMPLETE</span></div><div class="kpi-number">${fmt(p?.complete_games,0)}<small>场</small></div><div class="kpi-foot">10 人及必要字段完整</div></div></div><div class="range-note"><div><span>收录时间范围</span><strong class="num">${date(p?.earliest_match,true)} → ${date(p?.latest_match,true)}</strong></div><div><span>场均击杀 / 死亡 / 助攻</span><strong class="num">${fmt(p?.kills)} / ${fmt(p?.deaths)} / ${fmt(p?.assists)}</strong></div></div>${state.profileError?`<p class="inline-error">${esc(state.profileError)} <button class="text-link" data-action="refresh">重试</button></p>`:''}</div></section>${radarPanel(p)}${InsightsUI.dashboard(state.insights,state.insightError,state.account,p)}<div class="dashboard-history-layout"><section class="panel history-panel v4-history"><div class="panel-head"><h2><span class="section-no">02 /</span> 近期海斗战绩 <span class="tag">${esc(patchName(state.version))}</span></h2><div class="history-tools">${[['all','全部'],['win','胜利'],['loss','失败']].map(([id,name])=>`<button data-history="${id}" class="filter-chip ${state.history===id?'active':''}" aria-pressed="${state.history===id}">${name}</button>`).join('')}</div></div><div class="history-toolbar" id="historyControls">${historyControls()}</div><div id="matchList" class="history-scroll" role="region" aria-label="历史战绩，可在此区域内滚动" tabindex="0" data-scroll-scope="${esc(historyScope())}" data-rendered-count="${state.matches.length}">${historyContent()}</div><div class="history-footer"><span>在列表内滚动，接近底部自动加载下一批 · 点击对局查看完整结算</span></div></section>${ChampionHistory.sidebar(p,state.version,{loading:state.loading,error:state.profileError})}</div></div>`;
+  }
+
+  function championPage(){
+    if(state.auth==='checking'||state.loading)return '<div class="panel loading-state">正在读取英雄战绩…</div>';
+    if(state.auth!=='signed-in')return guestPanel();
+    if(state.error||state.profileError)return `<section class="panel">${infoBox('英雄统计暂时无法读取',state.error||state.profileError)}</section>`;
+    if(!account())return dashboard();
+    return '<section id="championHistoryPanel"></section>';
   }
 
   function historyControls() {
@@ -281,7 +300,7 @@
   async function selectAccount(id) { if(!state.accounts.some(a=>a.id===id))return;state.account=id;state.version='all';state.history='all';await loadScope(true); }
   async function initSession() {
     state.auth='checking';state.error='';render();
-    try {const d=await api('auth/me',{auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user={id:d.user_id,username:d.username};state.auth='signed-in';restoreSnapshot=readNavigation();if(restoreSnapshot){InsightsUI.setTab(restoreSnapshot.insightTab);state.account=restoreSnapshot.account;state.version=restoreSnapshot.version;state.history=['all','win','loss'].includes(restoreSnapshot.history)?restoreSnapshot.history:'all';for(const id of restoreSnapshot.expanded||[])if(typeof id==='string')expandedMatches.add(id);}await loadAccounts();await restoreHistory();if(storedSync())resumeSync();}
+    try {const d=await api('auth/me',{auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user={id:d.user_id,username:d.username};state.auth='signed-in';restoreSnapshot=readNavigation();if(restoreSnapshot){InsightsUI.setTab(restoreSnapshot.insightTab);state.account=restoreSnapshot.account;state.version=restoreSnapshot.version;state.history=['all','win','loss'].includes(restoreSnapshot.history)?restoreSnapshot.history:'all';for(const id of restoreSnapshot.expanded||[])if(typeof id==='string')expandedMatches.add(id);}restoreChampionScope();await loadAccounts();await restoreHistory();if(storedSync())resumeSync();}
     catch(error){state.auth=error.status===401?'guest':'error';state.error=error.message;render();}
   }
   const loginButton=()=>'<span>登录并查看战绩</span>'+icon('arrow',16);
@@ -392,6 +411,8 @@
     finally{confirmBusy=false;if($('#syncDialog').open)drawSync();}
   }
   document.addEventListener('click',event=>{
+    const heroLink=event.target.closest('a[data-champion-history],a[data-champion-back]');
+    if(heroLink&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey&&event.button===0){event.preventDefault();saveNavigation();navigate(heroLink.hasAttribute('data-champion-back')?'dashboard':'champions',heroLink.dataset.championHistory||'');return;}
     const destination=event.target.closest('a.match-open,a[data-record-link]');if(destination)saveNavigation();
     const briefButton=event.target.closest('[data-brief]');if(briefButton){const id=briefButton.dataset.brief,open=!expandedMatches.has(id);if(open)expandedMatches.add(id);else expandedMatches.delete(id);briefButton.setAttribute('aria-expanded',String(open));briefButton.textContent=open?'收起简报 ▴':'简报 ▾';const box=document.getElementById('brief-'+id);if(box)box.hidden=!open;if(open)mountBriefs();return;}
     const briefRetry=event.target.closest('[data-brief-retry]');if(briefRetry){matchBrief.retry(state.matches.find(m=>m.game_id===briefRetry.dataset.briefRetry));return;}

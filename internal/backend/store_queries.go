@@ -4,24 +4,23 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
-	"github.com/jackc/pgx/v5"
 	"regexp"
 	"time"
 )
 
 type historyCursor struct {
-	At        time.Time `json:"at"`
-	ID        string    `json:"id"`
-	AccountID string    `json:"account_id"`
-	QueueID   int       `json:"queue_id"`
-	Patch     string    `json:"patch"`
+	ChampionID int       `json:"champion_id,omitempty"`
+	At         time.Time `json:"at"`
+	ID         string    `json:"id"`
+	AccountID  string    `json:"account_id"`
+	QueueID    int       `json:"queue_id"`
+	Patch      string    `json:"patch"`
 }
 
 var storePatchPattern = regexp.MustCompile(`^[0-9]{1,3}\.([0-9]{1,3}|\*)$`)
 
 func validateFilter(f MatchFilter) error {
-	if f.UserID == "" || f.AccountID == "" || !SupportedQueue(f.QueueID) || f.Limit < 1 || f.Limit > 50 {
+	if f.UserID == "" || f.AccountID == "" || !SupportedQueue(f.QueueID) || f.Limit < 1 || f.Limit > 50 || f.ChampionID < 0 || f.ChampionID > 1000000 {
 		return ErrInvalid
 	}
 	if f.Patch != "" && f.Patch != "unknown" && !storePatchPattern.MatchString(f.Patch) {
@@ -50,7 +49,7 @@ func (s *Store) ListMatches(ctx context.Context, f MatchFilter) (MatchPage, erro
 			return result, ErrInvalid
 		}
 		var c historyCursor
-		if json.Unmarshal(b, &c) != nil || c.At.IsZero() || len(c.ID) > 64 || c.ID == "" || c.AccountID != f.AccountID || c.QueueID != f.QueueID || c.Patch != f.Patch {
+		if json.Unmarshal(b, &c) != nil || c.At.IsZero() || len(c.ID) > 64 || c.ID == "" || c.AccountID != f.AccountID || c.QueueID != f.QueueID || c.Patch != f.Patch || c.ChampionID != f.ChampionID {
 			return result, ErrInvalid
 		}
 		before, beforeID = c.At, c.ID
@@ -61,7 +60,8 @@ func (s *Store) ListMatches(ctx context.Context, f MatchFilter) (MatchPage, erro
   FROM matches m JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2
   WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
   AND ($5::timestamptz IS NULL OR (m.game_created_at,m.game_id)<($5,$6))
-  ORDER BY m.game_created_at DESC,m.game_id DESC LIMIT $7) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch, before, beforeID, f.Limit+1)
+  AND ($8::integer=0 OR p.champion_id=$8)
+  ORDER BY m.game_created_at DESC,m.game_id DESC LIMIT $7) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch, before, beforeID, f.Limit+1, f.ChampionID)
 	if err != nil {
 		return result, err
 	}
@@ -85,7 +85,7 @@ func (s *Store) ListMatches(ctx context.Context, f MatchFilter) (MatchPage, erro
 		if err = json.Unmarshal(result.Items[len(result.Items)-1], &last); err != nil {
 			return result, err
 		}
-		b, e := json.Marshal(historyCursor{last.At, last.ID, f.AccountID, f.QueueID, f.Patch})
+		b, e := json.Marshal(historyCursor{At: last.At, ID: last.ID, AccountID: f.AccountID, QueueID: f.QueueID, Patch: f.Patch, ChampionID: f.ChampionID})
 		if e != nil {
 			return result, e
 		}
@@ -140,18 +140,24 @@ func (s *Store) Profile(ctx context.Context, f MatchFilter) (json.RawMessage, er
 		return nil, err
 	}
 	result["radar"] = radar
-	var favorite []byte
-	err = s.Pool.QueryRow(ctx, `SELECT row_to_json(r) FROM (
- SELECT p.champion_id,count(*) AS games,max(m.game_created_at) AS latest_match
+	var champions []byte
+	err = s.Pool.QueryRow(ctx, `SELECT COALESCE(jsonb_agg(r ORDER BY games DESC,latest_match DESC,champion_id ASC),'[]'::jsonb) FROM (
+ SELECT p.champion_id,count(*) AS games,count(*) FILTER(WHERE p.is_win) AS wins,
+ count(p.is_win) AS decided_games,max(m.game_created_at) AS latest_match
  FROM matches m JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2
  WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
- GROUP BY p.champion_id ORDER BY games DESC,latest_match DESC,p.champion_id ASC LIMIT 1) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&favorite)
-	if errors.Is(err, pgx.ErrNoRows) {
-		result["favorite_champion"] = nil
-	} else if err != nil {
+ GROUP BY p.champion_id) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&champions)
+	if err != nil {
 		return nil, err
-	} else {
-		result["favorite_champion"] = json.RawMessage(favorite)
+	}
+	var ranking []json.RawMessage
+	if err = json.Unmarshal(champions, &ranking); err != nil {
+		return nil, err
+	}
+	result["champions"] = ranking
+	result["favorite_champion"] = nil
+	if len(ranking) > 0 {
+		result["favorite_champion"] = ranking[0]
 	}
 	return json.Marshal(result)
 }

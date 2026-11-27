@@ -36,6 +36,7 @@ type Account struct {
 	ConfirmedAt   time.Time `json:"confirmed_at"`
 }
 type MatchFilter struct {
+	ChampionID        int
 	UserID, AccountID string
 	QueueID           int
 	Patch, Cursor     string

@@ -35,7 +35,7 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
       if (p.endsWith('/auth/me')) data = {user_id: user, csrf: 'fixture'};
       else if (p.endsWith('/accounts')) data = {items: accounts};
       else if (p.endsWith('/patches')) data = {items: ['16.23']};
-      else if (p.endsWith('/profile')) data = {games: matches.length, wins: 12, complete_games: 24, favorite_champion: {champion_id: 14, games: 24}, kills: 5, deaths: 2, assists: 8};
+      else if (p.endsWith('/profile')) data = {games: matches.length, wins: 12, complete_games: 24, favorite_champion: {champion_id: 14, games: 24}, champions: [{champion_id: 14, games: 24, wins: 12, decided_games:24}], kills: 5, deaths: 2, assists: 8};
       else if (p.endsWith('/insights')) data = {games: 24, companions: [], highlights: {}, records: {longest: [], damage: [], taken: []}, heroes: [], unknown_team_games: 0};
       else if (p.endsWith('/matches')) {const start = Number(u.searchParams.get('cursor') || 0), limit = Number(u.searchParams.get('limit') || 20); data = {items: matches.slice(start, start + limit), next_cursor: start + limit < matches.length ? String(start + limit) : ''};}
       else return route.fulfill({status: 404, json: {error: 'fixture endpoint absent'}});
@@ -62,25 +62,25 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     const mixedGroups = await page.evaluate(({match, account}) => {
       const container = document.createElement('div');
       container.innerHTML = MatchBriefUI.render(match, account, match);
-      return [...container.querySelectorAll('.brief-team')].map(el => ({label: el.getAttribute('aria-label'), count: el.querySelectorAll('.brief-player').length, gold: el.querySelector('[data-total="gold"]').textContent}));
+      return [...container.querySelectorAll('.brief-team')].map(el => ({label: el.getAttribute('aria-label'), count: el.querySelectorAll('.brief-player').length}));
     }, {match: mixed, account: accounts[0]});
-    assert.deepEqual(mixedGroups, [{label: '我方', count: 5, gold: '45,000'}, {label: '敌方', count: 5, gold: '45,000'}], 'mixed teamId and result-only records must resolve to the same two teams');
+    assert.deepEqual(mixedGroups, [{label: '我方', count: 5}, {label: '敌方', count: 5}], 'mixed teamId and result-only records must resolve to the same two teams');
     const oneExplicitTeam = detail(0);
     for (const p of oneExplicitTeam.participants.slice(5)) delete p.details.teamId;
     const oppositeGroups = await page.evaluate(({match, account}) => {
       const container = document.createElement('div'); container.innerHTML = MatchBriefUI.render(match, account, match);
-      return [...container.querySelectorAll('.brief-team')].map(el => ({label: el.getAttribute('aria-label'), count: el.querySelectorAll('.brief-player').length, gold: el.querySelector('[data-total="gold"]').textContent, share: el.querySelector('.brief-share').textContent}));
+      return [...container.querySelectorAll('.brief-team')].map(el => ({label: el.getAttribute('aria-label'), count: el.querySelectorAll('.brief-player').length}));
     }, {match: oneExplicitTeam, account: accounts[0]});
-    assert.deepEqual(oppositeGroups, [{label: '我方', count: 5, gold: '45,000', share: '队伍占比 20%'}, {label: '敌方', count: 5, gold: '45,000', share: '队伍占比 20%'}], 'an explicit winning team and a result-only losing team form an unambiguous two-sided match');
+    assert.deepEqual(oppositeGroups, [{label: '我方', count: 5}, {label: '敌方', count: 5}], 'an explicit winning team and a result-only losing team form an unambiguous two-sided match');
     const ambiguous = detail(0);
     ambiguous.participants[1].details.teamId = 300;
     delete ambiguous.participants[2].details.teamId;
     const uncertain = await page.evaluate(({match, account}) => {
       const container = document.createElement('div'); container.innerHTML = MatchBriefUI.render(match, account, match);
       const group = container.querySelector('.brief-team[aria-label="队伍未知"]');
-      return group ? {count: group.querySelectorAll('.brief-player').length, total: group.querySelector('[data-total="gold"]').textContent, share: group.querySelector('.brief-share').textContent} : null;
+      return group ? {count: group.querySelectorAll('.brief-player').length} : null;
     }, {match: ambiguous, account: accounts[0]});
-    assert.deepEqual(uncertain, {count: 1, total: '—', share: '队伍占比 —'}, 'ambiguous team-result associations must be shown as unknown');
+    assert.deepEqual(uncertain, {count: 1}, 'ambiguous team-result associations must be shown as unknown');
 
     const invalidation = await page.evaluate(async ({account, summary, match}) => {
       const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -108,10 +108,9 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     assert.deepEqual(await brief(0).locator('.brief-team').evaluateAll(xs => xs.map(x => x.querySelectorAll('.brief-player').length)), [5, 5]);
     assert.equal(await brief(0).locator('.brief-player.is-me').count(), 1);
     assert((await brief(0).locator('.brief-player.is-me').innerText()).includes('测试玩家0#TEST'));
-    assert((await brief(0).innerText()).includes('20:05'));
-    assert((await brief(0).locator('.brief-team').first().innerText()).includes('45,000'));
-    assert((await brief(0).locator('.brief-team').first().innerText()).includes('10'));
-    assert((await brief(0).locator('.brief-damage').first().innerText()).includes('20%'));
+    assert.equal(await brief(0).locator('.brief-damage,.brief-result,[data-total],.brief-team.is-win,.brief-team.is-loss,.brief-duration').count(),0);
+    assert((await brief(0).boundingBox()).height<470,'compact ten-player brief stays below 470px');
+    assert.equal(await brief(0).locator('.brief-kda').count(),10);
     assert.equal(await brief(0).locator('[data-asset-kind="item"]').count(), 20);
     assert.equal(await brief(0).locator('[data-asset-kind="augment"]').count(), 20);
     assert((await brief(0).innerText()).includes('<img src=x onerror=alert(1)>'));
@@ -146,18 +145,12 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     handlers.set('FIXTURE:2', () => ({json: partial}));
     await toggle(2).click(); await rows(2).first().waitFor();
     const partialTeams = brief(2).locator('.brief-team');
-    assert.equal(await partialTeams.first().locator('[data-total="gold"]').innerText(), '—');
-    assert.equal(await partialTeams.nth(1).locator('[data-total="kills"]').innerText(), '—');
-    assert.equal(await partialTeams.first().locator('.brief-share').first().innerText(), '队伍占比 —');
-    assert.equal(await partialTeams.first().locator('.brief-damage-value').nth(1).innerText(), '—');
-    assert.equal(await brief(2).locator('.brief-duration').innerText(), '时长 —');
     assert.equal(await brief(2).locator('img[src="invalid-stat"]').count(), 0, 'non-numeric source statistics must never become markup');
     assert((await rows(2).first().locator('.brief-kda').innerText()).endsWith('/—'));
     const sparse = detail(3); sparse.participants = sparse.participants.slice(0, 1);
     handlers.set('FIXTURE:3', () => ({json: sparse}));
     await toggle(3).click(); await rows(3).first().waitFor();
     assert((await brief(3).innerText()).includes('1 / 10'));
-    assert.equal(await brief(3).locator('[data-total="kills"]').first().innerText(), '—');
 
     let failures = 0;
     handlers.set('FIXTURE:4', () => ++failures === 1 ? {status: 503, json: {error: 'fixture unavailable'}} : {json: detail(4)});
