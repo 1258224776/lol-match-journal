@@ -149,6 +149,7 @@
   applyTextSize();largeText.onchange=()=>{applyTextSize();try{localStorage.setItem('haidou.largeText',largeText.checked?'1':'0');}catch{}};
   let mountedPublicScope='', publicTab='';
   function render() {
+    document.body.classList.toggle('item-workspace',state.view==='library'&&state.tab==='items');
     syncBriefScope();
     rememberHistoryScroll();
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();

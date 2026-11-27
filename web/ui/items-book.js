@@ -10,9 +10,7 @@
   const modeNames = {...modes,aram:'普通大乱斗'};
   const stages = {all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始与特殊'};
   const rarities = {epic:'史诗',legendary:'传说',mythic:'神话'};
-  const lanes = {all:'全部',top:'上路',jungle:'打野',mid:'中路',bot:'下路',support:'辅助'};
-  const laneTags = {top:['health','armor','spellblock','magicresist'],jungle:['jungle'],mid:['spelldamage','magicpenetration','armorpenetration'],bot:['attackspeed','criticalstrike','onhit'],support:['vision','goldper','manaregen']};
-  const pageSize = 24, requests = new Map();
+  const requests = new Map();
   let indexPromise, savedVersion = '';
 
   async function fetchJSON(url) {
@@ -62,15 +60,6 @@
     return /^[\w.-]+\.png$/i.test(file) ? riot+v+'/img/item/'+encodeURIComponent(file) : fallback;
   }
   const image = (i,v) => '<img data-item-icon loading="lazy" decoding="async" alt="" src="'+esc(imageURL(i,v))+'">';
-  function position(i,key) {
-    const lane = Object.keys(laneTags).find(k => i.name?.includes(lanes[k]+'任务') || i.name?.includes('任务：'+lanes[k]));
-    if (lane) return key===lane ? '分路任务' : '';
-    if (!i.modes.includes('sr')) return '';
-    const heroes=i.laneHeroes?.[key];
-    if (heroes?.length) return '国服适用英雄 · '+heroes.join('、');
-    if (i.laneHeroes && Object.keys(i.laneHeroes).length) return '';
-    return (laneTags[key] || []).filter(t=>i.tags.includes(t)).map(t=>tags[t]).join('、');
-  }
   function unpack(steps,version) {
     const items = new Map();
     for (const step of steps) {
@@ -85,11 +74,8 @@
     const hasAtlas = index.atlas?.version===entry.v;
     const modeEntry=index.modeIndex.patches[patch(entry.v)];
     if (modeEntry && !/^[a-z\d-]+\.json$/.test(modeEntry.file)) throw Error('模式文件名错误');
-    const [steps,extra,suited,positions,atlas,modeData] = await Promise.all([
+    const [steps,extra,modeData] = await Promise.all([
       fetchJSON(root+entry.file),hasAtlas ? fetchJSON('/ui/atlas-data/'+entry.v+'/items.json') : null,
-      hasAtlas ? fetchJSON(root+'suited-heroes-'+entry.v+'.json') : null,
-      hasAtlas ? fetchJSON('/ui/atlas-data/'+entry.v+'/positions.json') : null,
-      hasAtlas ? fetchJSON('/ui/atlas-data/index.json') : null,
       modeEntry ? fetchJSON(root+'modes/'+modeEntry.file) : null,
     ]);
     const items = unpack(steps,entry.v);
@@ -99,17 +85,6 @@
       items.set(row.id,{...source,...row,tags:(row.tags || source.tags || []).map(t=>t.toLowerCase())});
     }
     if (hasAtlas && items.size!==index.atlas.count) throw Error('国服装备记录不完整');
-    if (hasAtlas && suited.patch===patch(entry.v) && positions.patch===suited.patch && atlas.version===entry.v) {
-      const names=new Map(atlas.champions.map(h=>[h.id,h.name]));
-      for (const [id,heroes] of Object.entries(suited.items)) {
-        const item=items.get(Number(id));if (!item) continue;
-        item.laneHeroes={};
-        for (const hero of heroes) for (const pos of positions.champions[hero] || []) {
-          const lane=pos==='bottom' ? 'bot' : pos;
-          (item.laneHeroes[lane] ||= []).push(names.get(hero)||'#'+hero);
-        }
-      }
-    }
     if (modeData && modeData.patch!==patch(entry.v)) throw Error('模式补丁不匹配');
     applyModes(items,modeData);
     return prepare(items,entry.v);
@@ -189,220 +164,163 @@
     }
     return items;
   }
+  const attributes={all:'全部属性',attack:'攻击',magic:'法强',health:'生命',defense:'抗性',utility:'功能'};
+  const attributeTags={attack:['damage','attackspeed','criticalstrike','onhit','armorpenetration','lifesteal'],magic:['spelldamage','magicpenetration','spellvamp'],health:['health','healthregen'],defense:['armor','spellblock','magicresist','tenacity'],utility:['movement','nonbootsmovement','boots','abilityhaste','cooldownreduction','mana','manaregen','vision','goldper','active','consumable','trinket','jungle']};
   function badges(i) {
-    return '<span class="ib-tier ib-'+i.stage+'">'+esc(stages[i.stage])+'</span>'+
-      (i.rarity ? '<span class="ib-rank ib-'+i.rarity+'">'+rarities[i.rarity]+'</span>' : '')+
-      (i.variantOf || i.reward ? '<span class="ib-rank ib-upgraded">'+(i.variantOf?'海克斯升级':'任务奖励')+'</span>':'');
+    return '<span class="ib-tier">'+esc(stages[i.stage])+'</span>'+(i.rarity?'<span class="ib-rank ib-'+i.rarity+'">'+rarities[i.rarity]+'</span>':'')+
+      (i.variantOf || i.reward?'<span class="ib-rank ib-upgraded">'+(i.variantOf?'海克斯升级':'任务奖励')+'</span>':'');
   }
-  function recipeList(numbers,items,v) {
-    const counts=new Map();
-    for (const id of numbers) counts.set(id,(counts.get(id)||0)+1);
-    return [...counts].map(([id,qty])=>{
-      const item=items.get(id), amount=qty>1 ? '<b>×'+qty+'</b>' : '';
-      return item ? '<button type="button" class="ib-node" data-ib-open="'+esc(id)+'">'+image(item,v)+'<span>'+esc(displayName(item))+'</span>'+amount+'</button>' :
-        '<span class="ib-node ib-missing">#'+esc(id)+'（目录缺失）'+amount+'</span>';
-    }).join('');
+  const price=i=>Number.isFinite(i.price)?i.price+' G':i.variantOf?'海克斯升级':'特殊获取';
+  const quality=i=>i.variantOf || i.reward?'mayhem':i.rarity || 'normal';
+  function coreStats(i) {
+    const lines=(i.text || i.summary || '').split('\n').map(s=>s.trim()).filter(Boolean);
+    const stats=lines.filter(s=>/^\+?\d/.test(s)&&s.length<30).slice(0,3);
+    return stats.length?stats.join(' · '):i.tags.slice(0,3).map(t=>tags[t] || t).join(' · ') || (i.variantOf?'海克斯强化形态':'特殊效果');
   }
-  function recipe(i,items,v) {
-    const section = (title,values,empty) => '<section><h5>'+title+'</h5><div class="ib-nodes">'+
-      (values.length ? recipeList(values,items,v) : '<small>'+empty+'</small>')+'</div></section>';
-    return '<div class="ib-recipe">'+section('直接配方'+(i.from?.length && Number.isFinite(i.base) ? ' · 合成费 '+i.base+' 金币' : ''),i.from || [],'该版本未列出购买配方。')+
-      (i.special ? section('特殊转化前置',[i.special]) : '')+
-      (i.questFrom?.length ? section('任务所需装备',i.questFrom) : '')+
-      (i.extraParts.size ? section('来源条目另列的前置',[...i.extraParts]) : '')+
-      section('可升级为',[...i.upgrades].sort((a,b)=>a-b),'该版本未列出后续升级。')+'</div>';
+  function tile(i,v,selected) {
+    return '<button type="button" class="ib-card" data-ib-item="'+esc(i.id)+'" data-ib-open="'+esc(i.id)+'" aria-pressed="'+(i.id===selected)+'" aria-controls="ibWorkbench" title="'+esc(displayName(i))+'">'+
+      '<span class="ib-icon ib-quality-'+quality(i)+'">'+image(i,v)+'</span><span class="ib-card-copy"><span class="ib-card-name">'+esc(displayName(i))+'</span><span class="ib-price">'+esc(price(i))+(i.reward?' <small>价值</small>':'')+'</span><span class="ib-core">'+esc(coreStats(i))+'</span></span></button>';
+  }
+  function node(id,items,v,qty=1,target=false) {
+    const i=items.get(id);
+    if(!i)return '<span class="ib-node ib-missing">#'+esc(id)+'<small>本版未收录</small></span>';
+    return '<button type="button" class="ib-node'+(target?' ib-target':'')+'" data-ib-open="'+esc(id)+'" title="'+esc(displayName(i)+' · '+price(i))+'" aria-label="查看'+esc(displayName(i))+(qty>1?'，需要'+qty+'件':'')+'">'+image(i,v)+
+      (qty>1?'<b class="ib-quantity">×'+qty+'</b>':'')+'<span>'+esc(displayName(i))+'</span><small>'+esc(price(i))+'</small></button>';
   }
   function ingredientBranch(id,qty,items,v,path) {
-    const part=items.get(id);
-    const face=recipeList(Array(qty).fill(id),items,v);
-    if (!part || path.has(id)) return '<li>'+face+'</li>';
-    const sub=part.from || [];
-    const counts=new Map();
-    for (const key of sub) counts.set(key,(counts.get(key)||0)+1);
+    const i=items.get(id), face=node(id,items,v,qty);
+    if(!i || path.has(id))return '<li>'+face+'</li>';
+    const counts=new Map();for(const n of i.from || [])counts.set(n,(counts.get(n)||0)+1);
     const history=new Set(path);history.add(id);
-    return '<li><div class="ib-branch-item">'+face+'</div>'+
-      (counts.size ? '<ul aria-label="'+esc(displayName(part))+'的材料">'+[...counts].map(([key,n])=>ingredientBranch(key,n,items,v,history)).join('')+'</ul>' : '')+'</li>';
+    return '<li>'+face+(counts.size?'<ul>'+[...counts].map(([key,n])=>ingredientBranch(key,n,items,v,history)).join('')+'</ul>':'')+'</li>';
   }
   function recipeTree(i,items,v) {
-    const counts=new Map();
-    for (const id of i.from || []) counts.set(id,(counts.get(id)||0)+1);
-    const branches=[...counts].map(([id,n])=>ingredientBranch(id,n,items,v,new Set([i.id]))).join('');
-    const other=(label,ids)=>ids.length ? '<div class="ib-evolution"><h6>'+label+'</h6><div class="ib-nodes">'+recipeList(ids,items,v)+'</div></div>' : '';
-    return '<section class="ib-tree" aria-label="合成路线"><header><h5>合成路线</h5>'+
-      (i.from?.length && Number.isFinite(i.base)?'<span>合成费 <strong>'+esc(i.base)+'</strong> 金币</span>':'')+'</header>'+
-      '<div class="ib-flow"><section class="ib-ingredients"><h6>合成材料</h6>'+
-      (branches?'<ul class="ib-branches">'+branches+'</ul>':'<p>未列出购买材料</p>')+
-      (i.special?other('特殊转化前置',[i.special]):'')+other('任务所需装备',i.questFrom || [])+other('来源另列的前置',[...i.extraParts])+'</section>'+
-      '<div class="ib-arrow" aria-hidden="true"></div><section class="ib-product"><h6>所选装备</h6>'+image(i,v)+'<strong>'+esc(displayName(i))+'</strong>'+
-      (Number.isFinite(i.price)?'<span>'+(i.reward?'装备价值 ':'')+esc(i.price)+' 金币</span>':'')+'</section><div class="ib-arrow" aria-hidden="true"></div>'+
-      '<section class="ib-outcomes"><h6>后续升级 <span>'+i.upgrades.size+'</span></h6>'+
-      (i.upgrades.size?'<div class="ib-nodes">'+recipeList([...i.upgrades].sort((a,b)=>a-b),items,v)+'</div>':'<p>该版本未列出后续升级</p>')+'</section></div></section>';
+    const counts=new Map();for(const id of i.from || [])counts.set(id,(counts.get(id)||0)+1);
+    const extra=(label,ids)=>ids.length?'<section class="ib-evolution"><h6>'+label+'</h6><div class="ib-nodes">'+ids.map(id=>node(id,items,v)).join('')+'</div></section>':'';
+    return '<section class="ib-tree" aria-label="合成路径"><h5><span>03 /</span> 合成路径</h5>'+
+      (counts.size?'<div class="ib-tree-scroll" tabindex="0" aria-label="完整合成树，可横向滚动"><ul class="ib-branches"><li>'+node(i.id,items,v)+'<ul>'+[...counts].map(([id,n])=>ingredientBranch(id,n,items,v,new Set([i.id]))).join('')+'</ul></li></ul></div>':
+        '<p class="ib-note">'+(i.variantOf?'持有基础装备并获得对应海克斯后生效。':i.reward?'通过下方任务条件获取。':i.special?'由前置装备转化获得。':i.buyable?'可直接购买，无前置材料。':'无商店合成配方。')+'</p>')+
+      extra(i.variantOf?'基础装备':'特殊转化前置',i.special?[i.special]:[])+extra('任务所需装备',i.questFrom || [])+extra('其他前置装备',[...i.extraParts])+'</section>';
   }
-  function effect(i,full) {
-    const text=i.text || i.summary || '该版本目录未提供效果说明。';
-    return '<p class="ib-description'+(full?'':' ib-excerpt')+'">'+esc(text)+'</p>';
+  function effect(text,cls='') {
+    return '<p class="ib-description '+cls+'">'+esc(text || '本版暂无效果说明。')+'</p>';
   }
-  function card(i,items,v,detail=false,lane='all') {
-    const status = i.source || (i.hidden ? '商店隐藏' : i.buyable===false ? '不可直接购买' : '');
-    const meta = [i.variantOf?'获得对应海克斯后生效':status, i.champion && '限定英雄 '+i.champion, i.ally && '限定队友 '+i.ally].filter(Boolean);
-    const link = i.reference ? sourceLink(i.reference.url,i.reference.label) : '';
-    const title=esc(displayName(i));
-    return '<article class="atlas-item ib-card'+(detail?' ib-detail':'')+'" data-ib-item="'+esc(i.id)+'"><header>'+image(i,v)+'<div><small>'+(i.variantOf?'强化形态 · 基础 #'+i.variantOf:'#'+esc(i.id))+'</small><h4>'+
-      (detail ? title : '<button type="button" data-ib-open="'+esc(i.id)+'">'+title+'</button>')+'</h4></div></header>'+
-      '<div class="ib-body"><div class="ib-meta">'+badges(i)+(Number.isFinite(i.price)?'<strong>'+i.price+' <small>'+(i.reward?'装备价值':'金币')+'</small></strong>':'')+'</div>'+modeBadge(i)+
-      (i.upgradeText?'<div class="ib-upgrade-effect"><b>'+esc(i.upgradeName)+'</b>'+effect({text:i.upgradeText},true)+'</div>':'')+
-      (i.acquisition?'<div class="ib-upgrade-effect"><b>获取方式</b>'+effect({text:i.acquisition},true)+'</div>':'')+
-      (i.variantOf&&!detail?'':effect(i,detail))+(meta.length?'<small>'+esc(meta.join(' · '))+'</small>':'')+(link?'<div>'+link+'</div>':'')+
-      (i.image_version ? '<small>图标取自 '+esc(i.image_version)+'</small>':'')+
-      (lane!=='all' && position(i,lane)?'<small>分路筛选依据 · '+esc(position(i,lane))+'</small>':'')+
-      (detail && i.tags.length ? '<p class="ib-tags">'+i.tags.map(t=>esc(tags[t] || t)).join(' / ')+'</p>':'')+
-      (detail && Number.isFinite(i.sell)?'<small>出售价格 '+i.sell+' 金币</small>':'')+
-      (detail && i.brawl_text?'<details><summary>大乱斗效果</summary>'+effect({text:i.brawl_text},true)+'</details>':'')+
-      (detail || !i.brawl_text ? '' : '<small>另有大乱斗效果</small>')+'</div>'+
-      (detail ? recipeTree(i,items,v) : '<details class="ib-fold"><summary>合成配方与升级</summary>'+recipe(i,items,v)+'</details>')+'</article>';
+  function fullEffect(text) {
+    const lines=String(text || '').trim().split('\n'),stats=[];
+    while(lines.length){const m=/^\s*([+\-]?\d+(?:\.\d+)?%?)\s*([^\d]{1,16})\s*$/.exec(lines[0]);if(!m)break;stats.push(m);lines.shift();}
+    if(!stats.length)return effect(text);
+    return '<div class="ib-description"><dl class="ib-stat-grid">'+stats.map(m=>'<div><dt>'+esc(m[2])+'</dt><dd>'+esc(m[1])+'</dd></div>').join('')+'</dl>'+(lines.join('\n').trim()?effect(lines.join('\n').trim()):'')+'</div>';
+  }
+  function workbench(i,items,v,mode,canBack) {
+    const targets=[...i.upgrades].filter(id=>mode==='all' || items.get(id)?.modes.includes(mode));
+    const meta=[i.variantOf?'基础装备 #'+i.variantOf:'#'+i.id,i.champion&&'限定英雄 '+i.champion,i.ally&&'限定队友 '+i.ally].filter(Boolean);
+    return '<header class="ib-bench-heading"><h4>合成工作台 <span>BUILD LAB</span></h4><div><button type="button" data-ib-back'+(canBack?'':' disabled')+' aria-label="返回上件装备">↶ 上一件</button><button type="button" data-ib-list class="ib-mobile-back">← 列表</button></div></header>'+
+      '<div class="ib-bench-scroll"><section class="ib-outcomes"><h5><span>01 /</span> 可合成为 <small>'+targets.length+'</small></h5>'+
+      (targets.length?'<div class="ib-nodes">'+targets.map(id=>node(id,items,v,1,true)).join('')+'</div>':'<p class="ib-note">当前模式没有后续升级。</p>')+'</section>'+
+      '<section class="ib-detail" data-ib-detail="'+esc(i.id)+'"><h5><span>02 /</span> 当前装备</h5><header><span class="ib-icon ib-quality-'+quality(i)+'">'+image(i,v)+'</span><div><h4 tabindex="-1">'+esc(displayName(i))+'</h4><small>'+esc(meta.join(' · '))+'</small><div class="ib-meta">'+badges(i)+'</div></div></header>'+
+      '<div class="ib-money"><strong>'+esc(price(i))+'</strong><span>'+(i.reward?'装备价值 · 任务奖励':i.variantOf?'不可直接购买':i.buyable===false?'不可直接购买':'总价格')+'</span>'+
+      (i.from?.length && Number.isFinite(i.base)?'<b>合成费用 <em>'+esc(i.base)+' G</em></b>':'')+'</div>'+modeBadge(i)+
+      (i.upgradeText?'<div class="ib-upgrade-effect"><b>'+esc(i.upgradeName)+'</b>'+effect(i.upgradeText)+'</div>':'')+
+      (i.acquisition?'<div class="ib-upgrade-effect"><b>获取方式</b>'+effect(i.acquisition)+'</div>':'')+
+      '<div class="ib-body">'+fullEffect(i.text || i.summary)+
+      (i.brawl_text && ['all','mayhem','aram'].includes(mode)?'<h6>大乱斗效果</h6>'+effect(i.brawl_text):'')+
+      (Number.isFinite(i.sell)?'<small>出售价格 '+esc(i.sell)+' G</small>':'')+
+      (i.reference?'<div>'+sourceLink(i.reference.url,i.reference.label)+'</div>':'')+'</div></section>'+recipeTree(i,items,v)+'</div>';
   }
   const option=(val,name,sel)=>'<option value="'+esc(val)+'"'+(val===sel?' selected':'')+'>'+esc(name)+'</option>';
-  const control=(title,inner)=>'<label>'+title+inner+'</label>';
   function filterRow(label,kind,values,sel,available) {
-    return '<div class="ib-filter" role="group" aria-label="'+label+'"><b>'+label+'</b><div>'+Object.entries(values).map(([id,name])=>
-      '<button type="button" data-ib-'+kind+'="'+id+'" aria-pressed="'+(id===sel)+'"'+(available && id!=='all' && !available.includes(id)?' disabled':'')+'>'+name+'</button>').join('')+'</div></div>';
+    return '<div class="ib-filter" role="group" aria-label="'+label+'">'+Object.entries(values).map(([id,name])=>'<button type="button" data-ib-'+kind+'="'+id+'" aria-pressed="'+(id===sel)+'"'+(available && id!=='all' && !available.includes(id)?' disabled':'')+'>'+name+'</button>').join('')+'</div>';
   }
-  const empty = text => '<p class="ib-empty" role="status">'+esc(text)+'</p>';
-
+  const empty=text=>'<p class="ib-empty" role="status">'+esc(text)+'</p>';
   async function mount(host) {
-    const book=document.createElement('section');
-    book.className='items-book';host.replaceChildren(book);
+    const book=document.createElement('section');book.className='items-book';host.replaceChildren(book);
+    const nav=host.parentElement.querySelector(':scope > .library-tabs');
     const alive=()=>book.parentElement===host && host.isConnected;
-    const filters={query:'',stage:'all',lane:'all',rarity:'',tag:'',mode:'all',page:0};
-    let index,version,items,byVersion,navigation=0,detailHistory=[];
-    const renderFailure=retry=>{
+    const filters={query:'',stage:'all',attribute:'all',mode:'mayhem'};
+    let index,version,items,byVersion,navigation=0,selected=null,selectionHistory=[],visibleIDs=new Set();
+    function renderFailure(retry) {
       book.innerHTML=empty('装备资料读取失败，请重新载入该版本。')+'<button type="button" class="ib-action">重新载入</button>';
       book.querySelector('button').onclick=retry;
-    };
+    }
     function versionSelect() {
-      const groups=new Map();
-      for (const b of index.builds) {
-        const major=b.v.split('.')[0], group=major==='0'?'早期资源':major+'.x';
-        if (!groups.has(group)) groups.set(group,[]);
-        groups.get(group).push(option(b.v,patchLabel(b.v),version));
-      }
+      const groups=new Map();for(const b of index.builds){const g=era(b.v)+' · '+(b.v.split('.')[0]==='0'?'早期资源':b.v.split('.')[0]+'.x');if(!groups.has(g))groups.set(g,[]);groups.get(g).push(option(b.v,patchLabel(b.v),version));}
       return [...groups].map(([g,opts])=>'<optgroup label="'+g+'">'+opts.join('')+'</optgroup>').join('');
     }
     function controls() {
-      const all=[...items.values()], ts=[...new Set(all.flatMap(i=>i.tags))].sort((a,b)=>(tags[a]||a).localeCompare(tags[b]||b,'zh-CN'));
       const available=index.modeIndex.patches[patch(version)]?.modes || [];
       const offered=Object.fromEntries(Object.entries(modes).filter(([id])=>id!=='classic' || available.includes(id)));
-      const keys=[['当前版本',index.builds[0]],['神话终章',index.builds.find(b=>patch(b.v)==='13.24')],['神话之前',index.builds.find(b=>patch(b.v)==='10.22')],['最早档案',byVersion.get(index.earliest)]];
-      const selected=byVersion.get(version), client=index.clients[patch(version)];
-      const field= (title,key,arr)=>control(title,'<select data-ib-filter="'+key+'">'+option('','全部',filters[key])+arr.map(([k,v])=>option(k,v,filters[key])).join('')+'</select>');
-      return '<div class="ib-head"><div><h3>装备图鉴</h3><p>'+esc(era(version))+' · '+esc(patchLabel(version))+'</p></div><strong>'+items.size+' <small>件装备与道具</small></strong></div>'+
-        '<div class="ib-controls"><div class="ib-fields">'+control('资料版本','<select data-ib-version>'+versionSelect()+'</select>')+control('搜索装备','<input type="search" data-ib-search placeholder="装备名、编号、属性或效果" value="'+esc(filters.query)+'">')+
-        field('装备品级','rarity',Object.entries(rarities))+field('装备属性','tag',ts.map(t=>[t,tags[t]||t]))+'</div>'+
-        filterRow('游戏模式','mode',offered,filters.mode,available)+
-        '<div class="ib-jumps">'+keys.filter(([,b])=>b).map(([name,b])=>'<button type="button" data-ib-jump="'+b.v+'">'+name+' <span>'+esc(patchLabel(b.v))+'</span></button>').join('')+'</div>'+
-        filterRow('合成阶段','stage',stages,filters.stage)+filterRow('分路索引','lane',lanes,filters.lane)+
-        '<p class="ib-hint" data-ib-hint></p><details class="ib-sources"><summary>版本覆盖与分类依据</summary>'+
-        '<p>共收录 Riot 版本目录中的 '+index.builds.length+' 个数字构建，覆盖 '+index.patchCount+' 个版本号。最早入口 '+esc(index.builds.at(-1).v)+' 返回 '+esc(index.earliest)+' 的相同装备文件。'+
-        (selected.payload && selected.v!==selected.payload ? '所选入口文件内版本为 '+esc(selected.payload)+'。' : '')+
-        '小件、中件和成装按该版商店品级及配方归类；史诗、传说和神话取自同补丁客户端品级或明确的神话被动。起始装备、消耗品和独立条目也保留在目录中。</p>'+
-        '<p>分路索引先匹配具名任务。当前版本有适用英雄的装备按国服英雄分路归类；其余峡谷装备按所列属性检索。每件装备可匹配多个位置。</p>'+
-        '<p>游戏模式按同补丁客户端的模式装备清单核对，普通大乱斗、海斗及经典海斗分别判定。专属装备优先展示，共用装备随后；海克斯升级形态与任务奖励保留获取条件。未取得模式档案的早期版本仍可通过全部资料浏览。</p>'+
-        '<div>'+sourceLink(index.versionsURL,'Riot 版本目录')+sourceLink(riot+version+'/data/zh_CN/item.json','本版中文装备')+
-        [...new Set(items.modeSources.map(s=>s.url))].map((url,n)=>sourceLink(url,'模式装备清单 '+(n+1))).join('')+
-        (client?sourceLink(client.url,'同补丁客户端品级 · CommunityDragon 镜像'):'')+(index.atlas?.version===version?sourceLink('https://game.gtimg.cn/images/lol/act/img/js/items/items.js','国服补充资料'):'')+'</div></details></div>'+
-        '<div data-ib-results></div>';
+      return '<header class="ib-controls"><div class="ib-toolbar"><div class="ib-identity"><h3 class="sr-only">装备图鉴</h3><div data-ib-tabs></div><span class="ib-total" title="本版装备与升级形态总数">'+items.size+'</span></div>'+
+        '<label class="ib-search"><span class="sr-only">搜索装备</span><input type="search" data-ib-search placeholder="搜索装备、属性、效果…" value="'+esc(filters.query)+'"></label>'+
+        '<label class="ib-version"><span class="sr-only">资料版本</span><select data-ib-version>'+versionSelect()+'</select></label>'+filterRow('游戏模式','mode',offered,filters.mode,available)+'</div>'+
+        '<div class="ib-refine">'+filterRow('合成阶段','stage',{all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始 / 特殊',exclusive:'模式专属'},filters.stage)+
+        filterRow('属性','attribute',attributes,filters.attribute)+'</div></header>'+
+        '<div class="ib-split"><section class="ib-browser" aria-label="装备列表"><div class="ib-count"><span data-ib-count role="status"></span><span data-ib-hint></span><button type="button" data-ib-show class="ib-mobile-open">查看合成 →</button></div><div class="ib-grid-scroll" tabindex="0" aria-label="全部匹配装备，可滚动浏览"><div class="ib-grid" data-ib-results></div></div></section>'+
+        '<aside id="ibWorkbench" class="ib-workbench" aria-label="合成工作台"></aside></div><span class="sr-only" role="status" data-ib-announcement></span>'+
+        '<footer class="ib-footer"><details><summary>版本档案与资料说明</summary><p>覆盖 '+index.patchCount+' 个版本。模式归属、装备属性与配方均随版本切换；海斗升级形态保留对应海克斯效果。</p>'+
+        '<div class="ib-jumps">'+[['当前版本',index.builds[0]],['神话终章',index.builds.find(b=>patch(b.v)==='13.24')],['神话之前',index.builds.find(b=>patch(b.v)==='10.22')],['最早档案',byVersion.get(index.earliest)]].filter(([,b])=>b).map(([name,b])=>'<button type="button" data-ib-jump="'+b.v+'">'+name+' '+esc(patchLabel(b.v))+'</button>').join('')+'</div>'+sourceLink(index.versionsURL,'Riot 版本目录')+' '+sourceLink(riot+version+'/data/zh_CN/item.json','本版装备资料')+'</details></footer>';
     }
-    function hint() {
-      const hint=book.querySelector('[data-ib-hint]');
-      if (!hint) return;
-      const current=index.atlas?.version===version;
-      const verified=index.modeIndex.patches[patch(version)];
-      const modeHint=verified ? (filters.mode==='all'?'选择游戏模式查看专属与共用装备。':modes[filters.mode]+(verified.modes.includes('aram')?' · 专属装备优先，共用装备随后。':' · 按该版本模式清单展示。')):'该早期版本暂无可核验的模式清单，全部历史装备仍可浏览。';
-      const laneFilter=book.querySelector('.ib-filter[aria-label="分路索引"]');
-      if (laneFilter) laneFilter.hidden=!['all','sr'].includes(filters.mode);
-      if (!['all','sr'].includes(filters.mode)) {hint.textContent=modeHint;return;}
-      hint.textContent=modeHint+' '+(filters.lane==='all' ? (current?'分路索引按任务、适用英雄分路和装备属性匹配。':'分路索引按任务和装备属性匹配。') :
-        lanes[filters.lane]+'筛选 · 匹配分路任务'+(current?'、国服适用英雄分路':'')+'或峡谷装备标签（'+laneTags[filters.lane].map(t=>tags[t]).filter((s,j,a)=>a.indexOf(s)===j).join('、')+'）。');
+    function updateSelection() {
+      for(const card of book.querySelectorAll('.ib-card'))card.setAttribute('aria-pressed',String(itemKey(card.dataset.ibItem)===selected));
+      const panel=book.querySelector('.ib-workbench'),i=items.get(selected);
+      panel.innerHTML=i?workbench(i,items,version,filters.mode,selectionHistory.length>0):empty('选择装备后查看合成路径。');
+      book.querySelector('[data-ib-announcement]').textContent=i?'当前装备：'+displayName(i):'没有匹配装备';
+      const show=book.querySelector('[data-ib-show]');show.disabled=!i;
     }
-    function sortKey(i) {return i.name && i.buyable && i.price>0 && i.modes.includes('sr') ? 0 : i.name && i.text ? 1 : 2;}
-    function groupKey(i) {return filters.mode==='all'?0:exclusive(i,filters.mode)?0:1;}
+    function showDetail(id,push=true) {
+      if(!items.has(id))return;
+      if(push && selected!==null && selected!==id)selectionHistory.push(selected);
+      selected=id;updateSelection();
+      if(matchMedia('(max-width:899px)').matches){book.classList.add('ib-detail-active');book.querySelector('.ib-detail h4')?.focus({preventScroll:true});}
+    }
     function results() {
-      const out=book.querySelector('[data-ib-results]');if(!out) return;
-      const q=normalize(filters.query), filtered=[...items.values()].filter(i=>
-        (!q || i.search.includes(q)) && (filters.stage==='all' || i.stage===filters.stage) &&
-        (!filters.rarity || i.rarity===filters.rarity) && (filters.lane==='all' || position(i,filters.lane)) &&
-        (!filters.tag || i.tags.includes(filters.tag)) && (filters.mode==='all' || i.modes.includes(filters.mode))
-      ).sort((a,b)=>groupKey(a)-groupKey(b) || (filters.mode==='all'?0:Number(!!b.reward)-Number(!!a.reward) || Number(!!b.variantOf)-Number(!!a.variantOf)) || sortKey(a)-sortKey(b) || (typeof a.id==='number' && typeof b.id==='number' ? a.id-b.id : String(a.id).localeCompare(String(b.id))));
-      const pages=Math.max(1,Math.ceil(filtered.length/pageSize));filters.page=Math.min(Math.max(0,filters.page),pages-1);
-      const pag='<div class="ib-pages"><button type="button" data-ib-page="-1" aria-label="上一页"'+(filters.page===0?' disabled':'')+'>←</button>'+
-        '<span>'+(filters.page+1)+' / '+pages+'</span><button type="button" data-ib-page="1" aria-label="下一页"'+(filters.page+1===pages?' disabled':'')+'>→</button></div>';
-      const shown=filtered.slice(filters.page*pageSize,(filters.page+1)*pageSize);
-      out.innerHTML='<div class="ib-count"><span role="status">'+filtered.length+' 件匹配</span>'+(pages>1?pag:'')+'</div>'+
-        (filtered.length?'<div class="atlas-items ib-grid">'+shown.map((i,n)=>
-          (filters.mode!=='all' && (!n || groupKey(shown[n-1])!==groupKey(i))?'<h4 class="ib-section-title">'+(exclusive(i,filters.mode)?modes[filters.mode]+'专属装备':i.exclusivityKnown?'共用装备':modes[filters.mode]+'可用装备')+'</h4>':'')+card(i,items,version,false,filters.lane)).join('')+'</div>':empty('没有符合这些条件的装备。'));
-      hint();
+      const q=normalize(filters.query),filtered=[...items.values()].filter(i=>(!q || i.search.includes(q))&&
+        (filters.mode==='all' || i.modes.includes(filters.mode))&&
+        (filters.stage==='all' || (filters.stage==='exclusive'?(filters.mode==='all'?i.exclusivityKnown&&i.modes.length===1:exclusive(i,filters.mode)):i.stage===filters.stage))&&
+        (filters.attribute==='all' || attributeTags[filters.attribute].some(t=>i.tags.includes(t))));
+      const group=i=>filters.mode==='all'?0:exclusive(i,filters.mode)?0:1;
+      filtered.sort((a,b)=>group(a)-group(b)||(filters.mode==='all'?0:Number(!!b.reward)-Number(!!a.reward)||Number(!!b.variantOf)-Number(!!a.variantOf))||Number(b.buyable!==false)-Number(a.buyable!==false)||(typeof a.id==='number'&&typeof b.id==='number'?a.id-b.id:String(a.id).localeCompare(String(b.id))));
+      visibleIDs=new Set(filtered.map(i=>i.id));
+      if(!visibleIDs.has(selected)){selected=filtered[0]?.id??null;selectionHistory=[];}
+      book.querySelector('[data-ib-count]').textContent=filtered.length+' 件匹配';
+      book.querySelector('[data-ib-hint]').textContent=index.modeIndex.patches[patch(version)]?(filters.mode==='all'?'全部模式资料':(filtered.some(i=>i.exclusivityKnown)?'专属优先':'模式装备')+' · '+patchLabel(version)):'早期版本：全部历史装备仍可浏览，暂无模式分类';
+      book.querySelector('[data-ib-results]').innerHTML=filtered.length?filtered.map((i,n)=>(filters.mode!=='all' && (!n || group(filtered[n-1])!==group(i))?'<h4 class="ib-section-title">'+(exclusive(i,filters.mode)?modes[filters.mode]+'专属':i.exclusivityKnown?'共用装备':modes[filters.mode]+'可用装备')+'</h4>':'')+tile(i,version,selected)).join(''):empty('没有找到装备，试试其他关键词或筛选。');
+      book.querySelector('.ib-grid-scroll').scrollTop=0;updateSelection();
     }
-    function list(restore) {
-      detailHistory=[];book.innerHTML=controls();results();
-      if (restore) book.querySelector('[data-ib-open="'+CSS.escape(String(restore))+'"]')?.focus({preventScroll:true});
-    }
-    function detail(id) {
-      const i=items.get(id);if (!i) return;
-      detailHistory.push(id);
-      book.innerHTML='<div class="ib-detail-nav"><button type="button" class="ib-action" data-ib-back>← '+(detailHistory.length>1?'上件装备':'返回列表')+'</button>'+
-        (detailHistory.length>1?'<button type="button" class="ib-action" data-ib-list>返回列表</button>':'')+'<small>'+esc(patchLabel(version))+'</small></div>'+card(i,items,version,true,filters.lane);
-      const title=book.querySelector('h4');title.tabIndex=-1;title.focus({preventScroll:true});book.scrollIntoView({block:'start'});
+    function layout() {
+      book.classList.remove('ib-detail-active');book.innerHTML=controls();
+      if(nav)book.querySelector('[data-ib-tabs]').append(nav);
+      results();
     }
     async function load(v) {
-      const seq=++navigation;book.innerHTML=empty('正在读取 '+v+' 装备…');
+      const seq=++navigation;book.setAttribute('aria-busy','true');
+      if(!items)book.innerHTML=empty('正在读取装备资料…');
       try {
-        const result=await recordsFor(index,byVersion.get(v));
-        if (!alive() || seq!==navigation) return;
-        items=result;version=v;savedVersion=v;filters.page=0;
-        if (![...items.values()].some(i=>i.tags.includes(filters.tag))) filters.tag='';
-        if (!index.modeIndex.patches[patch(v)]?.modes.includes(filters.mode)) filters.mode='all';
-        list();
-      } catch {if (alive() && seq===navigation) renderFailure(()=>load(v));}
+        const result=await recordsFor(index,byVersion.get(v));if(!alive() || seq!==navigation)return;
+        items=result;version=v;savedVersion=v;selectionHistory=[];
+        if(filters.mode!=='all'&&!index.modeIndex.patches[patch(v)]?.modes.includes(filters.mode))filters.mode='all';
+        if(filters.mode==='all'&&filters.stage==='exclusive')filters.stage='all';
+        layout();book.setAttribute('aria-busy','false');
+      }catch{if(alive()&&seq===navigation){renderFailure(()=>load(v));book.setAttribute('aria-busy','false');}}
     }
-    book.addEventListener('error',e=>{
-      const img=e.target;
-      if (img.matches?.('img[data-item-icon]') && !img.hasAttribute('data-failed')) {img.setAttribute('data-failed','');img.src=fallback;}
-    },true);
-    book.oninput=e=>{if(e.target.matches('[data-ib-search]')){filters.query=e.target.value;filters.page=0;results();}};
-    book.onchange=e=>{
-      if (e.target.matches('[data-ib-version]')) {load(e.target.value);return;}
-      const key=e.target.dataset.ibFilter;
-      if (['rarity','tag'].includes(key)) {filters[key]=e.target.value;filters.page=0;results();}
-    };
+    book.addEventListener('error',e=>{const img=e.target;if(img.matches?.('img[data-item-icon]')&&!img.hasAttribute('data-failed')){img.setAttribute('data-failed','');img.src=fallback;}},true);
+    book.oninput=e=>{if(e.target.matches('[data-ib-search]')){filters.query=e.target.value;results();}};
+    book.onchange=e=>{if(e.target.matches('[data-ib-version]'))load(e.target.value);};
     book.onclick=e=>{
-      const b=e.target.closest('button');if (!b) return;
-      if (b.hasAttribute('data-ib-jump')) {load(b.dataset.ibJump);return;}
-      if (b.hasAttribute('data-ib-open')) {detail(itemKey(b.dataset.ibOpen));return;}
-      if (b.hasAttribute('data-ib-list')) {list(detailHistory[0]);return;}
-      if (b.hasAttribute('data-ib-back')) {
-        const last=detailHistory.pop();
-        if (detailHistory.length) detail(detailHistory.pop()); else list(last);
-        return;
-      }
-      if (b.hasAttribute('data-ib-page')) {filters.page+=Number(b.dataset.ibPage);results();book.querySelector('.ib-count')?.scrollIntoView({block:'nearest'});return;}
-      for (const key of ['stage','lane','mode']) {
-        const attr='data-ib-'+key;
-        if (!b.hasAttribute(attr)) continue;
-        filters[key]=b.getAttribute(attr);filters.page=0;
-        if (key==='mode' && !['sr','all'].includes(filters.mode)) {
-          filters.lane='all';
-          for (const chip of book.querySelectorAll('[data-ib-lane]')) chip.setAttribute('aria-pressed',String(chip.dataset.ibLane==='all'));
-        }
-        for (const chip of book.querySelectorAll('['+attr+']')) chip.setAttribute('aria-pressed',String(chip===b));
+      const b=e.target.closest('button');if(!b)return;
+      if(b.hasAttribute('data-ib-jump')){load(b.dataset.ibJump);return;}
+      if(b.hasAttribute('data-ib-open')){const fromTree=!b.classList.contains('ib-card');showDetail(itemKey(b.dataset.ibOpen));if(fromTree)book.querySelector('.ib-detail h4')?.focus({preventScroll:true});return;}
+      if(b.hasAttribute('data-ib-back')){if(selectionHistory.length)showDetail(selectionHistory.pop(),false);book.querySelector('.ib-detail h4')?.focus({preventScroll:true});return;}
+      if(b.hasAttribute('data-ib-list')){book.classList.remove('ib-detail-active');book.querySelector('.ib-card[aria-pressed=true]')?.focus({preventScroll:true});return;}
+      if(b.hasAttribute('data-ib-show')){showDetail(selected,false);return;}
+      for(const key of ['stage','attribute','mode']){
+        const attr='data-ib-'+key;if(!b.hasAttribute(attr))continue;
+        filters[key]=b.getAttribute(attr);selectionHistory=[];
+        for(const type of ['stage','attribute','mode'])for(const chip of book.querySelectorAll('[data-ib-'+type+']'))chip.setAttribute('aria-pressed',String(chip.getAttribute('data-ib-'+type)===filters[type]));
         results();
       }
     };
     book.innerHTML=empty('正在读取装备版本目录…');
-    try {
-      index=await indexData();if(!alive()) return;
-      byVersion=new Map(index.builds.map(b=>[b.v,b]));
-      await load(byVersion.has(savedVersion)?savedVersion:index.builds[0].v);
-    } catch {if(alive()) renderFailure(()=>mount(host));}
+    try{index=await indexData();if(!alive())return;byVersion=new Map(index.builds.map(b=>[b.v,b]));await load(byVersion.has(savedVersion)?savedVersion:index.builds[0].v);}catch{if(alive())renderFailure(()=>mount(host));}
   }
   window.ItemsBook=Object.freeze({mount});
 })();

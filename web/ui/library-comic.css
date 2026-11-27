@@ -29,12 +29,6 @@
 .era-section-heading h3{border-left:7px solid #ccff00;padding-left:11px}
 .era-band-meta{width:fit-content;background:#111;color:white;padding:3px 9px 3px 3px;transform:rotate(-1.5deg)}
 .era-band-copy h4{letter-spacing:-.025em}
-.ib-head{border-left:8px solid #ccff00}
-.ib-head h3{font-size:clamp(22px,2.5vw,30px)}
-.items-book .ib-card>header{border-left:6px solid #ccff00}
-.items-book .ib-card>header img{width:56px;height:56px;box-shadow:2px 2px 0 #111}
-.ib-meta strong{font-size:24px}
-.ib-product{border:3px solid #111;box-shadow:4px 4px 0 #111}
 .wd-summary::before{background:#ccff00}
 .wd-account{transform:rotate(-1.5deg);box-shadow:3px 3px 0 #ccff00;margin-bottom:4px}
 .wd-card-frame{min-width:0;filter:drop-shadow(4px 4px 0 #111)}
@@ -51,6 +45,6 @@
 }
 .wd-card-frame:active{transform:translate(2px,2px);filter:drop-shadow(1px 1px 0 #111)}
 .nav-toggle:active,.ib-action:active,.ib-filter button:active,.era-nav button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}
-@media(max-width:540px){.public-lab>.public-tabs.library-tabs{padding-inline:5px}.public-lab>.public-tabs.library-tabs button{padding-inline:6px;font-size:12px}.items-book .ib-card>header img{width:48px;height:48px}}
+@media(max-width:540px){.public-lab>.public-tabs.library-tabs{padding-inline:5px}.public-lab>.public-tabs.library-tabs button{padding-inline:6px;font-size:12px}}
 @container mayhem (max-width:610px){.era-band-meta{margin:8px 0 0 10px;padding:3px;font-size:10px}.era-band-icon{width:24px;height:24px}}
 @container(max-width:530px){.wd-card-copy{border-left:0}.wd-card-frame .wd-card{min-height:104px}}
