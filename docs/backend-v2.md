@@ -22,11 +22,11 @@
 - 用户名自动去除首尾空格并转小写，允许 `a-z`、数字和下划线，长度 3～32；密码长度为 12～128 字节。
 - 密码保存为带随机盐的 PBKDF2-SHA256 哈希，600,000 次迭代。哈希计算并发上限为 2。
 - 管理员用已有 `API_TOKEN_FILE` 对应密钥创建邀请码；邀请码有效期 24 小时且只能消费一次。管理员密钥不交给网页或同步器。
-- 浏览器登录使用 `lol_session` Cookie，有效期 12 小时，`HttpOnly`、`SameSite=Strict`、`Path=/api/v2`；`COOKIE_SECURE` 默认 `true`。公开访问必须配好 HTTPS；只有受控本机测试才可显式关闭 Secure。
+- 浏览器登录使用 `lol_session` Cookie；未勾选记住密码时为浏览器会话 Cookie（服务器期限 12 小时），勾选时有效期 30 天，`HttpOnly`、`SameSite=Strict`、`Path=/api/v2`；`COOKIE_SECURE` 默认 `true`。公开访问必须配好 HTTPS；只有受控本机测试才可显式关闭 Secure。
 - 登录/注册响应和 `/auth/me` 返回 `csrf`。所有需要登录的浏览器写接口同时要求 `X-CSRF-Token`。
 - 修改密码要求当前密码和新密码，沿用 12～128 UTF-8 字节限制。数据库比较旧哈希并原子增加 `auth_version`；浏览器及同步凭据携带创建时的版本，后续请求与数据库比对。旧登录、旧同步令牌和未兑换票据因版本不同失效，绑定账号及战绩不变。并发旧密码登录也不能绕过版本校验。
 - 改密响应不删除共享 Cookie，防止迟到的响应清除另一个标签页刚建立的新登录。旧 Cookie 对应的认证已在服务端失效，新登录会覆盖它。
-- 管理员通过数据库重置密码时，也必须在同一语句中增加 `auth_version`；只替换哈希不足以撤销旧认证。当前没有邮箱找回功能。
+- 管理员通过数据库重置密码时，也必须在同一语句中增加 `auth_version`；只替换哈希不足以撤销旧认证。邮箱绑定、验证码找回和发件服务配置见 [账号找回说明](account-recovery.md)。
 - 同步器使用另一套短期 `Authorization: Bearer <sync_token>`。同步令牌不能替代浏览器 Cookie，浏览器 Cookie 也不能替代同步令牌。
 - 写请求检查 `Origin` 和浏览器 Fetch Metadata；不提供跨域 CORS 接口。读取接口仍执行登录及账号归属检查。
 
@@ -44,7 +44,7 @@
 | `GET /readyz` | 无 | 依赖可用时返回 `{"status":"ready"}`，否则 503 |
 | `POST /admin/invites` | 管理员 Bearer | 返回 `invite`、`expires_in:86400` |
 | `POST /auth/register` | 邀请码 | `{username,password,invite}`；返回 `user`、`csrf` 并设置 Cookie |
-| `POST /auth/login` | 用户名密码 | `{username,password}`；返回 `user`、`csrf` 并设置 Cookie |
+| `POST /auth/login` | 用户名密码 | `{username,password,remember?}`；返回 `user`、`csrf` 并设置 Cookie |
 | `GET /auth/me` | 浏览器 Cookie | 返回 `user_id`、`username`、`csrf` |
 | `POST /auth/logout` | Cookie + CSRF | 注销会话并清除 Cookie |
 | `POST /auth/password` | Cookie + CSRF + 当前密码 | `{current_password,new_password}`；成功返回 `{changed:true,reauthenticate:true}`，服务端撤销旧认证，需要重新登录 |
@@ -62,7 +62,7 @@
 | `GET /profile` | Cookie | 返回同一账号/队列/版本范围内的个人统计 |
 | `GET /patches` | Cookie | 返回自己指定账号、队列已有的版本列表 |
 
-旧 `/api/v1/*` 统一返回 **410 Gone**，旧版共享 Token 业务接口不再可用。当前没有公开全站胜率榜、攻略生成、绑定转移/解绑或密码找回接口。
+旧 `/api/v1/*` 统一返回 **410 Gone**，旧版共享 Token 业务接口不再可用。当前没有公开全站胜率榜、攻略生成、绑定转移/解绑接口。邮箱找回接口见 [账号找回说明](account-recovery.md)。
 
 ## 4. 正常同步流程
 

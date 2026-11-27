@@ -27,14 +27,25 @@ type httpHandler struct {
 	admin     [32]byte
 	secure    bool
 	hashSlots chan struct{}
+	mailer    MailSender
+	mailSlots chan struct{}
 }
 
-func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready func(context.Context) error, secureCookies bool) http.Handler {
+func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready func(context.Context) error, secureCookies bool, mailers ...MailSender) http.Handler {
 	if len(adminToken) < 32 {
 		panic("admin token requires at least 32 characters")
 	}
 	h := &httpHandler{repo: repo, sessions: sessions, admin: sha256.Sum256([]byte(adminToken)), secure: secureCookies, hashSlots: make(chan struct{}, 2)}
+	h.mailSlots = make(chan struct{}, 4)
+	if len(mailers) > 0 {
+		h.mailer = mailers[0]
+	}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v2/auth/email", h.browser(false, h.emailStatus))
+	mux.HandleFunc("POST /api/v2/auth/email/request", h.browser(true, h.emailRequest))
+	mux.HandleFunc("POST /api/v2/auth/email/verify", h.browser(true, h.emailVerify))
+	mux.HandleFunc("POST /api/v2/auth/recovery/request", h.recoveryRequest)
+	mux.HandleFunc("POST /api/v2/auth/recovery/confirm", h.recoveryConfirm)
 	h.registerExtras(mux)
 	mux.HandleFunc("POST /api/v2/admin/invites", h.invite)
 	mux.HandleFunc("POST /api/v2/auth/register", h.register)
@@ -400,6 +411,7 @@ func (h *httpHandler) login(w http.ResponseWriter, r *http.Request) {
 	var c struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
+		Remember bool   `json:"remember"`
 	}
 	if !decodeHTTP(w, r, &c, 16*1024) {
 		return
@@ -428,10 +440,26 @@ func (h *httpHandler) login(w http.ResponseWriter, r *http.Request) {
 		httpFail(w, 401, "invalid credentials")
 		return
 	}
-	h.loginResponse(w, r, user, 200)
+	h.loginResponse(w, r, user, 200, c.Remember)
 }
-func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user User, status int) {
-	token, s, e := h.sessions.NewBrowserSession(r.Context(), user.ID, user.AuthVersion)
+
+type rememberedSessionStore interface {
+	NewRememberedBrowserSession(context.Context, string, int64) (string, BrowserSession, error)
+}
+
+func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user User, status int, remember ...bool) {
+	create := h.sessions.NewBrowserSession
+	maxAge := 0
+	if len(remember) > 0 && remember[0] {
+		persistent, ok := h.sessions.(rememberedSessionStore)
+		if !ok {
+			httpFail(w, 503, "remembered login unavailable")
+			return
+		}
+		create = persistent.NewRememberedBrowserSession
+		maxAge = 30 * 24 * 60 * 60
+	}
+	token, s, e := create(r.Context(), user.ID, user.AuthVersion)
 	if e != nil {
 		httpError(w, e)
 		return
@@ -444,7 +472,7 @@ func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user
 	if old, e := r.Cookie(sessionCookie); e == nil {
 		_ = h.sessions.DeleteBrowserSession(r.Context(), old.Value)
 	}
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/api/v2", HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteStrictMode, MaxAge: 12 * 60 * 60})
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/api/v2", HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
 	httpJSON(w, status, map[string]any{"user": user, "csrf": s.CSRF})
 }
 func (h *httpHandler) logout(w http.ResponseWriter, r *http.Request, _ BrowserSession) {

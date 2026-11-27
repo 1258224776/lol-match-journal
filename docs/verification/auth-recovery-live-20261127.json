@@ -1,0 +1,14 @@
+{
+  "live": true,
+  "guest_login_remember_and_recovery": true,
+  "email_status_requires_login": true,
+  "invalid_recovery_rejected": true,
+  "assets_and_readiness": {
+    "/ui/auth-assist.js?v=email-recovery-1": 200,
+    "/ui/auth-assist.css?v=email-recovery-1": 200,
+    "/ui/email-binding.js?v=email-recovery-1": 200,
+    "/readyz": 200
+  },
+  "real_accounts_modified": false,
+  "browser_errors": []
+}

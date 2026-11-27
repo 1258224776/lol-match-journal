@@ -33,7 +33,7 @@ services:
     logging: *logging
 
   backend:
-    image: lol-backend:0.11
+    image: lol-backend:0.14
     restart: unless-stopped
     mem_limit: 128m
     memswap_limit: 192m
@@ -53,6 +53,7 @@ services:
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro
       - ./backend/store.test:/app/store.test:ro
       - ./backend/backend.test:/app/backend.test:ro
+      - ./secrets/mail:/run/mail:ro
     tmpfs:
       - /tmp:size=8m,mode=1777
     networks: [edge, data]

@@ -1,0 +1,7 @@
+{
+  "database_isolated": true,
+  "pass": 135,
+  "skipped": 0,
+  "email_atomicity_guess_limit_revocation": true,
+  "remembered_redis_ttl": true
+}

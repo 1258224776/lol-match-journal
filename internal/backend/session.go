@@ -78,6 +78,12 @@ type browserRecord struct {
 }
 
 func (s *redisSessions) NewBrowserSession(ctx context.Context, userID string, authVersion int64) (string, BrowserSession, error) {
+	return s.newBrowserSession(ctx, userID, authVersion, 12*time.Hour)
+}
+func (s *redisSessions) NewRememberedBrowserSession(ctx context.Context, userID string, authVersion int64) (string, BrowserSession, error) {
+	return s.newBrowserSession(ctx, userID, authVersion, 30*24*time.Hour)
+}
+func (s *redisSessions) newBrowserSession(ctx context.Context, userID string, authVersion int64, ttl time.Duration) (string, BrowserSession, error) {
 	if !sessionIDRE.MatchString(userID) || authVersion < 1 {
 		return "", BrowserSession{}, ErrInvalid
 	}
@@ -90,7 +96,7 @@ func (s *redisSessions) NewBrowserSession(ctx context.Context, userID string, au
 	if err != nil {
 		return "", BrowserSession{}, err
 	}
-	ok, err := s.client.SetNX(ctx, s.key("browser", token), payload, 12*time.Hour).Result()
+	ok, err := s.client.SetNX(ctx, s.key("browser", token), payload, ttl).Result()
 	if err != nil {
 		return "", BrowserSession{}, err
 	}

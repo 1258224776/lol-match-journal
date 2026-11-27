@@ -108,7 +108,11 @@ func run() error {
 		return fmt.Errorf("invalid COOKIE_SECURE: %w", e)
 	}
 	sessions := backend.NewSessions(cache, "lol:v2:"+cfg.ConnConfig.Database)
-	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: backend.NewHandler(repo, sessions, token, ready, secureCookies), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	mailer, e := backend.LoadSMTPMailer(env("SMTP_CONFIG_FILE", "/run/mail/smtp.json"))
+	if e != nil {
+		return e
+	}
+	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: backend.NewHandler(repo, sessions, token, ready, secureCookies, mailer), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	errors := make(chan error, 1)
 	go func() { slog.Info("server listening", "address", srv.Addr); errors <- srv.ListenAndServe() }()
 	select {

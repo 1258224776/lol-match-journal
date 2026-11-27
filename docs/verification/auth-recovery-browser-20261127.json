@@ -1,0 +1,18 @@
+{
+  "synthetic_only": true,
+  "remember_opt_in": true,
+  "native_password_manager_handoff": true,
+  "declined_password_save_does_not_block_login": true,
+  "username_preference_only": true,
+  "modification_shortcut": true,
+  "verified_email_csrf": true,
+  "recovery_flow": true,
+  "resend_cooldown": true,
+  "mismatch_validation": true,
+  "pending_locked": true,
+  "one_time_fields_cleared": true,
+  "uncertain_reset_requires_relogin": true,
+  "no_secrets_in_web_storage": true,
+  "mobile_no_overflow": true,
+  "browser_errors": []
+}

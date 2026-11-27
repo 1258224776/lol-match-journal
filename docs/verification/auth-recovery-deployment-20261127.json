@@ -1,0 +1,10 @@
+{
+  "backend_image": "lol-backend:0.14",
+  "installed_files": 8,
+  "file_hashes_verified": true,
+  "database_backup_before_deploy": true,
+  "database_isolated_tests": {"passed":135,"skipped":0},
+  "checks": {"ready":200,"private_site":200,"auth_required":401,"public_site_closed":503,"public_api_closed":426},
+  "smtp_configuration": "pending_owner_input",
+  "real_users_passwords_modified": false
+}

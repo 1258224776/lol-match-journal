@@ -49,6 +49,7 @@
     function clear(){form.reset();error.textContent='';form.querySelectorAll('[aria-invalid]').forEach(input=>input.removeAttribute('aria-invalid'));}
     function reset(){generation++;lock(false);clear();if(password.open)password.close();}
     function report(message,input){error.textContent=message;if(input){input.setAttribute('aria-invalid','true');input.focus();}}
+    function openPassword(){if(!isAuthenticated()){onLogin();return;}if(busy)return;clear();if(!password.open)password.showModal();current.focus();}
     password.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
     password.addEventListener('close',clear);
     document.addEventListener('click',event=>{
@@ -57,8 +58,7 @@
       if(button.dataset.accountClose==='usage'){usage.close();return;}
       if(button.dataset.accountTool==='usage'){if(!usage.open)usage.showModal();return;}
       if(button.dataset.accountTool==='password'){
-        if(!isAuthenticated()){onLogin();return;}
-        clear();password.showModal();current.focus();
+        openPassword();
       }
     });
     form.addEventListener('submit',async event=>{
@@ -92,6 +92,6 @@
         report(messages[e.code]||(e.status===409?'密码已被另一处修改，请重新登录。':e.message)||'修改未完成，请稍后重试。',e.code==='current password is incorrect'?current:null);
       }finally{body.current_password='';body.new_password='';if(version===generation)lock(false);}
     });
-    return {reset};
+    return {reset,openPassword};
   }};
 })();
