@@ -43,7 +43,7 @@
   function playerRow(p, account, patch) {
     const isMe = mine(p, account), name = U.name(p);
     return `<article class="brief-player${isMe ? ' is-me' : ''}" aria-label="${esc(name)}${isMe ? '，本人' : ''}">
-      <div class="brief-player-head">${U.tile('champion', p.champion_id, patch)}<span class="brief-sr-name">${esc(name)}</span><strong class="brief-kda num" aria-label="击杀 ${fmt(value(p,'kills'))}，死亡 ${fmt(value(p,'deaths'))}，助攻 ${fmt(value(p,'assists'))}">${['kills','deaths','assists'].map(key => fmt(value(p, key))).join('<i>/</i>')}</strong></div>
+      <div class="brief-player-head">${U.tile('champion', p.champion_id, patch)}<div class="brief-identity"><strong class="brief-player-id" title="${esc(name)}">${esc(name)}</strong>${isMe ? '<span class="brief-you">你</span>' : ''}</div><strong class="brief-kda num" aria-label="击杀 ${fmt(value(p,'kills'))}，死亡 ${fmt(value(p,'deaths'))}，助攻 ${fmt(value(p,'assists'))}">${['kills','deaths','assists'].map(key => fmt(value(p, key))).join('<i>/</i>')}</strong></div>
       <div class="brief-build"><div role="group" aria-label="结算装备">${U.itemRow(p.items, patch)}</div><div role="group" aria-label="海克斯强化">${U.augmentRow(p.augments, patch)}</div></div>
     </article>`;
   }
@@ -51,11 +51,11 @@
     const players = Array.isArray(match.participants) ? match.participants : [];
     const groups = teams(players, account), patch = match.patch ?? summary.patch;
     const href = '/match.html?' + new URLSearchParams({id:summary.game_id || match.game_id, account_id:account?.id || ''});
-    return `<header class="brief-heading"><span>对局阵容</span><a class="brief-report-link" data-record-link href="${esc(href)}">完整结算 →</a></header>
+    return `<header class="brief-heading"><span class="brief-heading-label">对局阵容</span><span class="brief-heading-rule" aria-hidden="true"></span><a class="brief-report-link" data-record-link href="${esc(href)}">完整结算 →</a></header>
       <div class="brief-scoreboard" tabindex="0" role="region" aria-label="十人对局简报，可左右滑动查看双方队伍">
         <div class="brief-teams">${groups.map((team, i) => {
           const label = team.uncertain ? '队伍未知' : team.own ? '我方' : groups.some(t => t.own && !t.uncertain) && groups.length === 2 ? '敌方' : '队伍 ' + (i + 1);
-          return `<section class="brief-team" aria-label="${label}"><h3 class="brief-team-head">${label}</h3>${team.players.map(p => playerRow(p, account, patch)).join('')}${!team.players.length ? '<p class="brief-roster-missing">暂无队员记录</p>' : ''}</section>`;
+          return `<section class="brief-team${team.own ? ' is-own' : ''}${team.uncertain ? ' is-uncertain' : ''}" aria-label="${label}"><h3 class="brief-team-head"><span>${label}</span><small class="num" aria-hidden="true">${String(i+1).padStart(2,'0')} / TEAM</small></h3>${team.players.map(p => playerRow(p, account, patch)).join('')}${!team.players.length ? '<p class="brief-roster-missing">暂无队员记录</p>' : ''}</section>`;
         }).join('')}</div>
       </div>${players.length !== 10 ? `<p class="brief-footnote">已收录 ${players.length} / 10 位玩家</p>` : ''}`;
   }

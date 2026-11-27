@@ -111,6 +111,9 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     assert.equal(await brief(0).locator('.brief-damage,.brief-result,[data-total],.brief-team.is-win,.brief-team.is-loss,.brief-duration').count(),0);
     assert((await brief(0).boundingBox()).height<470,'compact ten-player brief stays below 470px');
     assert.equal(await brief(0).locator('.brief-kda').count(),10);
+    assert.equal(await brief(0).locator('.brief-player-id:visible').count(),10,'IDs are visible in the compact roster');
+    assert.equal(await brief(0).locator('.brief-you').count(),1);
+    assert.equal(await rows(0).first().locator('.brief-player-id').getAttribute('title'),'测试玩家0#TEST');
     assert.equal(await brief(0).locator('[data-asset-kind="item"]').count(), 20);
     assert.equal(await brief(0).locator('[data-asset-kind="augment"]').count(), 20);
     assert((await brief(0).innerText()).includes('<img src=x onerror=alert(1)>'));
@@ -207,6 +210,7 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     await brief(0).screenshot({path: path.join(out, 'match-brief-desktop.png'), style: reviewStyle});
     await page.setViewportSize({width: 390, height: 844});
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'mobile page must not overflow');
+    assert(await rows(0).evaluateAll(xs=>xs.every(el=>{const name=el.querySelector('.brief-identity').getBoundingClientRect(),kda=el.querySelector('.brief-kda').getBoundingClientRect();return name.width>40&&name.right<=kda.left;})),'IDs retain space without overlapping KDA');
     const scroll = brief(0).locator('.brief-scoreboard');
     assert.equal(await scroll.getAttribute('tabindex'), '0');
     assert(await scroll.evaluate(el => el.scrollWidth > el.clientWidth), 'mobile scoreboard scroll stays within card');
@@ -220,7 +224,7 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     handlers.set('FIXTURE:8', () => ({status: 401, json: {error: 'current session expired'}}));
     await toggle(8).click(); await page.waitForFunction(() => document.querySelector('#sessionButton').textContent === '账号登录');
     assert.deepEqual(errors, []);
-    const result = {fixture_only: true, ten_players: true, lazy_cached_details: true, retry: true, unknown_is_not_zero: true, scoped_account_and_identity: true, stale_401_ignored: true, rebind_after_render: true, pagination_and_back: true, mobile_contained_scroll: true, script_errors: errors};
+    const result = {fixture_only: true, ten_players: true, visible_player_ids: true, ids_do_not_overlap_kda: true, compact_comic_roster: true, lazy_cached_details: true, retry: true, unknown_is_not_zero: true, scoped_account_and_identity: true, stale_401_ignored: true, rebind_after_render: true, pagination_and_back: true, mobile_contained_scroll: true, script_errors: errors};
     fs.writeFileSync(path.join(out, 'match-brief-check.json'), JSON.stringify(result, null, 2));
     console.log(JSON.stringify(result));
   } finally {await browser.close();}

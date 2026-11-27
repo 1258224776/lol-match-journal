@@ -1,0 +1,30 @@
+{
+  "browser": {
+    "fixture_only": true,
+    "ten_players": true,
+    "visible_player_ids": true,
+    "ids_do_not_overlap_kda": true,
+    "compact_comic_roster": true,
+    "lazy_cached_details": true,
+    "retry": true,
+    "unknown_is_not_zero": true,
+    "scoped_account_and_identity": true,
+    "stale_401_ignored": true,
+    "rebind_after_render": true,
+    "pagination_and_back": true,
+    "mobile_contained_scroll": true,
+    "script_errors": []
+  },
+  "deployment": {
+    "files": 3,
+    "hashes_verified": true,
+    "checks": {
+      "ready": 200,
+      "private_site": 200,
+      "auth_required": 401,
+      "public_site_closed": 503,
+      "public_api_closed": 426
+    },
+    "backend_unchanged": true
+  }
+}
