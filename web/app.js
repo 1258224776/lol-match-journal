@@ -112,7 +112,7 @@
   };
   const tabsByView={guides:['catalog','rules','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
   function readRoute(){
-    const [view,tab]=location.hash.replace(/^#\/?/,'').split('/');
+    const [view,tab]=location.hash.replace(/^#\/?/,'').split('?')[0].split('/');
     const dest=Object.hasOwn(headings,view)?view:'dashboard';
     return {view:dest,tab:tabsByView[dest]?.includes(tab)?tab:''};
   }
@@ -126,6 +126,7 @@
   }
   Object.assign(state,readRoute());
   window.addEventListener('popstate',()=>{Object.assign(state,readRoute());render();});
+  window.addEventListener('hashchange',()=>{Object.assign(state,readRoute());render();});
   const drawer=$('#navDrawer'),toggle=$('#navToggle'),largeText=$('#largeText');
   const pin=$('#pinNavigation'),wide=window.matchMedia('(min-width:1250px)');
   function setPinned(value){
@@ -151,6 +152,7 @@
   function render() {
     document.body.classList.toggle('item-workspace',state.view==='library'&&state.tab==='items');
     document.body.classList.toggle('augment-workspace',state.view==='guides'&&(!state.tab||state.tab==='catalog'));
+    document.body.classList.toggle('mayhem-workspace',state.view==='guides'&&['','catalog','rules'].includes(state.tab));
     syncBriefScope();
     rememberHistoryScroll();
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();
@@ -164,7 +166,7 @@
     $('#accountSelect').innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===state.account?' selected':''}>${esc(accountName(a))} · ${esc(a.platform_id)}</option>`).join('');
     renderVersions();
     $('#viewContent').setAttribute('aria-busy',String(state.loading||state.auth==='checking'));
-    const scope=publicView||wardrobe?JSON.stringify([state.view,state.tab,state.user?.id||'',wardrobe?state.auth:'',state.account,state.version,state.patches]):'';
+    const scope=publicView||wardrobe?JSON.stringify([state.view,state.tab,location.hash.split('?')[1]||'',state.user?.id||'',wardrobe?state.auth:'',state.account,state.version,state.patches]):'';
     if(!scope||scope!==mountedPublicScope){
       mountedPublicScope=scope;publicTab='';
       InsightsUI.invalidate();PublicDataViews.invalidate();

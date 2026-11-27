@@ -1,6 +1,7 @@
 /* Public KIWI mode catalogues. Display versions are separate from game file versions. */
 (() => {
   'use strict';
+  const D=window.MayhemDesign;
   const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const tier = {silver:'白银',gold:'黄金',prism:'棱彩'};
   const latest = '16.23';
@@ -106,14 +107,13 @@
     return '<header class="era-section-heading"><h3>'+escape(title)+'</h3>'+(count?'<small>'+escape(count)+'</small>':'')+'</header>';
   }
 
-  function artCard(title, effect, art, meta, icon = '') {
-    return `<article class="era-band">
-      <div class="era-band-copy">
-        <div class="era-band-meta">${icon?image(icon,'','era-band-icon'):''}<span>${escape(meta)}</span></div>
-        <h4>${escape(title)}</h4><p>${escape(effect)}</p>
-      </div>
-      <figure>${image(art.image,art.caption,'era-band-art')}<figcaption>${escape(art.caption)}</figcaption></figure>
-    </article>`;
+  function artButton(art) {
+    return '<button type="button" class="era-art-button" data-era-zoom="'+escape(art.image)+'" data-era-caption="'+escape(art.caption)+'" aria-label="放大原画：'+escape(art.caption)+'">'+image(art.image,art.caption,'era-band-art')+'<span class="era-art-caption">'+escape(art.caption)+' ⤢</span></button>';
+  }
+  const bandTags={Arcade:['机制 · 复活','经济 · 代币'],Debonair:['经济 · 金币'],LaIlusion:['保护 · 护盾'],Maestro:['强化 · 四选一'],Worlds:['成长 · 等级','成长 · 经验'],TrueDamage:['奖励 · 锻造器'],Pentakill:['战斗 · 技能强化'],KDA:['任务 · 奖励'],Heartsteel:['强化 · 贴纸加成'],Disco:['互动 · 跳舞','经济 · 金币'],CafeCuties:['团队 · 补给'],Bees:['经济 · 金币','回复 · 蜂蜜'],CommandLine:['强化 · 升级刷新']};
+  function bandCard(b,p,index) {
+    const debut=bandIntroductions.get(b.key),fresh=debut===p;
+    return '<article class="era-band" data-band-batch="'+debut+'" data-new="'+fresh+'"><div class="era-band-copy"><span class="era-watermark" aria-hidden="true">'+String(index+1).padStart(2,'0')+'</span><span class="era-band-batch">'+escape(display(debut))+' '+(debut==='16.21'?'首发':'新增')+'</span><div class="era-band-main"><h4>'+escape(b.name)+'</h4><p>'+D.rich(b.effect,[],['复活','护盾','额外经验','金币','强化','代币'])+'</p></div><div class="era-mechanism-tags">'+(bandTags[b.key]||['赛季 · 规则']).map(t=>'<span>'+t+'</span>').join('')+'</div></div>'+artButton(b.art)+'</article>';
   }
 
   function bridges(snap,p) {
@@ -124,7 +124,7 @@
     const references=[...(snap.mapSources||[]),'map-mechanics'].map(key=>archive.mapReferences[key]).filter(Boolean);
     return '<section class="era-rules" data-era-maps>'+panelHeading('本版海斗地图',available.length+' 张地图')+
       '<p class="era-section-lead">'+escape(description)+'</p><div class="era-band-grid">'+
-      available.map(b=>artCard(b.name,b.effect,archive.mapArt[b.key],b.feature)).join('')+'</div>'+
+      available.map(b=>'<article class="era-map-card"><div><small>'+escape(b.feature)+'</small><h4>'+escape(b.name)+'</h4><p>'+escape(b.effect)+'</p></div>'+artButton(archive.mapArt[b.key])+'</article>').join('')+'</div>'+
       '<div class="era-footnotes">'+references.map(ref=>sourceLink(ref.url,ref.label)).join('')+'</div></section>';
   }
 
@@ -135,11 +135,10 @@
     ).join('')+'</div></section>';
   }
 
-  function renderBands(snapshot) {
+  function renderBands(snapshot,p) {
     const newestFirst=[...snapshot.bands].sort((a,b)=>rank(bandIntroductions.get(b.key))-rank(bandIntroductions.get(a.key)));
-    return '<section class="era-rules">'+panelHeading('赛季之星',snapshot.bands.length+' 组乐队')+'<div class="era-band-grid">'+newestFirst.map(b=>
-      artCard(b.name,b.effect,b.art,display(bandIntroductions.get(b.key))+' 登场',b.icon)
-    ).join('')+'</div></section>';
+    const batches=new Map();for(const b of newestFirst){const debut=bandIntroductions.get(b.key);batches.set(debut,(batches.get(debut)||0)+1);}
+    return '<section class="era-rules era-bands"><header class="era-band-heading"><h3>赛季之星 <span>'+snapshot.bands.length+' 支乐队</span></h3><div class="era-batch-filters" role="group" aria-label="乐队上线批次"><button type="button" data-era-batch="all" aria-pressed="true">全部 '+snapshot.bands.length+'</button>'+[...batches].map(([patch,n])=>'<button type="button" data-era-batch="'+patch+'" aria-pressed="false">'+display(patch)+' '+(patch==='16.21'?'首发':'新增')+' '+n+'</button>').join('')+'</div></header><div class="era-band-grid">'+newestFirst.map((b,i)=>bandCard(b,p,i)).join('')+'</div></section>';
   }
 
   function options(values,current,describe) {
@@ -150,45 +149,39 @@
     const sequence=[...eras].reverse();
     const buttons=sequence.map(e=>{
       const value=e===eras[3]?latest:e.start;
-      const caption=e.name===display(e.start)?e.topic:display(e.start)+' 起';
-      return '<button type="button" data-era-pick="'+value+'" aria-pressed="'+(e===era)+'"><strong>'+escape(e.name)+'</strong><small>'+escape(caption)+'</small></button>';
+      const name=e.topic==='赛季之星'?e.name:e.topic;
+      return '<button type="button" data-era-pick="'+value+'" aria-pressed="'+(e===era)+'"><strong>'+escape(name)+'</strong><small>'+escape(display(e.start))+' 起</small></button>';
     });
     return '<nav class="era-nav" aria-label="选择活动阶段">'+buttons.join('')+'</nav>';
   }
 
-  function stageHeader(era,p,patches,view,snapshot) {
-    const isRules=view==='rules';
-    const title=isRules && era.name===display(era.start)?era.topic:isRules?era.name:'海克斯强化';
-    const date=era.date.replaceAll('-','.');
-    const stamp=isRules?'国服上线 '+date:era.name+' · '+display(p);
-    const notesDate={'16.21':'10.22','16.22':'11.05','16.23':'11.19'};
-    const patchNote=isRules && notes[p]?'<p class="era-change"><b>2026.'+notesDate[p]+'</b>'+escape(notes[p])+'</p>':'';
-    const special=isRules && p==='16.7'?'<p class="era-change">愚人节期间，魄罗会追着囤积零食的玩家讨食，闪现会留下表情残影。 '+sourceLink('https://www.leagueoflegends.com/zh-tw/news/game-updates/league-of-legends-patch-26-7-notes/','活动说明')+'</p>':'';
-    const subtitle=isRules?'<p>'+escape(era.about)+'</p>'+patchNote+special:'';
-    const source=isRules
-      ?sourceLink(notice(notices[p]||era.cn),notes[p]?'本版国服公告':'阶段国服公告')
-      :sourceLink(archive.sources[snapshot.sources[0]].url,'本版客户端档案');
-    return `<header class="era-intro"><div><span class="era-stamp">${escape(stamp)}</span><h2>${escape(title)}</h2>${subtitle}</div>
-      <div class="era-source"><label>资料版本<select data-era-version>${options(patches,p,display)}</select></label>
-      <div class="era-footnotes">${source}</div></div></header>`;
+  function stageHeader(era,p,patches) {
+    const name=era.topic==='赛季之星'?era.name:era.topic;
+    return '<header class="era-intro">'+phaseNav(era)+'<div class="era-season-title"><div><span class="era-stamp">SEASON FILE / '+escape(display(p))+'</span><h2>'+escape(name)+'</h2></div><label class="era-patch-select"><span>资料版本</span><select data-era-version>'+options(patches,p,display)+'</select></label></div><p>'+escape(era.about)+'</p></header>';
   }
-
-  function rules(snap,era,p) {
-    return (snap.bands.length?renderBands(snap):'')+(snap.sets.length?renderSets(snap):'')+bridges(snap,p);
+  function updates(era,p) {
+    const dates={'16.21':'10.22','16.22':'11.05','16.23':'11.19'},patches=Object.keys(notes).filter(k=>inEra(k,era)).reverse();
+    if(!patches.length)return '';
+    const head=notes[p]?p:patches[0];
+    return '<details class="era-updates"><summary><b>'+escape(display(head))+' · '+dates[head]+'</b><span>'+escape(notes[head])+'</span><small>全部增补 ('+patches.length+') ▾</small></summary><div class="era-update-timeline">'+patches.map(k=>'<article class="era-update-entry"><button type="button" data-era-pick="'+k+'" aria-pressed="'+(p===k)+'">'+escape(display(k))+'</button><div><small>2026.'+dates[k]+'</small><p>'+D.rich(notes[k])+'</p></div></article>').join('')+'</div></details>';
+  }
+  function rules(snap,era,p,patches) {
+    const basic='<details class="era-base"><summary><span>◈ 常驻地图与基础规则 <small>'+snap.maps.map(k=>bridgeCards.find(b=>b.key===k)?.name).join(' · ')+'</small></span><b>展开查看 ▾</b></summary>'+bridges(snap,p)+'</details>';
+    return basic+stageHeader(era,p,patches)+updates(era,p)+(snap.bands.length?renderBands(snap,p):'')+(snap.sets.length?renderSets(snap):'')+'<footer class="era-reference"><details><summary>资料说明与版本公告</summary>'+sourceLink(notice(notices[p]||era.cn),'本阶段国服公告')+'</details></footer><dialog class="era-lightbox" aria-label="完整原画"><button type="button" data-era-close aria-label="关闭原画">关闭 ×</button><figure><img alt=""><figcaption></figcaption></figure></dialog>';
   }
 
   function render(bundle,rawPatch,opts={}) {
     const view=opts.view==='augments'?'augments':'rules';
     const p=clientPatch(rawPatch)||(!rawPatch||rawPatch==='all'||rawPatch==='latest'?latest:'');
     const era=phase(p);
-    const root='<section class="mayhem-era" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'" data-era-request="'+escape(rawPatch||'all')+'">';
+    const root='<section class="mayhem-era'+(view==='rules'?' mayhem-rules':'')+'" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'" data-era-request="'+escape(rawPatch||'all')+'">';
     if(!archive)return root+'<div class="era-empty" role="status">模式图鉴暂未载入。<button type="button" data-era-retry>重新读取</button></div></section>';
     const nav=phaseNav(era);
     const snap=archive.patches[p];
     if(!era||!snap)return root+nav+'<p class="era-empty">当前所选版本没有可核验的模式档案。请选择一个已收录的活动阶段。</p></section>';
     const patches=Object.keys(archive.patches).filter(key=>inEra(key,era)).reverse();
     if(view==='augments')return window.AugmentBrowser.render(archive,rawPatch==='all'?'all':p,eras,display);
-    return root+nav+stageHeader(era,p,patches,view,snap)+rules(snap,era,p)+'</section>';
+    return root+rules(snap,era,p,patches)+'</section>';
   }
 
   const bound=new WeakSet();
@@ -203,9 +196,18 @@
       if(focus)container.querySelector('[data-era-archive] '+focus)?.focus({preventScroll:true});
     }
     container.addEventListener('click',event=>{
+      const dialog=event.target.closest('.era-lightbox');
+      if(dialog){if(event.target===dialog||event.target.closest('[data-era-close]'))dialog.close();return;}
       const button=event.target.closest('button'),root=button?.closest('[data-era-archive]');
       if(!root)return;
       if(button.hasAttribute('data-era-pick'))switchPatch(root,button.dataset.eraPick,'[data-era-pick][aria-pressed=true]');
+      if(button.hasAttribute('data-era-batch')){
+        const batch=button.dataset.eraBatch;root.querySelectorAll('[data-band-batch]').forEach(b=>b.hidden=batch!=='all'&&b.dataset.bandBatch!==batch);
+        root.querySelectorAll('[data-era-batch]').forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+      }
+      if(button.hasAttribute('data-era-zoom')){
+        const modal=root.querySelector('.era-lightbox'),img=modal.querySelector('img');img.src=button.dataset.eraZoom;img.alt=button.dataset.eraCaption;modal.querySelector('figcaption').textContent=button.dataset.eraCaption;modal.showModal();
+      }
       if(button.hasAttribute('data-era-retry'))ready().then(ok=>{if(ok && root.isConnected)switchPatch(root,root.dataset.eraRequest||root.dataset.eraPatch||latest);});
     });
     container.addEventListener('change',event=>{

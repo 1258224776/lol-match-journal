@@ -3,7 +3,7 @@
   'use strict';
   const U=window.GameUI, esc=U.esc, fmt=U.fmt;
   const state={section:'leaderboard',tab:'overall',hero:'14',patch:'latest',notePatch:'',noteMajor:'',rarity:'all',search:'',sort:'win_rate',min:'100'};
-  let generation=0, requestedHero=0;
+  let generation=0, requestedHero=0, routeQuery='', exactAugment='';
   const patchName=p=>window.PatchLabels?.name(p)||p;
   const majorName=p=>window.PatchLabels?.major(p)||p;
   const atlasTabs=['heroes','items','notices'];
@@ -37,10 +37,11 @@
   }
   function controls(b,idx){
     const patches=[...new Set([idx.current,...idx.history].map(x=>x.game_patch).filter(Boolean))].sort(patchSort);
+    if(state.patch!=='latest'&&!patches.includes(state.patch))patches.unshift(state.patch);
     const hero=state.tab==='hero';
     return `<div class="public-controls"><label>统计快照<select data-public="patch">${option('latest','最新已保存 · '+(patchName(idx.current.game_patch)||'版本未确认'),state.patch)}${patches.map(p=>option(p,patchName(p)+' 版本',state.patch)).join('')}</select></label>${hero?`<label>选择英雄<select data-public="hero">${heroSelect(b)}</select></label>`:''}${['overall','hero'].includes(state.tab)?`<label>品质<select data-public="rarity">${[['all','全部品质'],['silver','白银'],['gold','黄金'],['prism','棱彩']].map(([v,n])=>option(v,n,state.rarity)).join('')}</select></label><label class="public-search">查找强化<input data-public="search" type="search" placeholder="海克斯名称 / ID" value="${esc(state.search)}"></label>`:''}${['overall','hero'].includes(state.tab)?`<label>排序<select data-public="sort">${[['win_rate','胜率从高到低'],['pick_rate','选取率从高到低'],['id','强化编号']].filter(([v])=>!(state.tab==='hero'&&v==='pick_rate')).map(([v,n])=>option(v,n,state.sort)).join('')}</select></label>`:''}${state.tab==='hero'?`<label>最少样本<select data-public="min">${[1,30,100,1000,10000].map(n=>option(n,n+' 次持有',state.min)).join('')}</select></label>`:''}</div>`;
   }
-  function matches(b,row){const id=row.id,q=state.search.trim().toLowerCase();return !window.MayhemEras?.isRuleSlot?.(id,b.game_patch)&&(state.rarity==='all'||rarity(b,id)===state.rarity)&&(!q||(title(b,'augments',id)+' '+id).toLowerCase().includes(q));}
+  function matches(b,row){const id=row.id,q=state.search.trim().toLowerCase();return !window.MayhemEras?.isRuleSlot?.(id,b.game_patch)&&(state.rarity==='all'||rarity(b,id)===state.rarity)&&(exactAugment?String(id)===exactAugment:(!q||(title(b,'augments',id)+' '+id).toLowerCase().includes(q)));}
   function rates(b){
     const community=state.tab==='hero',s=community?b.community:b.official;
     if(!s)return '<div class="public-empty"><h3>英雄细分统计尚未就绪</h3><p>可以先查看整体胜率，或选择其他版本。</p></div>';
@@ -68,8 +69,14 @@
       [['overall','整体胜率'],['hero','英雄细分'],['personal','我的样本']];
     const previous=state.tab;
     state.tab=tabs.some(([id])=>id===ctx.tab)?ctx.tab:tabs[0][0];
-    if(state.section!==ctx.section||previous!==state.tab)state.search='';
+    if(state.section!==ctx.section||previous!==state.tab){state.search='';exactAugment='';routeQuery='';}
     state.section=ctx.section;
+    const query=location.hash.split('?')[1]||'';
+    if(ctx.section==='leaderboard'&&query!==routeQuery){
+      routeQuery=query;exactAugment='';
+      const params=new URLSearchParams(query),id=params.get('augment'),patch=window.MayhemEras?.clientPatch(params.get('patch'));
+      if(/^[1-9]\d{0,7}$/.test(id||'')&&patch){exactAugment=id;state.search=id;state.patch=patch;state.rarity='all';}
+    }
     const tabID=state.tab;
     const independent=atlasTabs.includes(tabID);
     ctx.onTab?.(tabID);
@@ -95,7 +102,7 @@
       }
     };
     target.onchange=e=>{const key=e.target.dataset.public;if(key&&key!=='search'&&Object.hasOwn(state,key)){state[key]=e.target.value;mount(ctx);}};
-    target.oninput=e=>{if(b&&e.target.dataset.public==='search'){state.search=e.target.value;target.querySelector('#publicResults').innerHTML=rates(b);}};
+    target.oninput=e=>{if(b&&e.target.dataset.public==='search'){exactAugment='';state.search=e.target.value;target.querySelector('#publicResults').innerHTML=rates(b);}};
     try{
       await window.PatchLabels?.ready;
       if(!current())return;

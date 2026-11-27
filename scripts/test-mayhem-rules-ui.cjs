@@ -1,0 +1,27 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.resolve(__dirname,'..'),web=path.join(root,'web');const {chromium}=require(path.join(root,'tmp/browser/node_modules/playwright'));
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium-1217/chrome-win64/chrome.exe'});try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),origin='http://rules.test',errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.origin!==origin)return r.fulfill({status:404,body:''});if(u.pathname.startsWith('/api/'))return r.fulfill({status:401,json:{error:'guest'}});const f=path.resolve(web,u.pathname==='/'?'index.html':u.pathname.slice(1));if(!f.startsWith(web+path.sep)||!fs.existsSync(f))return r.fulfill({status:404,body:''});return r.fulfill({body:fs.readFileSync(f),contentType:({'.js':'text/javascript','.html':'text/html','.css':'text/css','.json':'application/json','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.ttf':'font/ttf','.svg':'image/svg+xml'})[path.extname(f)]||'application/octet-stream'});});
+ await page.goto(origin+'/#/guides/rules');await page.locator('.era-band').first().waitFor();
+ const bands=page.locator('[data-band-batch]'),base=page.locator('.era-base');assert.equal(await bands.count(),13);assert.equal(await base.getAttribute('open'),null);
+ assert.equal(await bands.first().getAttribute('data-band-batch'),'16.23');
+ assert.equal(Math.round((await bands.first().boundingBox()).height),168);
+ assert.match(await page.locator('[data-era-batch="16.23"]').innerText(),/新增 4/);
+ assert.match(await page.locator('[data-era-batch="16.22"]').innerText(),/新增 1/);
+ assert.match(await page.locator('[data-era-batch="16.21"]').innerText(),/首发 8/);
+ await page.locator('[data-era-batch="16.23"]').click();assert.equal(await bands.filter({visible:true}).count(),4);
+ await page.locator('[data-era-batch="all"]').click();
+ await page.locator('.era-updates>summary').click();assert.equal(await page.locator('.era-update-entry').count(),3);assert.match(await page.locator('.era-updates').innerText(),/60%/);
+ const zoom=page.locator('[data-era-zoom]').filter({visible:true}).first();await zoom.hover();assert.equal(await page.locator('.era-lightbox[open]').count(),0);
+ await zoom.click();const dialog=page.locator('.era-lightbox');assert(await dialog.isVisible());assert.equal(await dialog.locator('img').evaluate(x=>getComputedStyle(x).objectFit),'contain');await page.keyboard.press('Escape');assert.equal(await dialog.isVisible(),false);assert(await zoom.evaluate(x=>x===document.activeElement));
+ await zoom.click();await page.mouse.click(5,5);assert.equal(await dialog.isVisible(),false);
+ await base.locator(':scope>summary').click();assert.equal(await page.locator('.era-map-card').count(),3);
+ await page.locator('[data-era-pick="16.21"]').click();assert.equal(await bands.count(),8);assert.equal(await page.locator('.era-map-card').count(),1);
+ await page.locator('[data-era-pick="16.3"]').click();assert.equal(await bands.count(),0);assert.equal(await page.locator('.era-set').count(),9);
+ await page.locator('[data-era-pick="16.23"]').click();assert.equal(await bands.count(),13);
+ const shots=path.join(root,'tmp/two-library-redesign');fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'rules-desktop.png')});
+ await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(shots,'rules-mobile.png')});
+ await page.locator('[data-era-zoom]').filter({visible:true}).first().click();assert(await dialog.isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.keyboard.press('Escape');
+ assert.deepEqual(errors,[]);console.log('PASS rules: 8/1/4 batches, historical map pool, compact banner, release timeline, click-only lightbox/ESC/backdrop, 390px.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

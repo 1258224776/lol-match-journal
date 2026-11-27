@@ -1,0 +1,150 @@
+{
+  "date": "2026-11-27",
+  "scope": [
+    "guides/catalog",
+    "guides/rules"
+  ],
+  "tests": {
+    "test-mayhem-design.cjs": "passed",
+    "test-mayhem-archive.cjs": "passed",
+    "test-augment-browser.cjs": "passed",
+    "test-mayhem-rules-ui.cjs": "passed",
+    "test-public-data.cjs": "passed",
+    "test-game-atlas.cjs": "passed",
+    "test-wardrobe.cjs": "passed"
+  },
+  "source_coverage": {
+    "patches": 27,
+    "historical_augments": 312,
+    "current_augments": 238,
+    "current_bands": 13,
+    "batches": {
+      "26.21": 8,
+      "26.22": 1,
+      "26.23": 4
+    }
+  },
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1024,
+      "height": 768
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "visual": {
+    "cards": {
+      "columns": "292.328px 292.328px 292.344px",
+      "height": 88
+    },
+    "rules": [
+      {
+        "name": "比特狂飙",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Arcade.jpg"
+      },
+      {
+        "name": "执事乐队",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Debonair.jpg"
+      },
+      {
+        "name": "彼岸灵花",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-LaIlusion.jpg"
+      },
+      {
+        "name": "音乐大师",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Maestro.jpg"
+      },
+      {
+        "name": "超级粉丝",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Worlds.png"
+      },
+      {
+        "name": "K/DA",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-KDA.png"
+      },
+      {
+        "name": "心之钢",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Heartsteel.png"
+      },
+      {
+        "name": "真实伤害",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-TrueDamage.png"
+      },
+      {
+        "name": "五杀乐队",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Pentakill.png"
+      },
+      {
+        "name": "太空律动（迪斯科）",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Disco.jpg"
+      },
+      {
+        "name": "咖啡甜心",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-CafeCuties.jpg"
+      },
+      {
+        "name": "小蜜蜂乐队",
+        "height": 168.8125,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-Bees.jpg"
+      },
+      {
+        "name": "命令行",
+        "height": 168,
+        "textFits": true,
+        "image": "/game-assets/mayhem/band-CommandLine.jpg"
+      }
+    ]
+  },
+  "deployment": {
+    "release": "two-library-redesign-20261127",
+    "backend": "healthy",
+    "files": {
+      "web/app.js": "2926872965fbc4008ea9a0213f47ae3c1df192324f669d77342d661f1ea1e994",
+      "web/index.html": "58b548bb7768a4bcc4fc2a041459270efcbd8110a3ac4ca5b35dc2a70307e681",
+      "web/ui/augment-browser.js": "0d7cd290c05d78cff9a333eca02a8fb71b6169f828b817ba0eba8b2f77a0bbdd",
+      "web/ui/augment-browser.css": "a3f5436882358f5d5917c1334928e4f343e070d35c5a5f4d4d284b9f66708070",
+      "web/ui/mayhem-eras.js": "61eb52ea9ece44e08bfe26d8ec112962363197e262b2b54e2e7fd77fa3970ddb",
+      "web/ui/public-views.js": "4d9a3fbff643d27d6b48fe6a643af942929e04afe1a9a8a8a580f87159092da7",
+      "web/ui/mayhem-design.js": "85c3a53247b5072e12789d02cd95159c4059be2bd341aa6a24b82acf0ec3a382",
+      "web/ui/mayhem-design.css": "e09176ed64da66141f938e6a1295178015c48c9088cb8ab12938e7a7d8db53aa",
+      "web/ui/mayhem-rules.css": "0cbbfc8654b7391fcaffe6da43a4cae99c60cfa3188fdda935bc2e1c6c55cabf"
+    },
+    "upload_key_revoked": true,
+    "browser_interactions": "passed: exact file digests, batch filters, image dialog, popover contrast, full-history switch, exact-version stats link"
+  },
+  "adjustments": [
+    "Actual release batches 8/1/4, XP 60%, anvil cap 1 per team/game",
+    "Small-screen stacked detail and band artwork",
+    "Long band descriptions may grow beyond 168px to preserve text",
+    "No backend or source archive changes"
+  ]
+}
