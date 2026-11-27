@@ -104,11 +104,11 @@ Authorization: Bearer <sync-token>
 {"platform_id":"HN1","puuid":"<current-player-puuid>","game_name":"玩家昵称","tag_line":"标签"}
 ```
 
-已有自己的绑定时，任务进入 `ready`。首次绑定进入 `needs_binding`，网页通过 `GET /sync/{sync_id}` 展示身份，用户确认后由网页调用 `POST /sync/{sync_id}/confirm`。确认成功后进入 `ready`。
+身份与网页选择相同且已绑定本人时，任务进入 `ready`。客户端换号后先检查绑定状态：`unbound` 表示尚未绑定，`bound_here` 表示已绑定当前网站账号，`bound_elsewhere` 表示已绑定其他网站账号。前两者在需要新增绑定或切换目标时进入 `needs_binding`，网页通过 `GET /sync/{sync_id}` 同时展示原选择和当前身份。用户确认后由网页调用 `POST /sync/{sync_id}/confirm`，进入 `ready`。已绑定其他网站账号则进入 `failed`，返回 `account_bound_elsewhere`，不披露其他网站用户信息。
 
-如果客户端身份与创建票据时选择的账号不同，返回 409。身份一经声明便不能在此任务中换为另一个账号；进入 `ready` 后也不能重新声明身份。另一网站用户已有的账号不能被覆盖绑定。
+客户端身份与创建票据时选择的账号不同会标记 `account_mismatch`，确认前不能查询差量或上传。确认后 `account_change_confirmed` 允许本次任务使用当前身份的绑定，原 `expected_account_id` 保留。已声明的客户端身份在此任务中不能再次改变；另一网站用户已有的绑定不能被覆盖。
 
-任务返回字段包括 `id`、`queue_id`、`state`、`version`、`expires_at`、`uploaded`，以及适用时的 `expected_account_id`、`account_id`、`identity`。`version` 用于服务端比较并交换更新，客户端不自行修改它。
+任务返回字段包括 `id`、`queue_id`、`state`、`version`、`expires_at`、`uploaded`，以及适用时的 `expected_account_id`、`expected_identity`、`account_id`、`identity`、`binding_status`、`account_mismatch`、`account_change_confirmed`。`version` 用于服务端比较并交换更新，客户端不自行修改它。现有同步器继续等待 `needs_binding`，无需升级协议。
 
 ### 4.3 差量查询与逐批上传
 

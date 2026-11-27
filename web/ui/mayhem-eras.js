@@ -6,7 +6,7 @@
   const tier = {silver:'白银',gold:'黄金',prism:'棱彩'};
   const latest = '16.23';
   const eras = [
-    {start:'15.21',end:'16.2',name:'25.21',topic:'海斗首发',date:'2025-10-23',about:'双方五人争夺一条兵线。出门先从三个强化符文中选一个，到 7、11、15 级各再选一次。阵亡回到商店时，即可领取已解锁的选择。',cn:37070614},
+    {start:'15.21',end:'16.2',name:'15.21',topic:'海斗首发',date:'2025-10-23',about:'双方五人争夺一条兵线。出门先从三个强化符文中选一个，到 7、11、15 级各再选一次。阵亡回到商店时，即可领取已解锁的选择。',cn:37070614},
     {start:'16.3',end:'16.11',name:'26.3',topic:'强化符文套装',date:'2026-02-04',about:'收集同一套装中的 2 至 4 个强化，可以解锁新的加成。九组套装各有成员和触发门槛。海克斯乱斗通行证还会随游玩进度解锁更多强化。',cn:37076766},
     {start:'16.12',end:'16.20',name:'26.12',topic:'技能与任务符文',date:'2026-06-11',about:'技能强化会改变英雄的招式，例如让布里茨的 Q 发射三个钩爪。多阶任务可以在一局内反复进化。套装在这一版退场，大法师、叠角龙等加成成为独立强化。',cn:37088140},
     {start:'16.21',end:latest,name:'巨星之路',topic:'赛季之星',date:'2026-10-22',about:'每局都有一组赛季之星登台，双方共享这支乐队带来的规则。完成乐队任务会积累名气，提高巨星咖位，解锁更多乐队任务与奖励。',cn:37099805},
@@ -21,7 +21,7 @@
     const match = /^(15|16|25|26)\.(\d{1,2})(?:\.\d+)*$/.exec(String(raw||'').trim());
     return match ? (Number(match[1]) >= 25 ? Number(match[1])-10 : Number(match[1]))+'.'+Number(match[2]) : '';
   }
-  const verifiedLabels = {'15.21':'25.21','16.3':'26.3','16.12':'26.12','16.15':'26.15','16.21':'26.21','16.22':'26.22','16.23':'26.23'};
+  const verifiedLabels = {'15.21':'15.21','16.3':'26.3','16.12':'26.12','16.15':'26.15','16.21':'26.21','16.22':'26.22','16.23':'26.23'};
   const display = patch => {
     const label=window.PatchLabels?.name(patch);
     return label && !label.startsWith('客户端 ') ? label : verifiedLabels[patch]||'客户端 '+patch;
@@ -128,13 +128,6 @@
       '<div class="era-footnotes">'+references.map(ref=>sourceLink(ref.url,ref.label)).join('')+'</div></section>';
   }
 
-  function renderSets(snapshot) {
-    const cards = new Map(snapshot.cards.map(i=>[archive.cards[i].id,archive.cards[i].name]));
-    return '<section class="era-rules">'+panelHeading('强化符文套装',snapshot.sets.length+' 组套装')+'<div class="era-set-grid">'+snapshot.sets.map(set=>
-      '<article class="era-set"><header>'+image(set.icon)+'<h4>'+escape(set.name)+'</h4></header><p>'+escape(set.effect)+'</p><details><summary>套装成员 · '+set.members.length+' 项</summary><p>'+set.members.map(id=>escape(cards.get(id)||'#'+id)).join('、')+'</p></details></article>'
-    ).join('')+'</div></section>';
-  }
-
   function renderBands(snapshot,p) {
     const newestFirst=[...snapshot.bands].sort((a,b)=>rank(bandIntroductions.get(b.key))-rank(bandIntroductions.get(a.key)));
     const batches=new Map();for(const b of newestFirst){const debut=bandIntroductions.get(b.key);batches.set(debut,(batches.get(debut)||0)+1);}
@@ -145,19 +138,10 @@
     return values.map(v=>'<option value="'+escape(v)+'"'+(current===v?' selected':'')+'>'+escape(describe(v))+'</option>').join('');
   }
 
-  function phaseNav(era) {
-    const sequence=[...eras].reverse();
-    const buttons=sequence.map(e=>{
-      const value=e===eras[3]?latest:e.start;
-      const name=e.topic==='赛季之星'?e.name:e.topic;
-      return '<button type="button" data-era-pick="'+value+'" aria-pressed="'+(e===era)+'"><strong>'+escape(name)+'</strong><small>'+escape(display(e.start))+' 起</small></button>';
-    });
-    return '<nav class="era-nav" aria-label="选择活动阶段">'+buttons.join('')+'</nav>';
-  }
-
-  function stageHeader(era,p,patches) {
-    const name=era.topic==='赛季之星'?era.name:era.topic;
-    return '<header class="era-intro">'+phaseNav(era)+'<div class="era-season-title"><div><span class="era-stamp">SEASON FILE / '+escape(display(p))+'</span><h2>'+escape(name)+'</h2></div><label class="era-patch-select"><span>资料版本</span><select data-era-version>'+options(patches,p,display)+'</select></label></div><p>'+escape(era.about)+'</p></header>';
+  function ruleControls(p,mode) {
+    const patches=Object.keys(archive.patches).sort((a,b)=>rank(b)-rank(a)),majors=[...new Set(patches.map(v=>v.split('.')[0]))];
+    const choices=majors.map(m=>'<optgroup label="'+escape(window.PatchLabels.series(m))+'">'+options(patches.filter(v=>v.startsWith(m+'.')),p,display)+'</optgroup>').join('');
+    return '<header class="era-view-controls"><nav class="era-mode-tabs" aria-label="地图与城邦视图"><button type="button" data-era-mode="maps" aria-pressed="'+(mode==='maps')+'">查看地图</button><button type="button" data-era-mode="bands" aria-pressed="'+(mode==='bands')+'">查看城邦乐队</button></nav><label class="era-patch-select"><span>资料版本</span><select data-era-version>'+choices+'</select></label></header>';
   }
   function updates(era,p) {
     const dates={'16.21':'10.22','16.22':'11.05','16.23':'11.19'},patches=Object.keys(notes).filter(k=>inEra(k,era)).reverse();
@@ -165,23 +149,23 @@
     const head=notes[p]?p:patches[0];
     return '<details class="era-updates"><summary><b>'+escape(display(head))+' · '+dates[head]+'</b><span>'+escape(notes[head])+'</span><small>全部增补 ('+patches.length+') ▾</small></summary><div class="era-update-timeline">'+patches.map(k=>'<article class="era-update-entry"><button type="button" data-era-pick="'+k+'" aria-pressed="'+(p===k)+'">'+escape(display(k))+'</button><div><small>2026.'+dates[k]+'</small><p>'+D.rich(notes[k])+'</p></div></article>').join('')+'</div></details>';
   }
-  function rules(snap,era,p,patches) {
-    const basic='<details class="era-base"><summary><span>◈ 常驻地图与基础规则 <small>'+snap.maps.map(k=>bridgeCards.find(b=>b.key===k)?.name).join(' · ')+'</small></span><b>展开查看 ▾</b></summary>'+bridges(snap,p)+'</details>';
-    return basic+stageHeader(era,p,patches)+updates(era,p)+(snap.bands.length?renderBands(snap,p):'')+(snap.sets.length?renderSets(snap):'')+'<footer class="era-reference"><details><summary>资料说明与版本公告</summary>'+sourceLink(notice(notices[p]||era.cn),'本阶段国服公告')+'</details></footer><dialog class="era-lightbox" aria-label="完整原画"><button type="button" data-era-close aria-label="关闭原画">关闭 ×</button><figure><img alt=""><figcaption></figcaption></figure></dialog>';
+  function rules(snap,era,p,mode) {
+    const body=mode==='maps'?bridges(snap,p):snap.bands.length?
+      '<header class="era-band-season"><span>HEADLINERS / 城邦乐队</span><h2>巨星之路</h2><p>每局一支乐队登台，双方共享这支乐队带来的规则。</p></header>'+updates(era,p)+renderBands(snap,p):
+      '<div class="era-no-bands"><h3>'+escape(display(p))+' 尚未推出城邦乐队</h3><p>城邦乐队从 26.21 起登台。本版本可以查看海斗地图。</p><button type="button" data-era-mode="maps">查看本版地图 →</button></div>';
+    return ruleControls(p,mode)+body+'<footer class="era-reference"><details><summary>资料说明与公告</summary>'+sourceLink(notice(notices[p]||era.cn),'相关国服公告')+'</details></footer><dialog class="era-lightbox" aria-label="完整原画"><button type="button" data-era-close aria-label="关闭原画">关闭 ×</button><figure><img alt=""><figcaption></figcaption></figure></dialog>';
   }
 
   function render(bundle,rawPatch,opts={}) {
     const view=opts.view==='augments'?'augments':'rules';
     const p=clientPatch(rawPatch)||(!rawPatch||rawPatch==='all'||rawPatch==='latest'?latest:'');
-    const era=phase(p);
-    const root='<section class="mayhem-era'+(view==='rules'?' mayhem-rules':'')+'" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'" data-era-request="'+escape(rawPatch||'all')+'">';
+    const era=phase(p),mode=opts.mode==='maps'?'maps':'bands';
+    const root='<section class="mayhem-era'+(view==='rules'?' mayhem-rules':'')+'" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'" data-era-request="'+escape(rawPatch||'all')+'" data-era-mode="'+mode+'">';
     if(!archive)return root+'<div class="era-empty" role="status">模式图鉴暂未载入。<button type="button" data-era-retry>重新读取</button></div></section>';
-    const nav=phaseNav(era);
     const snap=archive.patches[p];
-    if(!era||!snap)return root+nav+'<p class="era-empty">当前所选版本没有可核验的模式档案。请选择一个已收录的活动阶段。</p></section>';
-    const patches=Object.keys(archive.patches).filter(key=>inEra(key,era)).reverse();
+    if(!era||!snap)return root+'<p class="era-empty">当前所选版本没有可核验的模式档案。请选择一个已收录的版本。</p></section>';
     if(view==='augments')return window.AugmentBrowser.render(archive,rawPatch==='all'?'all':p,eras,display);
-    return root+rules(snap,era,p,patches)+'</section>';
+    return root+rules(snap,era,p,mode)+'</section>';
   }
 
   const bound=new WeakSet();
@@ -189,8 +173,8 @@
     if(!container||bound.has(container))return;
     bound.add(container);
     window.AugmentBrowser?.bind(container);
-    function switchPatch(root,value,focus) {
-      const next=render(null,value,{view:root.dataset.eraView});
+    function switchPatch(root,value,focus,mode=root.dataset.eraMode) {
+      const next=render(null,value,{view:root.dataset.eraView,mode});
       root.outerHTML=next;
       window.AugmentBrowser?.bind(container);
       if(focus)container.querySelector('[data-era-archive] '+focus)?.focus({preventScroll:true});
@@ -200,6 +184,7 @@
       if(dialog){if(event.target===dialog||event.target.closest('[data-era-close]'))dialog.close();return;}
       const button=event.target.closest('button'),root=button?.closest('[data-era-archive]');
       if(!root)return;
+      if(button.hasAttribute('data-era-mode'))switchPatch(root,root.dataset.eraPatch,'[data-era-mode][aria-pressed=true]',button.dataset.eraMode);
       if(button.hasAttribute('data-era-pick'))switchPatch(root,button.dataset.eraPick,'[data-era-pick][aria-pressed=true]');
       if(button.hasAttribute('data-era-batch')){
         const batch=button.dataset.eraBatch;root.querySelectorAll('[data-band-batch]').forEach(b=>b.hidden=batch!=='all'&&b.dataset.bandBatch!==batch);

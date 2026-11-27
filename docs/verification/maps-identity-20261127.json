@@ -1,0 +1,90 @@
+{
+  "date": "2026-11-27",
+  "release": "maps-identity-20261127",
+  "backend_image": "lol-backend:0.11",
+  "display_policy": {
+    "2025": "15.x",
+    "2026": "26.x",
+    "internal_keys_unchanged": true
+  },
+  "ui": {
+    "direct_map_band_switch": true,
+    "band_art_fraction": 0.68,
+    "band_min_height_desktop": 300,
+    "mechanics_in_augment_catalogue": true,
+    "year_2025_visible": true,
+    "desktop_1440_and_mobile_390": true,
+    "images_loaded_and_reviewed": true
+  },
+  "tests": {
+    "go_test_all": "passed",
+    "go_vet_all": "passed",
+    "cloud_backend_tests_passed": 70,
+    "cloud_backend_tests_skipped": 0,
+    "cloud_isolated_database_and_redis": true,
+    "js_suites": [
+      "patch-labels",
+      "version-audit",
+      "mayhem-archive",
+      "mayhem-rules-ui",
+      "augment-browser",
+      "sync-identity-ui",
+      "public-data",
+      "item-history",
+      "item-startup",
+      "game-atlas",
+      "account-tools",
+      "match-brief",
+      "wardrobe"
+    ]
+  },
+  "sync_identity": {
+    "states": [
+      "unbound",
+      "bound_here",
+      "bound_elsewhere"
+    ],
+    "confirmation_before_upload": true,
+    "existing_syncer_protocol_compatible": true,
+    "real_changed_account_receipt": "pending user-triggered sync"
+  },
+  "coverage": {
+    "mayhem_patches": 27,
+    "historical_augments": 312,
+    "current_augments": 238,
+    "patch_15_24_augments": 158,
+    "item_builds": 406,
+    "item_patches": 320,
+    "announcement_patches": 220
+  },
+  "deployment": {
+    "http_ready": 200,
+    "private_site": 200,
+    "anonymous_auth": 401,
+    "public_site": 503,
+    "public_api": 426,
+    "upload_key_revoked": true,
+    "local_upload_key_removed": true,
+    "files": {
+      "web/app.js": "bf85648c3f2bb971c2a678ab2a1ebf08a983ccac483cc76a0b74c53bec14860a",
+      "web/index.html": "15d11373ea72928382fe834c91999f005ead9a3986d0121699980e72968491a5",
+      "web/match.html": "159c55b3d1ea686c45fa49c6b48ee3a28bc6026265169c2c0ec5cb2586cbf5fb",
+      "web/ui/account-tools.css": "cad0b283dfeaa705aa2025938ee27c6dfabe56cc222b6ec5d407f2077c30902e",
+      "web/ui/atlas.js": "f86b187284ddd527e1ef8b56a3fc77722ded8c7ed59b263876683a2477a49fb7",
+      "web/ui/augment-browser.css": "5219caf1362adb11e5121bf5ffc98a3d59a33ca178dd240fffacfec7dd0c2b22",
+      "web/ui/augment-browser.js": "02a3a6b07b7e673421a4bad79091184480e5d0d984b4f50172df7904dffa29ba",
+      "web/ui/items-book.js": "d441ad58d5e33853e2d90cc89be5e1522ca1521f24ea298bbdcc1d93397e55c3",
+      "web/ui/mayhem-eras.js": "58f1daf966f64ba4bbb710df5b54078f229be129a8247db470d20e91bd2eb6ef",
+      "web/ui/mayhem-rules.css": "90d88be96f6ec7bd5dcb97017925887ee5eb2f73b7d223ffcf57a187c9708205",
+      "web/ui/patch-labels.js": "0d6a6ed9183f28ff6ef1a18ed9f607fec455c2d28e3db113edbcb4ef11050c47",
+      "web/ui/public-views.js": "a1c6ed692db04be8982745e636c32d769972a44dea9e787e65e7a1a9eca70ab1",
+      "backend/server": "3af92d03276bd2807b79aaf7cd2ebae2548089b64b8cb13199f6a0d168a32f31",
+      "backend/backend.test": "acfb33efe4fc31057c53175d76104bb81ae777bbecee8465c3e041cbf6c51fc2",
+      "web/ui/account-tools.js": "a5af43f8813709b1c300720702a3057720b728fefeef9faf5f1dc660e06202a7"
+    }
+  },
+  "notes": [
+    "Sync UI fixture stubs the OS protocol handoff to avoid launching the real installed syncer.",
+    "Source announcement titles are retained verbatim; product labels follow the requested 15/26 convention."
+  ]
+}

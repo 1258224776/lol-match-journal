@@ -304,3 +304,60 @@ func TestRedisJobExpiryAndLimiter(t *testing.T) {
 		}
 	}
 }
+
+func TestRedisAccountSwitchRequiresPendingConfirmation(t *testing.T) {
+	s, _, ctx := integrationSessions(t)
+	ticket, err := s.CreateTicket(ctx, "user-a", "account-a", 2400, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, j, err := s.ClaimTicket(ctx, ticket.Ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	j.Identity = &Identity{PlatformID: "HN1", PUUID: "player-b"}
+	j.ExpectedIdentity = &Identity{PlatformID: "HN1", PUUID: "player-a"}
+	j.AccountMismatch = true
+	j.BindingStatus = "bound_here"
+	direct := j
+	direct.State = "ready"
+	direct.AccountID = "account-b"
+	direct.AccountChangeConfirmed = true
+	if err = s.UpdateJob(ctx, direct, j.Version); err == nil {
+		t.Fatal("direct switch bypassed browser decision")
+	}
+	j.State = "needs_binding"
+	if err = s.UpdateJob(ctx, j, j.Version); err != nil {
+		t.Fatal(err)
+	}
+	j, err = s.SyncSession(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unconfirmed := j
+	unconfirmed.State = "ready"
+	unconfirmed.AccountID = "account-b"
+	if err = s.UpdateJob(ctx, unconfirmed, j.Version); err == nil {
+		t.Fatal("switch without confirmation accepted")
+	}
+	j.State = "ready"
+	j.AccountID = "account-b"
+	j.AccountChangeConfirmed = true
+	if err = s.UpdateJob(ctx, j, j.Version); err != nil {
+		t.Fatal("confirmed switch rejected", err)
+	}
+	j, err = s.SyncSession(ctx, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := j
+	changed.AccountID = "account-c"
+	if err = s.UpdateJob(ctx, changed, j.Version); err == nil {
+		t.Fatal("confirmed target mutable")
+	}
+	j.Pages = 1
+	j.Scanned = 2
+	if err = s.UpdateJob(ctx, j, j.Version); err != nil {
+		t.Fatal("confirmed sync progress rejected", err)
+	}
+}

@@ -259,7 +259,7 @@
       book.querySelector('button').onclick=retry;
     }
     function versionSelect() {
-      const groups=new Map(),seen=new Set();for(const b of index.builds){const key=patch(b.v);if(seen.has(key)&&b.v!==version)continue;seen.add(key);const major=b.v.split('.')[0],g=era(b.v)+' · '+(major==='0'?'早期资料':(window.PatchLabels?.major(major)||major)+' 系列');if(!groups.has(g))groups.set(g,[]);groups.get(g).push(option(b.v,patchLabel(b.v),version));}
+      const groups=new Map(),seen=new Set();for(const b of index.builds){const key=patch(b.v);if(seen.has(key)&&b.v!==version)continue;seen.add(key);const major=b.v.split('.')[0],g=era(b.v)+' · '+(major==='0'?'早期资料':(window.PatchLabels?.series(major)||major+' 系列'));if(!groups.has(g))groups.set(g,[]);groups.get(g).push(option(b.v,patchLabel(b.v),version));}
       return [...groups].map(([g,opts])=>'<optgroup label="'+g+'">'+opts.join('')+'</optgroup>').join('');
     }
     function controls() {

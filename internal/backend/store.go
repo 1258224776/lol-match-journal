@@ -144,6 +144,13 @@ func (s *Store) Account(ctx context.Context, user, id string) (Account, error) {
 func (s *Store) FindAccount(ctx context.Context, user string, i Identity) (Account, error) {
 	return scanAccount(s.Pool.QueryRow(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 AND platform_id=$2 AND puuid=$3", user, i.PlatformID, i.PUUID))
 }
+
+// GameAccountBound reports occupancy without revealing another website user's identity.
+func (s *Store) GameAccountBound(ctx context.Context, i Identity) (bool, error) {
+	var bound bool
+	err := s.Pool.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM user_game_accounts WHERE platform_id=$1 AND puuid=$2)", i.PlatformID, i.PUUID).Scan(&bound)
+	return bound, err
+}
 func (s *Store) ListAccounts(ctx context.Context, user string) ([]Account, error) {
 	result := []Account{}
 	rows, err := s.Pool.Query(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 ORDER BY confirmed_at,id", user)

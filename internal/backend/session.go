@@ -315,7 +315,9 @@ if (old.account_id or '')~='' and old.account_id~=new.account_id then return -3 
 if old.identity and old.identity~=cjson.null then
  if not new.identity or new.identity==cjson.null or old.identity.platform_id~=new.identity.platform_id or old.identity.puuid~=new.identity.puuid then return -3 end
 end
-if (old.expected_account_id or '')~='' and (new.account_id or '')~='' and old.expected_account_id~=new.account_id then return -3 end
+if old.account_change_confirmed==true and new.account_change_confirmed~=true then return -3 end
+if new.account_change_confirmed==true and old.account_change_confirmed~=true and not (old.state=='needs_binding' and new.state=='ready' and old.account_mismatch==true) then return -3 end
+if (old.expected_account_id or '')~='' and (new.account_id or '')~='' and old.expected_account_id~=new.account_id and new.account_change_confirmed~=true then return -3 end
 if new.uploaded<old.uploaded then return -3 end
 if (new.scanned or 0)<(old.scanned or 0) or (new.pages or 0)<(old.pages or 0) or (new.skipped or 0)<(old.skipped or 0) then return -3 end
 local transitions={started={needs_binding=true,ready=true,failed=true},needs_binding={ready=true,failed=true},ready={ready=true,completed=true,failed=true}}

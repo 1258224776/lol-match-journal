@@ -146,7 +146,7 @@
       label('发布年份',select('year',[['','全部年份'],...years.map(y=>[y,y+' 年'])],filters.year));
     browser(host,filters,controls,()=>{
       const q=norm(filters.query);
-      const filtered=notes.filter(n=>(!filters.kind||n.kind===filters.kind)&&(!filters.year||String(n.published_at).startsWith(filters.year))&&norm([n.title,n.display_patch,n.client_patch,n.published_at].join(' ')).includes(q));
+      const filtered=notes.filter(n=>(!filters.kind||n.kind===filters.kind)&&(!filters.year||String(n.published_at).startsWith(filters.year))&&norm([n.title,n.display_patch,n.client_patch,patchLabel(n.client_patch),n.published_at].join(' ')).includes(q));
       const {page,bar}=pager(filtered,filters,'篇公告');
       return `<header class="atlas-heading"><div><h3>官方公告档案</h3><span>最近检查 ${esc(String(index.checked_at||index.updated_at||'').slice(0,10))}</span></div><button type="button" class="atlas-back" data-news-refresh>检查更新 ↻</button></header>${bar}${page.length?`<div class="atlas-notices">${page.map(n=>`<article><div><small>${esc(kinds[n.kind]||'公告')}</small><time>${esc(String(n.published_at||'').slice(0,10))}</time></div><h4>${esc(n.title)}</h4><footer>${n.detail_file?`<button class="atlas-source" data-article="${esc(n.id)}" aria-expanded="false">查看调整</button>`:''}${link(n.source_url,'阅读官方原文')}</footer><div data-article-body></div></article>`).join('')}</div>`:empty('没有符合条件的公告。')}`;
     },async e=>{

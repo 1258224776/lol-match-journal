@@ -11,7 +11,7 @@ func validStopReason(s string) bool {
 }
 func validFailureCode(s string) bool {
 	switch s {
-	case "game_unavailable", "identity_changed", "game_in_progress", "binding_timeout", "network_error", "unsupported_platform", "invalid_data", "conflict", "cancelled", "internal_error":
+	case "game_unavailable", "identity_changed", "game_in_progress", "binding_timeout", "network_error", "unsupported_platform", "invalid_data", "conflict", "cancelled", "internal_error", "account_bound_elsewhere":
 		return true
 	}
 	return false

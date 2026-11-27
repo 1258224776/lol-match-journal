@@ -83,6 +83,9 @@ func (r *httpRepo) FindAccount(_ context.Context, user string, id Identity) (Acc
 	}
 	return r.account, nil
 }
+func (r *httpRepo) GameAccountBound(_ context.Context, id Identity) (bool, error) {
+	return sameIdentity(r.account.Identity, id), nil
+}
 func (r *httpRepo) BindAccount(_ context.Context, user string, id Identity) (Account, error) {
 	r.bindCalls++
 	if user != r.account.UserID {
@@ -265,16 +268,15 @@ func TestHTTPV2TicketOneTimeAndExpectedIdentity(t *testing.T) {
 	if w := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"ticket1"}`, "", "", ""); w.Code != 410 {
 		t.Fatal(w.Code, w.Body)
 	}
-	if w := httpRequest(h, "POST", "/api/v2/sync/identity", `{"platform_id":"HN1","puuid":"different-player"}`, "", "sync1", ""); w.Code != 409 {
-		t.Fatal(w.Code, w.Body)
-	}
-	if s.job.State != "started" {
-		t.Fatal("unexpected identity mutation")
-	}
-	w := httpRequest(h, "POST", "/api/v2/sync/identity", `{"platform_id":"HN1","puuid":"player-a"}`, "", "sync1", "")
-	if w.Code != 200 || s.job.State != "ready" {
+	w := httpRequest(h, "POST", "/api/v2/sync/identity", `{"platform_id":"HN1","puuid":"different-player"}`, "", "sync1", "")
+	if w.Code != 200 || s.job.State != "needs_binding" || s.job.BindingStatus != "unbound" || !s.job.AccountMismatch {
 		t.Fatal(w.Code, w.Body, s.job)
 	}
+	w = httpRequest(h, "POST", "/api/v2/sync/identity", `{"platform_id":"HN1","puuid":"player-a"}`, "", "sync1", "")
+	if w.Code != 409 || s.job.Identity.PUUID != "different-player" {
+		t.Fatal("identity changed before confirmation", w.Code, w.Body)
+	}
+
 }
 func TestHTTPV2CannotChangeIdentityAfterReady(t *testing.T) {
 	h, _, s := newHTTPFixture()

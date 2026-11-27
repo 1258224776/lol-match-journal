@@ -63,6 +63,7 @@ type Repository interface {
 	ChangePassword(context.Context, string, string, string) error
 	ListAccounts(context.Context, string) ([]Account, error)
 	FindAccount(context.Context, string, Identity) (Account, error)
+	GameAccountBound(context.Context, Identity) (bool, error)
 	Account(context.Context, string, string) (Account, error)
 	BindAccount(context.Context, string, Identity) (Account, error)
 	Diff(context.Context, string, string, int, []string) ([]DiffItem, error)
@@ -80,22 +81,26 @@ type BrowserSession struct {
 	Username    string `json:"-"`
 }
 type SyncJob struct {
-	ID                string    `json:"id"`
-	UserID            string    `json:"-"`
-	AuthVersion       int64     `json:"-"`
-	ExpectedAccountID string    `json:"expected_account_id,omitempty"`
-	AccountID         string    `json:"account_id,omitempty"`
-	QueueID           int       `json:"queue_id"`
-	Identity          *Identity `json:"identity,omitempty"`
-	State             string    `json:"state"`
-	Version           int       `json:"version"`
-	Uploaded          int       `json:"uploaded"`
-	Scanned           int       `json:"scanned"`
-	Pages             int       `json:"pages"`
-	Skipped           int       `json:"skipped"`
-	StopReason        string    `json:"stop_reason,omitempty"`
-	Message           string    `json:"message,omitempty"`
-	ExpiresAt         time.Time `json:"expires_at"`
+	ID                     string    `json:"id"`
+	UserID                 string    `json:"-"`
+	AuthVersion            int64     `json:"-"`
+	ExpectedAccountID      string    `json:"expected_account_id,omitempty"`
+	AccountID              string    `json:"account_id,omitempty"`
+	QueueID                int       `json:"queue_id"`
+	Identity               *Identity `json:"identity,omitempty"`
+	ExpectedIdentity       *Identity `json:"expected_identity,omitempty"`
+	BindingStatus          string    `json:"binding_status,omitempty"`
+	AccountMismatch        bool      `json:"account_mismatch,omitempty"`
+	AccountChangeConfirmed bool      `json:"account_change_confirmed,omitempty"`
+	State                  string    `json:"state"`
+	Version                int       `json:"version"`
+	Uploaded               int       `json:"uploaded"`
+	Scanned                int       `json:"scanned"`
+	Pages                  int       `json:"pages"`
+	Skipped                int       `json:"skipped"`
+	StopReason             string    `json:"stop_reason,omitempty"`
+	Message                string    `json:"message,omitempty"`
+	ExpiresAt              time.Time `json:"expires_at"`
 }
 type Ticket struct {
 	SyncID    string `json:"sync_id"`

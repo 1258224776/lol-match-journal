@@ -91,6 +91,12 @@ func TestV2DatabaseIntegration(t *testing.T) {
 	if _, err = s.FindAccount(ctx, b.ID, identity); !errors.Is(err, ErrNotFound) {
 		t.Fatal("identity isolation", err)
 	}
+	if bound, err := s.GameAccountBound(ctx, identity); err != nil || !bound {
+		t.Fatal("bound detection", bound, err)
+	}
+	if bound, err := s.GameAccountBound(ctx, Identity{PlatformID: "HN2", PUUID: identity.PUUID}); err != nil || bound {
+		t.Fatal("region identity crossed", bound, err)
+	}
 	if list, err := s.ListAccounts(ctx, b.ID); err != nil || len(list) != 0 {
 		t.Fatal("account list isolation", err)
 	}

@@ -89,10 +89,8 @@ func (h *httpHandler) identity(w http.ResponseWriter, r *http.Request, j SyncJob
 			httpError(w, e)
 			return
 		}
-		if !sameIdentity(a.Identity, id) {
-			httpFail(w, 409, "current game account does not match selected account")
-			return
-		}
+		j.ExpectedIdentity = &a.Identity
+		j.AccountMismatch = !sameIdentity(a.Identity, id)
 	}
 	a, e := h.repo.FindAccount(r.Context(), j.UserID, id)
 	if e != nil && !errors.Is(e, ErrNotFound) {
@@ -101,11 +99,26 @@ func (h *httpHandler) identity(w http.ResponseWriter, r *http.Request, j SyncJob
 	}
 	j.Identity = &id
 	if errors.Is(e, ErrNotFound) {
+		bound, err := h.repo.GameAccountBound(r.Context(), id)
+		if err != nil {
+			httpError(w, err)
+			return
+		}
+		if bound {
+			j.State, j.BindingStatus, j.Message, j.AccountID = "failed", "bound_elsewhere", "account_bound_elsewhere", ""
+			h.updateAndRespond(w, r, j)
+			return
+		}
 		j.State = "needs_binding"
 		j.AccountID = ""
+		j.BindingStatus = "unbound"
 	} else {
-		j.State = "ready"
-		j.AccountID = a.ID
+		j.BindingStatus = "bound_here"
+		if j.AccountMismatch {
+			j.State, j.AccountID = "needs_binding", ""
+		} else {
+			j.State, j.AccountID = "ready", a.ID
+		}
 	}
 	h.updateAndRespond(w, r, j)
 }
@@ -127,16 +140,32 @@ func (h *httpHandler) confirm(w http.ResponseWriter, r *http.Request, s BrowserS
 		httpFail(w, 410, "sync session expired")
 		return
 	}
-	if j.State != "needs_binding" || j.Identity == nil || j.ExpectedAccountID != "" {
+	if j.State != "needs_binding" || j.Identity == nil || (j.ExpectedAccountID != "" && (!j.AccountMismatch || j.ExpectedIdentity == nil)) {
 		httpFail(w, 409, "sync does not need a new binding")
 		return
 	}
-	a, e := h.repo.BindAccount(r.Context(), s.UserID, *j.Identity)
+	var a Account
+	if j.BindingStatus == "bound_here" {
+		a, e = h.repo.FindAccount(r.Context(), s.UserID, *j.Identity)
+	} else {
+		a, e = h.repo.BindAccount(r.Context(), s.UserID, *j.Identity)
+	}
 	if e != nil {
+		if errors.Is(e, ErrConflict) {
+			j.State, j.BindingStatus, j.Message = "failed", "bound_elsewhere", "account_bound_elsewhere"
+			h.updateAndRespond(w, r, j)
+			return
+		}
 		httpError(w, e)
 		return
 	}
+	if !sameIdentity(a.Identity, *j.Identity) {
+		httpFail(w, 409, "confirmed identity mismatch")
+		return
+	}
 	j.AccountID = a.ID
+	j.BindingStatus = "bound_here"
+	j.AccountChangeConfirmed = j.AccountMismatch
 	j.State = "ready"
 	h.updateAndRespond(w, r, j)
 }
