@@ -2,6 +2,7 @@ package backend
 
 import (
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -26,11 +27,11 @@ func (h *httpHandler) changePassword(w http.ResponseWriter, r *http.Request, ses
 	if !ok {
 		return
 	}
-	if !VerifyPassword(user.PasswordHash, body.CurrentPassword) {
+	if !verifyUserPassword(user, body.CurrentPassword) {
 		httpFail(w, 400, "current password is incorrect")
 		return
 	}
-	if body.CurrentPassword == body.NewPassword {
+	if body.CurrentPassword == body.NewPassword || strings.EqualFold(body.NewPassword, user.Username) {
 		httpFail(w, 400, "new password must differ from current password")
 		return
 	}

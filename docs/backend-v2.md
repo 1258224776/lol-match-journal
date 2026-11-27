@@ -10,20 +10,21 @@
 | 云端业务服务 | Go、标准库 `net/http` | JSON API、网站账号、账号绑定、同步状态与查询；不使用 Python/Node 后端 |
 | 数据库访问 | `pgx/v5` | PostgreSQL 连接池、参数化 SQL、迁移及逐局事务 |
 | 持久化 | PostgreSQL | 网站用户、游戏账号绑定、对局、玩家、海克斯和版本字典 |
-| 短期状态 | Redis、`go-redis/v9` | 邀请码、登录会话、一次性票据、同步任务、限流；Lua 保证兑换和状态更新原子性 |
+| 短期状态 | Redis、`go-redis/v9` | 登录会话、一次性票据、同步任务、限流；Lua 保证兑换和状态更新原子性 |
 | 入口与运行 | Nginx、Docker Compose | 同源入口代理及容器编排；PostgreSQL/Redis 使用容器内网 |
 
 准确依赖版本以 `go.mod`、`go.sum` 和 `deploy/compose.yaml` 为准。本地开发不需要安装 PostgreSQL、Redis、Docker Desktop 或 WSL；不采用在 2 GB 云服务器上运行编辑器开发服务的工作流。
 
 ## 2. 访问与信任边界
 
-当前采用**邀请注册 + 用户名密码登录**，没有公开注册、QQ 快捷登录或 Riot 官方账号授权。
+当前采用**站长发放账号 + 用户名密码登录**，没有公开注册、QQ 快捷登录或 Riot 官方账号授权。
 
-- 用户名自动去除首尾空格并转小写，允许 `a-z`、数字和下划线，长度 3～32；密码长度为 12～128 字节。
+- 用户名自动去除首尾空格并转小写，允许 `a-z`、数字和下划线，长度 3～32；初始密码与规范化用户名相同，只用于首次设置。正常密码长度为 12～128 字节，且不能与用户名相同。
 - 密码保存为带随机盐的 PBKDF2-SHA256 哈希，600,000 次迭代。哈希计算并发上限为 2。
-- 管理员用已有 `API_TOKEN_FILE` 对应密钥创建邀请码；邀请码有效期 24 小时且只能消费一次。管理员密钥不交给网页或同步器。
+- 站长登录后通过“账号设置 → 发放账号”创建普通账号。站长角色仅由部署方在数据库授予，创建接口不能指定或提升角色。旧邀请码生成及注册接口已关闭，返回 410。
+- 新发放账号首次登录必须先改密码、再验证自己的找回邮箱；未完成时业务 API 返回 428。服务端对浏览器会话、同步票据兑换及同步令牌均检查此状态；已存在的账号保留原密码、绑定与战绩。
 - 浏览器登录使用 `lol_session` Cookie；未勾选记住密码时为浏览器会话 Cookie（服务器期限 12 小时），勾选时有效期 30 天，`HttpOnly`、`SameSite=Strict`、`Path=/api/v2`；`COOKIE_SECURE` 默认 `true`。公开访问必须配好 HTTPS；只有受控本机测试才可显式关闭 Secure。
-- 登录/注册响应和 `/auth/me` 返回 `csrf`。所有需要登录的浏览器写接口同时要求 `X-CSRF-Token`。
+- 登录响应和 `/auth/me` 返回 `csrf` 与用户设置状态。所有需要登录的浏览器写接口同时要求 `X-CSRF-Token`。尚未完成首次设置的账号不发放 30 天 Cookie。
 - 修改密码要求当前密码和新密码，沿用 12～128 UTF-8 字节限制。数据库比较旧哈希并原子增加 `auth_version`；浏览器及同步凭据携带创建时的版本，后续请求与数据库比对。旧登录、旧同步令牌和未兑换票据因版本不同失效，绑定账号及战绩不变。并发旧密码登录也不能绕过版本校验。
 - 改密响应不删除共享 Cookie，防止迟到的响应清除另一个标签页刚建立的新登录。旧 Cookie 对应的认证已在服务端失效，新登录会覆盖它。
 - 管理员通过数据库重置密码时，也必须在同一语句中增加 `auth_version`；只替换哈希不足以撤销旧认证。邮箱绑定、验证码找回和发件服务配置见 [账号找回说明](account-recovery.md)。
@@ -42,10 +43,11 @@
 | --- | --- | --- |
 | `GET /healthz` | 无 | 进程存活，返回 `{"status":"ok"}` |
 | `GET /readyz` | 无 | 依赖可用时返回 `{"status":"ready"}`，否则 503 |
-| `POST /admin/invites` | 管理员 Bearer | 返回 `invite`、`expires_in:86400` |
-| `POST /auth/register` | 邀请码 | `{username,password,invite}`；返回 `user`、`csrf` 并设置 Cookie |
+| `POST /admin/invites`、`POST /auth/register` | 无 | 已关闭，返回 410 |
+| `GET /admin/users` | 站长 Cookie | 账号列表与首次设置状态；不含密码哈希 |
+| `POST /admin/users` | 站长 Cookie + CSRF | `{username}`；创建普通账号，初始密码与账号相同 |
 | `POST /auth/login` | 用户名密码 | `{username,password,remember?}`；返回 `user`、`csrf` 并设置 Cookie |
-| `GET /auth/me` | 浏览器 Cookie | 返回 `user_id`、`username`、`csrf` |
+| `GET /auth/me` | 浏览器 Cookie | 返回 `user_id`、`username`、`csrf`、`user`（包含角色及设置状态） |
 | `POST /auth/logout` | Cookie + CSRF | 注销会话并清除 Cookie |
 | `POST /auth/password` | Cookie + CSRF + 当前密码 | `{current_password,new_password}`；成功返回 `{changed:true,reauthenticate:true}`，服务端撤销旧认证，需要重新登录 |
 | `GET /accounts` | Cookie | 返回 `items`：当前用户绑定的游戏账号 |
@@ -70,13 +72,13 @@
 
 ### 4.1 网站登录与创建票据
 
-管理员创建邀请码后，用户注册：
+站长在网页发放账号，朋友用同名初始密码登录并完成改密、邮箱验证。后续正常登录：
 
 ```http
-POST /api/v2/auth/register
+POST /api/v2/auth/login
 Content-Type: application/json
 
-{"username":"player_one","password":"replace-with-a-long-password","invite":"<invite>"}
+{"username":"player_one","password":"<your-new-password>"}
 ```
 
 登录成功后网页保留响应中的 `csrf`，Cookie 由浏览器管理。第一次绑定省略 `account_id`；已有绑定应传入用户当前选择的账号，以防客户端登录了另一个游戏号：

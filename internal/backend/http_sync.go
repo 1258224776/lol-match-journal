@@ -56,7 +56,7 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 		httpError(w, e)
 		return
 	}
-	if _, ok := h.authenticatedUser(w, r, job.UserID, job.AuthVersion); !ok {
+	if u, ok := h.authenticatedUser(w, r, job.UserID, job.AuthVersion); !ok || !h.setupAllowed(w, r, u) {
 		return
 	}
 	httpJSON(w, 200, map[string]any{"sync_token": token, "job": job})

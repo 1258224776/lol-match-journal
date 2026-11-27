@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-28",
+  "local_go_test_all": "passed",
+  "local_go_vet_all": "passed",
+  "browser_suites": [
+    "test-account-onboarding.cjs",
+    "test-auth-recovery.cjs",
+    "test-account-tools.cjs"
+  ],
+  "real_emails_sent": false,
+  "cloud_database_tests": {
+    "provisioned_account_lifecycle": true,
+    "first_login_gate": true,
+    "database_isolated": true,
+    "pass": 137,
+    "skipped": 0,
+    "email_atomicity_guess_limit_revocation": true,
+    "remembered_redis_ttl": true
+  }
+}

@@ -47,13 +47,19 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	mux.HandleFunc("POST /api/v2/auth/recovery/request", h.recoveryRequest)
 	mux.HandleFunc("POST /api/v2/auth/recovery/confirm", h.recoveryConfirm)
 	h.registerExtras(mux)
-	mux.HandleFunc("POST /api/v2/admin/invites", h.invite)
-	mux.HandleFunc("POST /api/v2/auth/register", h.register)
+	mux.HandleFunc("POST /api/v2/admin/invites", func(w http.ResponseWriter, r *http.Request) { httpFail(w, 410, "accounts are issued by administrator") })
+	mux.HandleFunc("GET /api/v2/admin/users", h.browser(false, h.websiteUsers))
+	mux.HandleFunc("POST /api/v2/admin/users", h.browser(true, h.websiteUsers))
+	mux.HandleFunc("POST /api/v2/auth/register", func(w http.ResponseWriter, r *http.Request) { httpFail(w, 410, "accounts are issued by administrator") })
 	mux.HandleFunc("POST /api/v2/auth/login", h.login)
 	mux.HandleFunc("POST /api/v2/auth/logout", h.browser(true, h.logout))
 	mux.HandleFunc("POST /api/v2/auth/password", h.browser(true, h.changePassword))
 	mux.HandleFunc("GET /api/v2/auth/me", h.browser(false, func(w http.ResponseWriter, r *http.Request, s BrowserSession) {
-		httpJSON(w, 200, map[string]string{"user_id": s.UserID, "username": s.Username, "csrf": s.CSRF})
+		u, ok := h.authenticatedUser(w, r, s.UserID, s.AuthVersion)
+		if !ok {
+			return
+		}
+		httpJSON(w, 200, map[string]any{"user_id": u.ID, "username": u.Username, "csrf": s.CSRF, "user": u})
 	}))
 	mux.HandleFunc("GET /api/v2/accounts", h.browser(false, func(w http.ResponseWriter, r *http.Request, s BrowserSession) {
 		v, e := h.repo.ListAccounts(r.Context(), s.UserID)
@@ -174,6 +180,9 @@ func (h *httpHandler) browser(mutation bool, next func(http.ResponseWriter, *htt
 		if !ok {
 			return
 		}
+		if !h.setupAllowed(w, r, user) {
+			return
+		}
 		s.Username = user.Username
 		if mutation {
 			provided := r.Header.Get("X-CSRF-Token")
@@ -238,7 +247,7 @@ func (h *httpHandler) sync(ready bool, next func(http.ResponseWriter, *http.Requ
 			}
 			return
 		}
-		if _, ok := h.authenticatedUser(w, r, j.UserID, j.AuthVersion); !ok {
+		if u, ok := h.authenticatedUser(w, r, j.UserID, j.AuthVersion); !ok || !h.setupAllowed(w, r, u) {
 			return
 		}
 		if !time.Now().Before(j.ExpiresAt) {
@@ -330,29 +339,6 @@ var httpPlatformPattern = regexp.MustCompile(`^[A-Z0-9_-]{2,20}$`)
 var httpRawGamePattern = regexp.MustCompile(`^[1-9][0-9]{0,23}$`)
 var httpPatchPattern = regexp.MustCompile(`^[0-9]{1,3}\.([0-9]{1,3}|\*)$`)
 
-func (h *httpHandler) invite(w http.ResponseWriter, r *http.Request) {
-	provided := sha256.Sum256([]byte(bearer(r)))
-	if bearer(r) == "" || subtle.ConstantTimeCompare(h.admin[:], provided[:]) != 1 {
-		httpFail(w, 401, "admin token required")
-		return
-	}
-	if !h.rate(w, r, "invite:"+remoteIP(r), 10, time.Hour) {
-		return
-	}
-	v, e := h.sessions.CreateInvite(r.Context())
-	if e != nil {
-		httpError(w, e)
-		return
-	}
-	httpJSON(w, 201, map[string]any{"invite": v, "expires_in": 86400})
-}
-
-type credentials struct {
-	Username string `json:"username"`
-	Password string `json:"password"`
-	Invite   string `json:"invite,omitempty"`
-}
-
 func (h *httpHandler) authRate(w http.ResponseWriter, r *http.Request, username string) bool {
 	return h.rate(w, r, "auth-ip:"+remoteIP(r), 20, time.Minute) && h.rate(w, r, "auth-user:"+username, 10, time.Minute)
 }
@@ -365,43 +351,6 @@ func (h *httpHandler) acquireHash(w http.ResponseWriter) bool {
 		httpFail(w, 429, "authentication busy")
 		return false
 	}
-}
-func (h *httpHandler) register(w http.ResponseWriter, r *http.Request) {
-	var c credentials
-	if !decodeHTTP(w, r, &c, 16*1024) {
-		return
-	}
-	c.Username = strings.ToLower(strings.TrimSpace(c.Username))
-	if !httpUsernamePattern.MatchString(c.Username) || len(c.Password) < 12 || len(c.Password) > 128 || len(c.Invite) < 16 || len(c.Invite) > 256 {
-		httpFail(w, 400, "username, password, or invitation invalid")
-		return
-	}
-	if !h.authRate(w, r, c.Username) || !h.acquireHash(w) {
-		return
-	}
-	defer func() { <-h.hashSlots }()
-	if _, e := h.repo.UserByName(r.Context(), c.Username); e == nil {
-		httpFail(w, 409, "registration unavailable")
-		return
-	} else if !errors.Is(e, ErrNotFound) {
-		httpError(w, e)
-		return
-	}
-	hash, e := HashPassword(c.Password)
-	if e != nil {
-		httpFail(w, 400, "invalid password")
-		return
-	}
-	if e = h.sessions.ConsumeInvite(r.Context(), c.Invite); e != nil {
-		httpFail(w, 403, "invitation expired or invalid")
-		return
-	}
-	user, e := h.repo.CreateUser(r.Context(), c.Username, hash)
-	if e != nil {
-		httpError(w, e)
-		return
-	}
-	h.loginResponse(w, r, user, 201)
 }
 
 var dummyPasswordOnce sync.Once
@@ -417,7 +366,7 @@ func (h *httpHandler) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.Username = strings.ToLower(strings.TrimSpace(c.Username))
-	if !httpUsernamePattern.MatchString(c.Username) || len(c.Password) < 12 || len(c.Password) > 128 {
+	if !httpUsernamePattern.MatchString(c.Username) || len(c.Password) < 3 || len(c.Password) > 128 {
 		httpFail(w, 401, "invalid credentials")
 		return
 	}
@@ -435,7 +384,8 @@ func (h *httpHandler) login(w http.ResponseWriter, r *http.Request) {
 		dummyPasswordOnce.Do(func() { dummyPasswordHash, _ = HashPassword("dummy-password-do-not-use-123") })
 		hash = dummyPasswordHash
 	}
-	valid := VerifyPassword(hash, c.Password)
+	user.PasswordHash = hash
+	valid := verifyUserPassword(user, c.Password)
 	if e != nil || !valid {
 		httpFail(w, 401, "invalid credentials")
 		return
@@ -450,7 +400,7 @@ type rememberedSessionStore interface {
 func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user User, status int, remember ...bool) {
 	create := h.sessions.NewBrowserSession
 	maxAge := 0
-	if len(remember) > 0 && remember[0] {
+	if len(remember) > 0 && remember[0] && !user.SetupRequired {
 		persistent, ok := h.sessions.(rememberedSessionStore)
 		if !ok {
 			httpFail(w, 503, "remembered login unavailable")

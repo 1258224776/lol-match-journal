@@ -1,0 +1,24 @@
+{
+  "installed": 9,
+  "file_hashes_verified": true,
+  "backend_image": "lol-backend:0.15",
+  "checks": {
+    "ready": 200,
+    "private_site": 200,
+    "auth_required": 401,
+    "public_site_closed": 503,
+    "public_api_closed": 426
+  },
+  "database_tests": {
+    "provisioned_account_lifecycle": true,
+    "first_login_gate": true,
+    "database_isolated": true,
+    "pass": 137,
+    "skipped": 0,
+    "email_atomicity_guess_limit_revocation": true,
+    "remembered_redis_ttl": true
+  },
+  "owner_admin_enabled": true,
+  "owner_password_and_bindings_unchanged": true,
+  "smtp_config_unchanged": true
+}

@@ -141,7 +141,7 @@ func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity
 		if current != email {
 			return ErrExpired
 		}
-		_, e = tx.Exec(ctx, `UPDATE users SET password_hash=$2,auth_version=auth_version+1 WHERE id=$1`, uid, newHash)
+		_, e = tx.Exec(ctx, `UPDATE users SET password_hash=$2,auth_version=auth_version+1,must_change_password=false WHERE id=$1`, uid, newHash)
 	}
 	if e != nil {
 		return dbError(e)

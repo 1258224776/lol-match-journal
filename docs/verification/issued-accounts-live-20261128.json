@@ -1,0 +1,18 @@
+{
+  "live": true,
+  "public_registration_closed": true,
+  "admin_api_requires_login": true,
+  "new_assets_available": true,
+  "real_passwords_unchanged": true,
+  "no_real_email_sent": true,
+  "checks": {
+    "/ui/account-onboarding.js?v=issued-accounts-1": 200,
+    "/ui/account-onboarding.css?v=issued-accounts-1": 200,
+    "/ui/email-binding.js?v=issued-accounts-1": 200,
+    "/readyz": 200,
+    "admin_guest": 401,
+    "auth/register": 410,
+    "admin/invites": 410
+  },
+  "browser_errors": []
+}

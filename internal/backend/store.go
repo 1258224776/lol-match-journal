@@ -104,14 +104,10 @@ func (s *Store) CreateUser(ctx context.Context, name, hash string) (User, error)
 	return u, dbError(err)
 }
 func (s *Store) UserByName(ctx context.Context, name string) (User, error) {
-	var u User
-	err := s.Pool.QueryRow(ctx, "SELECT id,username,password_hash,auth_version FROM users WHERE username=$1", strings.ToLower(strings.TrimSpace(name))).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.AuthVersion)
-	return u, dbError(err)
+	return scanUser(s.Pool.QueryRow(ctx, userSelect+`WHERE u.username=$1`, strings.ToLower(strings.TrimSpace(name))))
 }
 func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
-	var u User
-	err := s.Pool.QueryRow(ctx, "SELECT id,username,password_hash,auth_version FROM users WHERE id=$1", id).Scan(&u.ID, &u.Username, &u.PasswordHash, &u.AuthVersion)
-	return u, dbError(err)
+	return scanUser(s.Pool.QueryRow(ctx, userSelect+`WHERE u.id=$1`, id))
 }
 
 // ChangePassword commits the new hash and revokes every previous authentication
@@ -121,7 +117,7 @@ func (s *Store) ChangePassword(ctx context.Context, id, expectedHash, newHash st
 	if id == "" || expectedHash == "" || newHash == "" || len(expectedHash) > 1024 || len(newHash) > 1024 || expectedHash == newHash {
 		return ErrInvalid
 	}
-	result, err := s.Pool.Exec(ctx, "UPDATE users SET password_hash=$3,auth_version=auth_version+1 WHERE id=$1 AND password_hash=$2", id, expectedHash, newHash)
+	result, err := s.Pool.Exec(ctx, "UPDATE users SET password_hash=$3,auth_version=auth_version+1,must_change_password=false WHERE id=$1 AND password_hash=$2", id, expectedHash, newHash)
 	if err != nil {
 		return dbError(err)
 	}

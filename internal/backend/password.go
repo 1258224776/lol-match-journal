@@ -15,6 +15,11 @@ func HashPassword(password string) (string, error) {
 	if len(password) < 12 || len(password) > 128 {
 		return "", ErrInvalid
 	}
+	return hashPassword(password)
+}
+
+// Only provisioning uses this with the validated username as the initial secret.
+func hashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
@@ -28,6 +33,18 @@ func HashPassword(password string) (string, error) {
 
 func VerifyPassword(hash, password string) bool {
 	if len(password) < 12 || len(password) > 128 || len(hash) > 160 {
+		return false
+	}
+	return verifyPassword(hash, password)
+}
+func verifyUserPassword(user User, password string) bool {
+	if user.MustChangePassword && password == user.Username {
+		return verifyPassword(user.PasswordHash, password)
+	}
+	return VerifyPassword(user.PasswordHash, password)
+}
+func verifyPassword(hash, password string) bool {
+	if len(password) < 3 || len(password) > 128 || len(hash) > 160 {
 		return false
 	}
 	fields := strings.Split(hash, "$")

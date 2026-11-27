@@ -1,7 +1,7 @@
 /* Verified recovery address. Challenge IDs, codes and passwords stay in memory. */
 (() => {
  'use strict';
- window.EmailBinding={create({request,isAuthenticated,sessionGeneration,onLogin}){
+ window.EmailBinding={create({request,isAuthenticated,sessionGeneration,onLogin,onBound=()=>{}}){
   document.body.insertAdjacentHTML('beforeend',`<dialog id="emailDialog" class="account-tool-dialog recovery-dialog" aria-labelledby="emailTitle"><div class="dialog-head"><div><span class="eyebrow">KEEP YOUR WAY BACK</span><h2 id="emailTitle">绑定找回邮箱</h2></div><button class="close-button" data-email-close type="button" aria-label="关闭邮箱绑定">×</button></div><div class="dialog-body"><div class="email-bound-status" id="emailStatus" role="status">正在读取…</div><form id="emailForm" novalidate><label class="form-field">网站当前密码<input id="emailPassword" type="password" autocomplete="current-password" maxlength="128" required></label><label class="form-field">用于找回密码的邮箱<input id="bindingEmail" type="email" autocomplete="email" maxlength="254" required placeholder="输入你能接收邮件的邮箱"></label><label class="form-field">邮箱验证码<span class="email-code-row"><input id="bindingCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 位数字"><button class="btn" id="bindingSend" type="button">发送验证码</button></span></label><p id="emailFeedback" class="email-feedback" role="status"></p><p id="emailError" class="form-error" role="alert"></p><button class="btn btn-lime" id="emailSubmit" type="submit">验证并绑定 →</button></form></div></dialog>`);
   const $=s=>document.querySelector(s),dialog=$('#emailDialog'),form=$('#emailForm'),error=$('#emailError'),status=$('#emailStatus'),send=$('#bindingSend'),submit=$('#emailSubmit');
   let busy=false,run=0,challenge='',target='',until=0,timer,available=true;
@@ -36,10 +36,10 @@
    if(!challenge||target!==$('#bindingEmail').value.trim().toLowerCase()){error.textContent='请先向这个邮箱发送验证码。';return;}
    if(!/^[0-9]{6}$/.test($('#bindingCode').value.trim())){error.textContent='请输入邮件中的 6 位验证码。';return;}
    const version=++run,scope=sessionGeneration(),body={challenge_id:challenge,code:$('#bindingCode').value.trim()};lock(true);
-   try{const d=await request('auth/email/verify',{method:'POST',body});if(version!==run||scope!==sessionGeneration())return;if(d?.verified!==true)throw new Error('无法确认绑定结果，请关闭后重新查看。');const email=target;clear();status.textContent=`已验证：${email}`;$('#emailFeedback').textContent='邮箱绑定成功。忘记密码时，可以用这个邮箱接收验证码。';}
+   try{const d=await request('auth/email/verify',{method:'POST',body});if(version!==run||scope!==sessionGeneration())return;if(d?.verified!==true)throw new Error('无法确认绑定结果，请关闭后重新查看。');const email=target;clear();status.textContent=`已验证：${email}`;$('#emailFeedback').textContent='邮箱绑定成功。忘记密码时，可以用这个邮箱接收验证码。';onBound();}
    catch(e){if(version===run&&scope===sessionGeneration())report(e);}
    finally{body.code='';if(version===run&&scope===sessionGeneration())lock(false);}
   });
-  return {reset};
+  return {reset,open};
  }};
 })();

@@ -17,10 +17,15 @@ var (
 )
 
 type User struct {
-	ID           string `json:"id"`
-	Username     string `json:"username"`
-	PasswordHash string `json:"-"`
-	AuthVersion  int64  `json:"-"`
+	ID                 string `json:"id"`
+	Username           string `json:"username"`
+	PasswordHash       string `json:"-"`
+	AuthVersion        int64  `json:"-"`
+	IsAdmin            bool   `json:"is_admin"`
+	MustChangePassword bool   `json:"must_change_password"`
+	OnboardingRequired bool   `json:"-"`
+	EmailVerified      bool   `json:"email_verified"`
+	SetupRequired      bool   `json:"setup_required"`
 }
 type Identity struct {
 	PlatformID string `json:"platform_id"`

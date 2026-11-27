@@ -46,6 +46,8 @@ func (r *httpRepo) ChangePassword(_ context.Context, id, expected, next string) 
 		if u.ID == id && u.PasswordHash == expected {
 			u.PasswordHash = next
 			u.AuthVersion++
+			u.MustChangePassword = false
+			u.SetupRequired = u.OnboardingRequired && !u.EmailVerified
 			r.users[name] = u
 			return nil
 		}
@@ -325,10 +327,10 @@ func TestHTTPV2LimitsAndDisabledLegacy(t *testing.T) {
 	if w := httpRequest(h, "GET", "/api/v1/summary", "", "", strings.Repeat("a", 32), ""); w.Code != 410 {
 		t.Fatal(w.Code)
 	}
-	if w := httpRequest(h, "POST", "/api/v2/admin/invites", `{}`, "", "wrong", ""); w.Code != 401 {
+	if w := httpRequest(h, "POST", "/api/v2/admin/invites", `{}`, "", "wrong", ""); w.Code != 410 {
 		t.Fatal(w.Code)
 	}
-	if w := httpRequest(h, "POST", "/api/v2/admin/invites", `{}`, "", strings.Repeat("a", 32), ""); w.Code != 201 {
+	if w := httpRequest(h, "POST", "/api/v2/admin/invites", `{}`, "", strings.Repeat("a", 32), ""); w.Code != 410 {
 		t.Fatal(w.Code, w.Body)
 	}
 	if w := httpRequest(h, "POST", "/api/v2/sync/batch", strings.Repeat(" ", 2*1024*1024+1), "", "sync1", ""); w.Code != 413 {
@@ -355,38 +357,35 @@ func TestHTTPV2MissingReadyStateAndForeignBatchRejected(t *testing.T) {
 	}
 }
 
-func TestHTTPV2InvitationRegistrationLoginCookieAndLogout(t *testing.T) {
+func TestHTTPV2ClosedRegistrationLoginCookieAndLogout(t *testing.T) {
 	h, repo, s := newHTTPFixture()
-	body := `{"username":"Example_User","password":"correct password value","invite":"` + strings.Repeat("i", 43) + `"}`
-	w := httpRequest(h, "POST", "/api/v2/auth/register", body, "", "", "")
-	if w.Code != 201 || !s.inviteConsumed {
+	for _, path := range []string{"/api/v2/auth/register", "/api/v2/admin/invites"} {
+		w := httpRequest(h, "POST", path, `{"username":"new_player","password":"correct password value","invite":"old-invitation"}`, "", strings.Repeat("a", 32), "")
+		if w.Code != 410 || s.inviteConsumed {
+			t.Fatal("registration not retired", w.Code)
+		}
+	}
+	hash, _ := HashPassword("correct password value")
+	u := repo.users["player"]
+	u.PasswordHash = hash
+	repo.users["player"] = u
+	w := httpRequest(h, "POST", "/api/v2/auth/login", `{"username":"player","password":"wrong password value"}`, "", "", "")
+	if w.Code != 401 {
+		t.Fatal(w.Code)
+	}
+	w = httpRequest(h, "POST", "/api/v2/auth/login", `{"username":"player","password":"correct password value"}`, "oldbrowser", "", "")
+	if w.Code != 200 || s.deleted != "oldbrowser" {
 		t.Fatal(w.Code, w.Body)
 	}
-	if strings.Contains(w.Body.String(), "password") || strings.Contains(w.Body.String(), "pbkdf2") {
-		t.Fatal("password/hash leaked in response")
-	}
-	user := repo.users["example_user"]
-	if !VerifyPassword(user.PasswordHash, "correct password value") {
-		t.Fatal("password not hashed correctly")
+	if strings.Contains(w.Body.String(), hash) || strings.Contains(w.Body.String(), "correct password value") {
+		t.Fatal("credential leaked")
 	}
 	cookies := w.Result().Cookies()
 	if len(cookies) != 1 || !cookies[0].HttpOnly || cookies[0].SameSite != http.SameSiteStrictMode || cookies[0].Path != "/api/v2" {
 		t.Fatal(cookies)
 	}
-	w = httpRequest(h, "POST", "/api/v2/auth/login", `{"username":"example_user","password":"wrong password value"}`, "", "", "")
-	if w.Code != 401 {
-		t.Fatal(w.Code, w.Body)
-	}
-	w = httpRequest(h, "POST", "/api/v2/auth/login", `{"username":"example_user","password":"correct password value"}`, "oldbrowser", "", "")
-	if w.Code != 200 || s.deleted != "oldbrowser" {
-		t.Fatal(w.Code, w.Body)
-	}
 	w = httpRequest(h, "POST", "/api/v2/auth/logout", `{}`, "browser1", "", "csrf1")
 	if w.Code != 200 || s.deleted != "browser1" || w.Result().Cookies()[0].MaxAge != -1 {
-		t.Fatal(w.Code, w.Body)
-	}
-	w = httpRequest(h, "POST", "/api/v2/auth/register", `{"username":"second_user","password":"correct password value","invite":"`+strings.Repeat("i", 43)+`"}`, "", "", "")
-	if w.Code != 403 {
 		t.Fatal(w.Code, w.Body)
 	}
 }

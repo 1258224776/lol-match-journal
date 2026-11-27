@@ -1,0 +1,15 @@
+{
+  "synthetic_accounts_only": true,
+  "short_initial_password": true,
+  "initial_password_not_remembered": true,
+  "setup_cannot_be_dismissed_or_skipped_by_navigation": true,
+  "reload_resumes_step": true,
+  "no_match_requests_before_setup": true,
+  "old_session_requires_relogin_after_password": true,
+  "email_completion_opens_site": true,
+  "admin_only_provisioning": true,
+  "normalized_account_name": true,
+  "duplicate_account_feedback": true,
+  "mobile_no_overflow": true,
+  "browser_errors": []
+}
