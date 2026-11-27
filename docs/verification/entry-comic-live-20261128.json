@@ -1,0 +1,20 @@
+{
+  "live": true,
+  "guest_homepage_updated": true,
+  "hero_image_loaded": true,
+  "login_action_verified": true,
+  "no_horizontal_overflow": [
+    1440,
+    768,
+    390,
+    320
+  ],
+  "assets": {
+    "/ui/entry-comic.css?v=entry-comic-1": 200,
+    "/ui/entry-comic.js?v=entry-comic-1": 200,
+    "/ui/account-onboarding.css?v=entry-comic-1": 200,
+    "/ui/account-onboarding.js?v=entry-comic-1": 200,
+    "/readyz": 200
+  },
+  "browser_errors": []
+}

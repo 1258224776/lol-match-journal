@@ -1,0 +1,30 @@
+{
+  "installed": 6,
+  "hashes_verified": true,
+  "backup_available": true,
+  "static_only": true,
+  "backend_restart": false,
+  "database_modified": false,
+  "readiness": 200,
+  "entry_assets": 200,
+  "browser_suites": [
+    "test-account-onboarding.cjs",
+    "test-auth-recovery.cjs",
+    "test-account-tools.cjs"
+  ],
+  "synthetic_viewports": [
+    1440,
+    768,
+    390,
+    320
+  ],
+  "reviewed_screens": [
+    "guest",
+    "setup1",
+    "setup2",
+    "ready",
+    "login",
+    "password",
+    "email"
+  ]
+}

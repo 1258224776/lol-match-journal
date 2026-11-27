@@ -1,0 +1,120 @@
+{
+  "synthetic_accounts": true,
+  "views": [
+    {
+      "state": "guest",
+      "width": 1440,
+      "scroll": 1440,
+      "heading": "你的海斗，值得留名。",
+      "brokenImages": 0
+    },
+    {
+      "state": "guest",
+      "width": 768,
+      "scroll": 768,
+      "heading": "你的海斗，值得留名。",
+      "brokenImages": 0
+    },
+    {
+      "state": "guest",
+      "width": 390,
+      "scroll": 390,
+      "heading": "你的海斗，值得留名。",
+      "brokenImages": 0
+    },
+    {
+      "state": "guest",
+      "width": 320,
+      "scroll": 320,
+      "heading": "你的海斗，值得留名。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup1",
+      "width": 1440,
+      "scroll": 1440,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup1",
+      "width": 768,
+      "scroll": 768,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup1",
+      "width": 390,
+      "scroll": 390,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup1",
+      "width": 320,
+      "scroll": 320,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup2",
+      "width": 1440,
+      "scroll": 1440,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup2",
+      "width": 768,
+      "scroll": 768,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup2",
+      "width": 390,
+      "scroll": 390,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "setup2",
+      "width": 320,
+      "scroll": 320,
+      "heading": "你的账号，现在由你接管。",
+      "brokenImages": 0
+    },
+    {
+      "state": "ready",
+      "width": 1440,
+      "scroll": 1440,
+      "heading": "你的战绩室，等你开场。",
+      "brokenImages": 0
+    },
+    {
+      "state": "ready",
+      "width": 768,
+      "scroll": 768,
+      "heading": "你的战绩室，等你开场。",
+      "brokenImages": 0
+    },
+    {
+      "state": "ready",
+      "width": 390,
+      "scroll": 390,
+      "heading": "你的战绩室，等你开场。",
+      "brokenImages": 0
+    },
+    {
+      "state": "ready",
+      "width": 320,
+      "scroll": 320,
+      "heading": "你的战绩室，等你开场。",
+      "brokenImages": 0
+    }
+  ],
+  "entry_login_and_usage_actions": true,
+  "setup_password_and_email_actions": true,
+  "browser_errors": []
+}

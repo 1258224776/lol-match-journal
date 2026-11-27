@@ -163,6 +163,7 @@
   function render() {
     document.body.classList.toggle('setup-required',!!state.user?.setup_required);
     document.querySelectorAll('.sync-button').forEach(e=>e.disabled=!!state.user?.setup_required);
+    document.body.classList.toggle('entry-scene',state.view==='dashboard'&&!state.user?.setup_required&&(state.auth==='guest'||(state.auth==='signed-in'&&!state.accounts.length&&!state.loading&&!state.error)));
     document.body.classList.toggle('item-workspace',state.view==='library'&&state.tab==='items');
     document.body.classList.toggle('augment-workspace',state.view==='guides'&&(!state.tab||state.tab==='catalog'));
     document.body.classList.toggle('mayhem-workspace',state.view==='guides'&&['','catalog','rules'].includes(state.tab));
@@ -193,16 +194,14 @@
     setCompanionBusy(companionUpdateBusy);ComicUI.frame($('#viewContent'));const list=$('#matchList');if(list)list.scrollTop=historyScroll.get(historyScope())||0;if(state.view==='dashboard')drawRadar();mountBriefs();
     document.querySelectorAll('[data-view]').forEach(b=>{const current=b.dataset.view===state.view&&(!b.dataset.sectionTab||b.dataset.sectionTab===(state.tab||tabsByView[state.view]?.[0]));b.classList.toggle('active',current);if(b.closest('nav')) { if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }});
   }
-  function guestPanel() {
-    return `<section class="panel welcome-panel"><div class="welcome-copy"><span class="tag tag-lime">YOUR GAME. YOUR RECORD.</span><h2>每一场尽兴，<br>都值得被记住<span>。</span></h2><p>登录网站，连接你的游戏账号。<br>把海克斯大乱斗的结算，留在自己的战绩室。</p><button class="btn btn-lime" data-action="login">账号登录 ${icon('arrow')}</button></div><div class="welcome-art" aria-hidden="true"><img src="/ui/hero.jpg" alt=""><span class="num">ONE MORE<br>GAME.</span></div></section><div class="onboard-grid"><article class="panel onboard-card"><b class="num">01</b><h3>登录网站</h3><p>使用站长提供的账号，进入你的战绩室。</p></article><article class="panel onboard-card"><b class="num">02</b><h3>一键发起同步</h3><p>先登录游戏客户端，再启动 Windows 同步器。</p></article><article class="panel onboard-card"><b class="num">03</b><h3>确认账号，查看战绩</h3><p>首次同步确认当前游戏身份，随后查看已入库的对局。</p></article></div>`;
-  }
+  function guestPanel() { return EntryComic.screen(); }
   function dashboard() {
     if(state.auth==='checking') return '<div class="panel loading-state"><span class="loader"></span> 正在检查登录状态…</div>';
     if(state.auth==='error') return `<section class="panel">${infoBox('暂时无法连接服务',state.error,'reconnect')}</section>`;
     if(state.auth!=='signed-in') return guestPanel();
     if(state.error) return `<section class="panel">${infoBox('暂时无法读取游戏账号',state.error)}</section>`;
     if(state.loading && !state.account) return '<div class="panel loading-state"><span class="loader"></span> 正在读取游戏账号…</div>';
-    if(!state.accounts.length) return `<section class="panel first-sync"><div><span class="tag tag-lime">FIRST GAME STARTS HERE</span><h2>你的战绩室，<br>等第一场海斗入场。</h2><p>还没有绑定游戏账号。先在 Windows 上登录英雄联盟客户端，然后点击同步。检测到身份后，由你确认绑定。</p><button class="btn btn-lime" data-action="sync">${icon('sync',17)} 绑定账号并同步</button><a class="text-link" href="/downloads/haidou-setup.exe">${icon('download',16)} 下载 Windows 同步器</a></div><ol class="first-steps"><li><b class="num">01</b><span>安装同步器<small>只需安装一次，用于响应网页同步操作</small></span></li><li><b class="num">02</b><span>登录游戏客户端<small>留在客户端首页，退出正在进行的对局</small></span></li><li><b class="num">03</b><span>确认当前游戏身份<small>核对区服与游戏昵称</small></span></li></ol></section>`;
+    if(!state.accounts.length) return EntryComic.screen(true);
     const p=state.profile,a=account(),games=p?.games,wins=p?.wins,rate=games>0?(wins/games*100):null;
     const favorite=p?.favorite_champion,hero=favorite?champion(favorite.champion_id,state.version):null;
     const heroArt=hero?.splash?`<img src="${esc(GameUI.local(hero.splash))}" alt="${esc(hero.name)}原画" class="profile-art">`:'';
