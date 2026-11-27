@@ -9,6 +9,7 @@ const web = path.resolve(__dirname, '../web');
 const archive = JSON.parse(fs.readFileSync(path.join(web, 'ui/mayhem-archive.json')));
 const window = {};
 const sandbox = {window,fetch:async () => ({ok:true,json:async () => archive})};
+vm.runInNewContext(fs.readFileSync(path.join(web, 'ui/augment-browser.js'), 'utf8'), sandbox);
 vm.runInNewContext(fs.readFileSync(path.join(web, 'ui/mayhem-eras.js'), 'utf8'), sandbox);
 const api = window.MayhemEras;
 

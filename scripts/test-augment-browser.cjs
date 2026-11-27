@@ -1,0 +1,57 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const root=path.resolve(__dirname,'..'),web=path.join(root,'web'),read=f=>JSON.parse(fs.readFileSync(f));
+const archive=read(path.join(web,'ui/mayhem-archive.json'));
+const identity=c=>c.key||c.id+':'+c.name;
+const all=new Set(),current=new Set(archive.patches['16.23'].cards.map(i=>identity(archive.cards[i])));
+for(const [patch,snap] of Object.entries(archive.patches)){
+ const source=archive.sources[snap.sources[0]],raw=fs.readFileSync(path.join(root,'tmp/mayhem-source',snap.sources[0]+'.json'));
+ assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),source.sha256);
+ const data=JSON.parse(raw),mode=Object.values(data).find(v=>v&&typeof v==='object'&&('AugmentList' in v||'{9bfe08c0}' in v));
+ const keys=mode?.AugmentList||mode?.['{9bfe08c0}']||Object.keys(data).filter(k=>data[k]?.__type==='AugmentData');
+ const expected=keys.map(k=>data[k]).filter(c=>!c.AugmentNameId.startsWith('GoH_PentakillAug_')).map(c=>c.AugmentNameId.toLowerCase()).sort();
+ const cards=snap.cards.map(i=>archive.cards[i]);assert.deepEqual(cards.map(c=>c.key).sort(),expected,'every listed augment, excluding rule slots, in '+patch);
+ assert.equal(new Set(cards.map(c=>c.key)).size,cards.length,'stable identities must be unique within '+patch);
+ cards.forEach(c=>all.add(identity(c)));
+}
+const {chromium}=require(path.join(root,'tmp/browser/node_modules/playwright'));
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium-1217/chrome-win64/chrome.exe'});try{
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),origin='http://augment.test',errors=[];let failArchive=false;
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',route=>{
+  const u=new URL(route.request().url());if(u.origin!==origin)return route.fulfill({body:'',status:404});
+  if(failArchive&&u.pathname==='/ui/mayhem-archive.json')return route.fulfill({status:503,body:''});
+  if(u.pathname.startsWith('/api/'))return route.fulfill({status:401,json:{error:'guest'}});
+  const file=path.resolve(web,u.pathname==='/'?'index.html':u.pathname.slice(1));
+  if(!file.startsWith(web+path.sep)||!fs.existsSync(file))return route.fulfill({status:404,body:''});
+  const mime={'.js':'text/javascript','.json':'application/json','.html':'text/html','.css':'text/css','.png':'image/png','.ttf':'font/ttf','.svg':'image/svg+xml'};
+  return route.fulfill({body:fs.readFileSync(file),contentType:mime[path.extname(file)]||'application/octet-stream'});
+ });
+ await page.goto(origin+'/#/guides/catalog');await page.locator('.ab-card').first().waitFor();
+ const cards=page.locator('.ab-card'),search=page.locator('[data-ab-search]');
+ assert.equal(await cards.count(),all.size,'all historical augments visible without pagination');
+ assert(await page.locator('.ab-list-scroll').evaluate(el=>el.scrollHeight>el.clientHeight));
+ assert.equal(await page.locator('[data-era-page]').count(),0);
+ await page.locator('[data-ab-scope="current"]').click();assert.equal(await cards.count(),current.size);
+ const old=archive.cards.find(c=>!current.has(identity(c)));await search.fill(old.name);assert.equal(await cards.count(),0);
+ await page.locator('[data-ab-scope="all"]').click();assert.equal(await search.inputValue(),old.name);assert(await cards.count()>0);
+ await search.fill('');await page.locator('[data-ab-scope="15.21"]').click();assert(await cards.count()>148);
+ await page.locator('[data-ab-version]').selectOption('15.21');assert.equal(await cards.count(),148);
+ await search.fill('1345');assert.equal(await cards.count(),2,'same ID but distinct augments remain separate');
+ await page.locator('[data-ab-scope="all"]').click();await search.fill('');
+ await page.locator('[data-ab-tier="prism"]').click();assert(await cards.count()>0);assert(await cards.evaluateAll(xs=>xs.every(x=>x.dataset.rarity==='prism')));
+ await page.locator('[data-ab-tier=""]').click();await search.fill('无尽');
+ assert(await cards.count()>0);await cards.first().click();assert.match(await page.locator('.ab-detail').innerText(),/无尽/);
+ const rev=page.locator('[data-ab-revision]');const options=await rev.locator('option').evaluateAll(xs=>xs.map(x=>x.value));assert(options.length>1);await rev.selectOption(options.at(-1));
+ assert.equal(await page.locator('.ab-detail').getAttribute('data-ab-patch'),options.at(-1));
+ assert.equal(await page.locator('[data-public-tab="builds"],[data-section-tab="builds"]').count(),0);
+ const shots=path.join(root,'tmp/catalog-clarity');fs.mkdirSync(shots,{recursive:true});await page.screenshot({path:path.join(shots,'augments-desktop.png')});
+ await page.setViewportSize({width:390,height:844});await search.fill('');await cards.first().click();
+ assert(await page.locator('.ab-detail').isVisible());assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ await page.screenshot({path:path.join(shots,'augments-mobile.png')});await page.locator('[data-ab-list]').click();assert(await cards.first().isVisible());
+ await page.locator('[data-public-tab="rules"]').click();await page.locator('.era-band').first().waitFor();assert.equal(await page.locator('.ab-card').count(),0);
+ await page.goto(origin+'/#/guides/builds');await page.locator('.ab-card').first().waitFor();assert.equal(await page.locator('.public-build-card').count(),0);
+ failArchive=true;await page.reload();await page.locator('[data-era-retry]').waitFor();failArchive=false;
+ await page.locator('[data-era-retry]').click();await cards.first().waitFor();assert.equal(await cards.count(),all.size,'retry restores the full archive');
+ await page.locator('[data-ab-scope="current"]').click();assert.equal(await cards.count(),current.size,'retry binds browser interactions');
+ assert.deepEqual(errors,[]);console.log('PASS full source coverage across 27 patches, '+all.size+' historical identities, '+current.size+' current, searching, filters, same-ID collisions, revisions, removed module, mobile.');
+}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

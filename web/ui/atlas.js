@@ -119,7 +119,7 @@
     const byID=new Map(index?.notices?.map(n=>[n.id,n]));
     const rows=(index?.champions?.[id]||[]).flatMap(change=>{
       const n=byID.get(change.notice_id);
-      return n?[{mode:change.mode,date:n.published_at,label:n.display_patch||patchLabel(n.client_patch)||n.title,title:change.title,text:change.text,url:n.source_url}]:[];
+      return n?[{mode:change.mode,date:n.published_at,label:patchLabel(n.client_patch)||n.display_patch||n.title,title:change.title,text:change.text,url:n.source_url}]:[];
     });
     if (!rows.length) {
       for (const p of patches) {

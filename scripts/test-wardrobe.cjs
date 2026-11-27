@@ -61,7 +61,9 @@ const snapshot = ids => ({available:true,skin_ids:ids,champion_ids:[1,103],obser
     await mount('u','other/account',snapshot([splash.id,model.id,base.id,missing,splash.id]));
     assert.equal(await page.evaluate(() => window.lastRequest),'collection?account_id=other%2Faccount');
     const cards = page.locator('.wd-card');
-    assert.equal(await cards.count(),4);
+    assert.equal(await cards.count(),3);
+    assert.equal(await page.locator('[data-wd-kind="base"]').count(),0);
+    assert.doesNotMatch(await page.locator('main').innerText(),/经典造型|经典原画/);
     assert.equal(await page.locator('.wd-card[data-wd-open="'+unowned.id+'"]').count(),0);
     assert.equal(await page.locator('.wd-card[data-wd-open="'+model.parent+'"]').count(),0);
     await page.locator('.wd-card[data-wd-open="'+model.id+'"]').click();
@@ -112,8 +114,12 @@ const snapshot = ids => ({available:true,skin_ids:ids,champion_ids:[1,103],obser
     const inventoryAlias=60002016, independentClassic=60001301;
     assert.equal(catalog.aliases[String(inventoryAlias)].target,2016);
     await mount('u','variants',snapshot([2016,inventoryAlias,independentClassic]));
-    assert.equal(await cards.count(),3);
-    assert.equal(await cards.locator('img').count(),3);
+    assert.equal(await cards.count(),2);
+    assert.equal(await cards.locator('img').count(),2);
+    assert.match(await cards.filter({hasText:'屠龙勇士 奥拉夫'}).innerText(),/常规模式.*经典模式/s);
+    await page.locator('[data-wd-filter="query"]').fill(String(inventoryAlias));assert.equal(await cards.count(),1);
+    await cards.first().click();assert.match(await dialog.innerText(),/2016.*60002016/s);await page.keyboard.press('Escape');
+    await page.locator('[data-wd-filter="query"]').fill('');
     assert.equal(await cards.filter({hasText:'待补录'}).count(),0);
     await cards.locator('img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
     await page.locator('[data-wd-filter="edition"]').selectOption('classic');
@@ -124,6 +130,8 @@ const snapshot = ids => ({available:true,skin_ids:ids,champion_ids:[1,103],obser
     await mount('u','only-classic',snapshot([inventoryAlias]));
     assert.equal(await cards.count(),1);
     assert.equal(await page.locator('[data-wd-open="2016"]').count(),0);
+    assert.doesNotMatch(await cards.innerText(),/常规模式/);
+    await mount('u','only-base',snapshot([base.id]));assert.equal(await cards.count(),0);assert.doesNotMatch(await page.locator('main').innerText(),/经典造型/);
     rejectAssets=true;
     await mount('u','a',snapshot([unowned.id]));
     await page.locator('.wd-card .wd-art-missing').waitFor();

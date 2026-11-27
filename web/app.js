@@ -105,12 +105,12 @@
   const headings = {
     dashboard:['PLAYER DASHBOARD','个人看板','把每一场海斗，变成下一场的底气。'],
     leaderboard:['AUGMENT LAB','海克斯胜率榜','按英雄与版本比较强化胜率。'],
-    guides:['ARAM MAYHEM','海斗资料库','海克斯强化、地图规则与英雄搭配。'],
+    guides:['ARAM MAYHEM','海斗资料库','海克斯强化、活动阶段与地图规则。'],
     library:['GAME LIBRARY','游戏资料库','按分路选英雄，按版本查装备。'],
     skins:['COLLECTION','我的皮肤','当前游戏账号的皮肤与炫彩藏品。'],
     settings:['PLAYER SETTINGS','账号与同步','管理绑定账号、同步和登录密码。']
   };
-  const tabsByView={guides:['catalog','rules','builds','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
+  const tabsByView={guides:['catalog','rules','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
   function readRoute(){
     const [view,tab]=location.hash.replace(/^#\/?/,'').split('/');
     const dest=Object.hasOwn(headings,view)?view:'dashboard';
@@ -150,6 +150,7 @@
   let mountedPublicScope='', publicTab='';
   function render() {
     document.body.classList.toggle('item-workspace',state.view==='library'&&state.tab==='items');
+    document.body.classList.toggle('augment-workspace',state.view==='guides'&&(!state.tab||state.tab==='catalog'));
     syncBriefScope();
     rememberHistoryScroll();
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();

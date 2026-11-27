@@ -177,7 +177,7 @@ def read_patch(patch, sources, media, art_by_band):
                 icon = candidate
             elif small.startswith('assets/'):
                 icon = small
-        records.append({'id': id_, 'name': plain(name), 'description': plain(desc, values),
+        records.append({'id': id_, 'key': row['AugmentNameId'].lower(), 'name': plain(name), 'description': plain(desc, values),
                         'rarity': ['silver', 'gold', 'prism'][row.get('rarity', 0)],
                         'icon': icon_asset(k, icon, patch, media)})
     active_members = {data[k]['AugmentNameId'].lower(): data[k]['AugmentPlatformId'] for k in keys}

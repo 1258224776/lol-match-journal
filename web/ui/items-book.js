@@ -36,7 +36,7 @@
   const patch = v => v.split('.').slice(0,2).join('.');
   function patchLabel(v) {
     const p = patch(v), display = window.PatchLabels?.name(p);
-    return display && !display.startsWith('客户端') && display!==p ? display+' · '+v : v;
+    return display || p;
   }
   function era(v) {
     const [major,minor] = v.split('.').map(Number);
@@ -259,7 +259,7 @@
       book.querySelector('button').onclick=retry;
     }
     function versionSelect() {
-      const groups=new Map();for(const b of index.builds){const g=era(b.v)+' · '+(b.v.split('.')[0]==='0'?'早期资源':b.v.split('.')[0]+'.x');if(!groups.has(g))groups.set(g,[]);groups.get(g).push(option(b.v,patchLabel(b.v),version));}
+      const groups=new Map(),seen=new Set();for(const b of index.builds){const key=patch(b.v);if(seen.has(key)&&b.v!==version)continue;seen.add(key);const major=b.v.split('.')[0],g=era(b.v)+' · '+(major==='0'?'早期资料':(window.PatchLabels?.major(major)||major)+' 系列');if(!groups.has(g))groups.set(g,[]);groups.get(g).push(option(b.v,patchLabel(b.v),version));}
       return [...groups].map(([g,opts])=>'<optgroup label="'+g+'">'+opts.join('')+'</optgroup>').join('');
     }
     function controls() {

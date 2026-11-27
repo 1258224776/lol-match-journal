@@ -5,7 +5,7 @@
   const tier = {silver:'白银',gold:'黄金',prism:'棱彩'};
   const latest = '16.23';
   const eras = [
-    {start:'15.21',end:'16.2',name:'15.21',topic:'海斗首发',date:'2025-10-23',about:'双方五人争夺一条兵线。出门先从三个强化符文中选一个，到 7、11、15 级各再选一次。阵亡回到商店时，即可领取已解锁的选择。',cn:37070614},
+    {start:'15.21',end:'16.2',name:'25.21',topic:'海斗首发',date:'2025-10-23',about:'双方五人争夺一条兵线。出门先从三个强化符文中选一个，到 7、11、15 级各再选一次。阵亡回到商店时，即可领取已解锁的选择。',cn:37070614},
     {start:'16.3',end:'16.11',name:'26.3',topic:'强化符文套装',date:'2026-02-04',about:'收集同一套装中的 2 至 4 个强化，可以解锁新的加成。九组套装各有成员和触发门槛。海克斯乱斗通行证还会随游玩进度解锁更多强化。',cn:37076766},
     {start:'16.12',end:'16.20',name:'26.12',topic:'技能与任务符文',date:'2026-06-11',about:'技能强化会改变英雄的招式，例如让布里茨的 Q 发射三个钩爪。多阶任务可以在一局内反复进化。套装在这一版退场，大法师、叠角龙等加成成为独立强化。',cn:37088140},
     {start:'16.21',end:latest,name:'巨星之路',topic:'赛季之星',date:'2026-10-22',about:'每局都有一组赛季之星登台，双方共享这支乐队带来的规则。完成乐队任务会积累名气，提高巨星咖位，解锁更多乐队任务与奖励。',cn:37099805},
@@ -20,7 +20,7 @@
     const match = /^(15|16|25|26)\.(\d{1,2})(?:\.\d+)*$/.exec(String(raw||'').trim());
     return match ? (Number(match[1]) >= 25 ? Number(match[1])-10 : Number(match[1]))+'.'+Number(match[2]) : '';
   }
-  const verifiedLabels = {'15.21':'15.21','16.3':'26.3','16.12':'26.12','16.15':'26.15','16.21':'26.21','16.22':'26.22','16.23':'26.23'};
+  const verifiedLabels = {'15.21':'25.21','16.3':'26.3','16.12':'26.12','16.15':'26.15','16.21':'26.21','16.22':'26.22','16.23':'26.23'};
   const display = patch => {
     const label=window.PatchLabels?.name(patch);
     return label && !label.startsWith('客户端 ') ? label : verifiedLabels[patch]||'客户端 '+patch;
@@ -177,72 +177,41 @@
     return (snap.bands.length?renderBands(snap):'')+(snap.sets.length?renderSets(snap):'')+bridges(snap,p);
   }
 
-  function augmentShelf(snap) {
-    return '<section class="era-cards" aria-label="强化图鉴">'+
-      '<div class="era-filters"><label>搜索强化<input type="search" data-era-search placeholder="名称、效果或 ID"></label><label>品质<select data-era-tier><option value="">全部品质</option>'+
-      options(Object.keys(tier),'',k=>tier[k])+'</select></label></div><div data-era-results>'+cardResults(snap,'','',1)+'</div></section>';
-  }
-
   function render(bundle,rawPatch,opts={}) {
     const view=opts.view==='augments'?'augments':'rules';
     const p=clientPatch(rawPatch)||(!rawPatch||rawPatch==='all'||rawPatch==='latest'?latest:'');
     const era=phase(p);
-    const root='<section class="mayhem-era" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'">';
+    const root='<section class="mayhem-era" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'" data-era-request="'+escape(rawPatch||'all')+'">';
     if(!archive)return root+'<div class="era-empty" role="status">模式图鉴暂未载入。<button type="button" data-era-retry>重新读取</button></div></section>';
     const nav=phaseNav(era);
     const snap=archive.patches[p];
     if(!era||!snap)return root+nav+'<p class="era-empty">当前所选版本没有可核验的模式档案。请选择一个已收录的活动阶段。</p></section>';
     const patches=Object.keys(archive.patches).filter(key=>inEra(key,era)).reverse();
-    return root+nav+stageHeader(era,p,patches,view,snap)+(view==='rules'?rules(snap,era,p):augmentShelf(snap))+'</section>';
-  }
-
-  function cardResults(snap,q,rarity,page) {
-    const query=q.trim().toLowerCase();
-    const cards=snap.cards.map(i=>archive.cards[i]).filter(c=>(!rarity||c.rarity===rarity)&&(!query||[c.name,c.description,c.id].join(' ').toLowerCase().includes(query)));
-    const last=Math.max(1,Math.ceil(cards.length/24));
-    page=Math.min(Math.max(1,page),last);
-    const summary=cards.length+' 项'+(cards.length?' · 第 '+page+' / '+last+' 页':'');
-    const pager=last<=1?'':'<div class="era-pager"><button type="button" data-era-page="'+(page-1)+'" '+(page===1?'disabled':'')+'>上一页</button><button type="button" data-era-page="'+(page+1)+'" '+(page===last?'disabled':'')+'>下一页</button></div>';
-    return '<div class="era-list-header"><span role="status" tabindex="-1" data-era-count>'+escape(summary)+'</span>'+pager+'</div>'+
-      '<div class="era-card-grid">'+cards.slice((page-1)*24,page*24).map(c=>
-        `<article class="era-card" data-rarity="${escape(c.rarity)}"><div class="era-card-top">
-          <div class="era-hex">${image(c.icon)}</div><div><span class="era-tier">${tier[c.rarity]}</span><h4>${escape(c.name)}</h4>
-          <small>#${c.id}</small></div></div><p>${escape(c.description||'本版客户端未提供效果说明。')}</p></article>`
-      ).join('')+'</div>'+(cards.length?pager:'<p class="era-empty">没有匹配的强化。试试名称、效果关键词或其他品质。</p>');
+    if(view==='augments')return window.AugmentBrowser.render(archive,rawPatch==='all'?'all':p,eras,display);
+    return root+nav+stageHeader(era,p,patches,view,snap)+rules(snap,era,p)+'</section>';
   }
 
   const bound=new WeakSet();
   function bind(container) {
     if(!container||bound.has(container))return;
     bound.add(container);
+    window.AugmentBrowser?.bind(container);
     function switchPatch(root,value,focus) {
       const next=render(null,value,{view:root.dataset.eraView});
       root.outerHTML=next;
+      window.AugmentBrowser?.bind(container);
       if(focus)container.querySelector('[data-era-archive] '+focus)?.focus({preventScroll:true});
-    }
-    function filter(root,page) {
-      const snap=archive?.patches[root.dataset.eraPatch];
-      if(!snap || root.dataset.eraView!=='augments')return;
-      root.querySelector('[data-era-results]').innerHTML=cardResults(snap,root.querySelector('[data-era-search]').value,root.querySelector('[data-era-tier]').value,page);
     }
     container.addEventListener('click',event=>{
       const button=event.target.closest('button'),root=button?.closest('[data-era-archive]');
       if(!root)return;
       if(button.hasAttribute('data-era-pick'))switchPatch(root,button.dataset.eraPick,'[data-era-pick][aria-pressed=true]');
-      if(button.hasAttribute('data-era-page')){
-        filter(root,Number(button.dataset.eraPage));
-        root.querySelector('[data-era-count]')?.focus();
-      }
-      if(button.hasAttribute('data-era-retry'))ready().then(ok=>{if(ok && root.isConnected)switchPatch(root,root.dataset.eraPatch||latest);});
+      if(button.hasAttribute('data-era-retry'))ready().then(ok=>{if(ok && root.isConnected)switchPatch(root,root.dataset.eraRequest||root.dataset.eraPatch||latest);});
     });
     container.addEventListener('change',event=>{
       const root=event.target.closest('[data-era-archive]');
       if(!root)return;
       if(event.target.matches('[data-era-version]'))switchPatch(root,event.target.value,'[data-era-version]');
-      if(event.target.matches('[data-era-tier]'))filter(root,1);
-    });
-    container.addEventListener('input',event=>{
-      if(event.target.matches('[data-era-search]'))filter(event.target.closest('[data-era-archive]'),1);
     });
   }
   const bandIcon=(key,p)=>archive?.patches[clientPatch(p)]?.bands.find(b=>b.key===key)?.icon;

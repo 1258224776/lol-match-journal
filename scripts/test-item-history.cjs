@@ -115,7 +115,11 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     const chosen=async id=>assert.equal(await detail.getAttribute('data-ib-detail'),String(id));
     const mode=async id=>book.locator('[data-ib-mode="'+id+'"]').click();
     const version=async v=>{await select.selectOption(v);await page.waitForFunction(v=>document.querySelector('.items-book').getAttribute('aria-busy')==='false'&&document.querySelector('[data-ib-version]').value===v,v);};
-    assert.equal(await select.locator('option').count(),snapshots);
+    assert.equal(await select.locator('option').count(),index.patchCount,'one latest data revision per release');
+    const labels=await select.locator('option').allTextContents();
+    assert(labels.includes('25.21')&&labels.includes('26.23'));
+    assert(!labels.some(label=>/\b(?:15|16)\./.test(label)),'asset numbers are internal only');
+    assert((await select.locator('optgroup').evaluateAll(xs=>xs.map(x=>x.label))).some(label=>label.includes('26 系列')));
     assert.equal(await book.locator('.ib-total').innerText(),'895');
     assert.equal(await book.locator('.ib-fold,[data-ib-page],[data-ib-lane]').count(),0);
     assert.equal(await book.locator('.ib-card').count(),260,'all Mayhem rows, not first page only');
