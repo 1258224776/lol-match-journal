@@ -10,7 +10,7 @@
 .ib-head strong{display:grid;justify-items:end;color:var(--ib-lime);font-size:clamp(28px,3vw,40px);line-height:1;font-style:italic}
 .ib-head strong small{margin-top:4px;color:white;font:700 11px/1.4 "Microsoft YaHei",sans-serif}
 .ib-controls{padding:16px clamp(12px,3vw,26px);border-bottom:3px solid #111;background:#fff}
-.ib-fields{display:grid;grid-template-columns:minmax(160px,1.1fr) minmax(175px,1.6fr) repeat(3,minmax(94px,.8fr));gap:10px 14px}
+.ib-fields{display:grid;grid-template-columns:minmax(160px,1.1fr) minmax(175px,1.6fr) repeat(2,minmax(94px,.8fr));gap:10px 14px}
 .ib-fields label{min-width:0;display:grid;gap:4px;color:#404040;font-size:12px;font-weight:800}
 .ib-fields input,.ib-fields select{width:100%;height:39px;border:2px solid #111;border-radius:0;background:#fff;padding:4px 8px;font-size:14px;font-weight:650}
 .ib-jumps,.ib-filter>div,.ib-sources>div,.ib-nodes{display:flex;gap:7px;flex-wrap:wrap}
@@ -18,9 +18,18 @@
 .ib-jumps button{background:none;border:0;border-bottom:1.5px solid #111;padding:2px 0;font-size:11px;font-weight:800}
 .ib-jumps span{font-variant-numeric:tabular-nums}
 .ib-filter{display:flex;align-items:baseline;gap:12px;margin-top:10px}
+.items-book .ib-filter[hidden]{display:none}
 .ib-filter>b{flex:none;font-size:12px}
 .ib-filter button,.ib-action,.ib-pages button,.ib-node{border:2px solid #111;border-radius:0;padding:5px 10px;background:#fff;font-size:12px;font-weight:800;box-shadow:2px 2px 0 #111}
 .ib-filter button[aria-pressed=true]{background:#111;color:var(--ib-lime);box-shadow:2px 2px 0 var(--ib-lime)}
+.items-book .ib-filter button:disabled{color:#737373;border-color:#737373;box-shadow:none;cursor:default;transform:none;background:#f2f2ec}
+.items-book .ib-filter[aria-label="游戏模式"]{align-items:center;margin:16px 0 12px;padding:12px;border:2px solid #111;background:#f2f2ec;box-shadow:3px 3px #111}
+.items-book [data-ib-mode]{min-height:38px;padding:7px 15px;font-size:14px;clip-path:polygon(0 0,calc(100% - 7px) 0,100% 7px,100% 100%,7px 100%,0 calc(100% - 7px))}
+.items-book .ib-mode{justify-self:start;max-width:100%;padding:3px 6px;border:1px solid #111;font-size:10px;font-weight:800;background:#f2f2ec;line-height:1.4}
+.items-book .ib-exclusive,.items-book .ib-upgraded{background:#ccff00;color:#111}
+.items-book .ib-section-title{grid-column:1/-1;margin:0;border-left:7px solid #ccff00;padding:9px 13px;background:#111;color:#fff;font-size:17px;font-weight:900;box-shadow:3px 3px #ccff00}
+.items-book .ib-upgrade-effect{border-left:3px solid #111;padding:5px 8px;background:#f4ffd0;font-size:12px;line-height:1.55}
+.items-book .ib-upgrade-effect>b{display:block;margin-bottom:4px;font-weight:900}
 .ib-hint,.ib-sources{font-size:12px;line-height:1.6;color:#404040}
 .ib-hint{margin:10px 0 0}.ib-sources{margin-top:5px}.ib-sources summary{width:fit-content;color:#111;font-weight:800}
 .ib-sources p{margin:6px 0;max-width:84ch}.ib-sources>div{gap:5px 14px}
@@ -78,5 +87,5 @@
 .ib-arrow:after{content:"";position:absolute;right:1px;top:-4px;width:9px;height:9px;border:solid #111;border-width:3px 3px 0 0;transform:rotate(45deg)}
 @media(hover:hover){.ib-filter button:not([aria-pressed=true]):hover,.ib-pages button:not(:disabled):hover,.ib-node:hover,.ib-action:hover{background:var(--ib-lime);transform:translate(-1px,-1px);box-shadow:3px 3px 0 #111}}
 @media(max-width:760px){.ib-flow{grid-template-columns:minmax(0,1fr);gap:10px;padding:13px}.ib-arrow{margin:0 0 0 25px;height:18px;width:3px}.ib-arrow:after{transform:rotate(135deg);top:auto;bottom:0;right:-4px}.ib-product{margin:0;display:flex;align-items:center;justify-content:flex-start;padding:7px;gap:8px;text-align:left}.ib-product h6{display:none}.ib-product>img{width:46px;height:46px}.ib-product>span{margin-left:auto}}
-@media(max-width:950px){.ib-fields{grid-template-columns:repeat(6,minmax(0,1fr))}.ib-fields label{grid-column:span 2}.ib-fields label:nth-child(-n+2){grid-column:span 3}}
+@media(max-width:950px){.ib-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.ib-fields label{grid-column:auto}}
 @media(max-width:580px){.ib-head,.ib-controls,.ib-count,.ib-detail-nav{padding-left:12px;padding-right:12px}.ib-fields{gap:8px}.ib-fields input,.ib-fields select{font-size:12px;padding:3px}.ib-filter{display:grid;gap:5px}.ib-jumps{gap:4px 10px}.ib-filter>div{gap:6px}.ib-filter button{padding:4px 8px}.items-book .ib-grid{grid-template-columns:1fr}.ib-detail .ib-recipe{grid-template-columns:1fr}}

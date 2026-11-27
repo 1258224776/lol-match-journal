@@ -4,7 +4,7 @@
   const escape = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
   const normalize = value => String(value ?? '').normalize('NFKC').toLocaleLowerCase('zh-CN').trim();
   const relativeImage = /^[0-9a-f]{2}\/[0-9a-f]{64}\.webp$/;
-  const kinds = {skin:'皮肤', chroma:'炫彩', base:'经典造型', unknown:'待补录'};
+  const kinds = {skin:'皮肤', chroma:'炫彩', base:'经典造型', unknown:'未识别'};
   const rarities = {kNoRarity:'无品质标记', kRare:'稀有', kEpic:'史诗', kLegendary:'传说', kMythic:'神话',
     kUltimate:'终极', kExalted:'圣堂', kTranscendent:'Transcendent'};
   // Simplified Chinese captions on the corresponding Riot client v1/emblem-images badges.
@@ -40,11 +40,17 @@
 
   function catalog() {
     if (!catalogRequest) {
-      catalogRequest = fetch('/ui/skin-data/index.json', {credentials:'omit'}).then(async response => {
+      catalogRequest = fetch('/ui/skin-data/index.json', {credentials:'omit',cache:'no-cache'}).then(async response => {
         if (!response.ok) throw Error('catalog');
         const data = await response.json();
         if (data.schema !== 'haidou-wardrobe/v1' || !Array.isArray(data.skins) || !data.heroes || !data.lines) throw Error('catalog');
-        return {...data, byID:new Map(data.skins.map(skin => [skin.id,skin]))};
+        const byID=new Map(data.skins.map(skin => [skin.id,skin]));
+        for(const [key,link] of Object.entries(data.aliases || {})){
+          const id=Number(key), original=byID.get(link.target);
+          if(!Number.isSafeInteger(id)||id<=0||byID.has(id)||!original||link.edition!=='classic')throw Error('inventory links');
+          byID.set(id,{...original,id,edition:'classic',name:link.name||original.name});
+        }
+        return {...data, byID};
       }).catch(error => { catalogRequest = null; throw error; });
     }
     return catalogRequest;
@@ -53,14 +59,14 @@
   function ownedItems(ids, data) {
     return Array.from(new Set(ids), id => {
       const skin = data.byID.get(id);
-      if (!skin) return {id, name:'待补录藏品 #' + id, kind:'unknown', hero:0, lines:[], heroName:'', terms:String(id)};
+      if (!skin) return {id, name:'未识别藏品 #' + id, kind:'unknown', hero:0, lines:[], heroName:'', terms:String(id),edition:'standard'};
       const origin = skin.kind === 'chroma' ? data.byID.get(skin.parent) : skin;
       const hero = data.heroes[skin.hero] || [];
       const lines = (origin?.lines || []).map(key => data.lines[key] || '系列 #' + key);
       const quality = origin?.rarity ? (rarities[origin.rarity] || origin.rarity) : '品质待核实';
       const mark = emblemName(origin?.emblem);
       const label = skin.kind === 'base' ? hero[0] + ' · 经典原画' : skin.name;
-      return {...skin, name:label, lines, quality, mark, heroName:hero[0] || '', origin,
+      return {...skin, edition:skin.edition||'standard', name:label, lines, quality, mark, heroName:hero[0] || '', origin,
         terms:normalize([id, label, ...hero, ...lines, quality, mark, origin?.name].join(' '))};
     });
   }
@@ -90,7 +96,7 @@
     const syncTime = Number.isFinite(formatTime.getTime()) && snapshot.observed_at
       ? '同步于 ' + formatTime.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}) : '';
     const accountLabel = ctx.accountName || (typeof ctx.account === 'object' ? ctx.account.game_name : '') || '当前游戏账号';
-    const filters = {kind:'', query:'', hero:'', line:'', quality:'', mark:'', page:0};
+    const filters = {kind:'', query:'', hero:'', line:'', quality:'', mark:'', edition:'', page:0};
     const choice = (value,label) => '<option value="' + escape(value) + '">' + escape(label) + '</option>';
     const select = (key,label,options) => '<label><span>' + label + '</span><select data-wd-filter="' + key + '">' +
       choice('', '全部' + label) + options.map(([key,name]) => choice(key,name)).join('') + '</select></label>';
@@ -116,6 +122,7 @@
       select('line','系列',values(distinct(items.flatMap(s => !s.lines.length && s.kind !== 'base' ? ['系列待核实'] : s.lines)))) +
       select('quality','品质',values(distinct(items.filter(s => s.kind !== 'unknown' && s.kind !== 'base').map(s => s.quality)))) +
       select('mark','国服标签',values(distinct(items.map(s => s.mark)))) +
+      (items.some(s=>s.edition==='classic')?select('edition','模式',[['standard','常规模式'],['classic','经典模式']]):'')+
       '</div><div class="wd-results" aria-live="polite" aria-atomic="true"></div><div class="wd-gallery"></div>' +
       '<div class="wd-pager"></div></section><dialog class="wd-dialog" aria-labelledby="wd-detail-title"></dialog>';
 
@@ -125,7 +132,7 @@
 
     function galleryCard(row, index) {
       const display = row.kind === 'chroma' ? 'wd-model' : 'wd-splash';
-      const tags = [kinds[row.kind]];
+      const tags = [kinds[row.kind],...(row.edition==='classic'?['经典模式']:[])];
       if (row.kind === 'skin' && row.quality && row.quality !== '无品质标记') tags.push(row.quality);
       const subtitle = row.lines.join(' / ') || (row.kind === 'base' ? '经典造型' : row.kind === 'unknown' ? '图鉴暂缺资料' : '系列待核实');
       return '<div class="wd-card-frame"><button type="button" class="wd-card ' + display + '" data-wd-open="' + row.id + '"' +
@@ -137,7 +144,7 @@
 
     function draw() {
       const q = normalize(filters.query);
-      filtered = sorted.filter(s => (!filters.kind || s.kind === filters.kind) && (!q || s.terms.includes(q)) &&
+      filtered = sorted.filter(s => (!filters.edition || s.edition===filters.edition) && (!filters.kind || s.kind === filters.kind) && (!q || s.terms.includes(q)) &&
         (!filters.hero || String(s.hero) === filters.hero) &&
         (!filters.line || s.lines.includes(filters.line) || filters.line === '系列待核实' && !s.lines.length && s.kind !== 'base') &&
         (!filters.quality || s.kind !== 'base' && s.quality === filters.quality) && (!filters.mark || s.mark === filters.mark));
@@ -160,7 +167,7 @@
       const meta = [[ '英雄', row.heroName ],[ '系列', row.lines.join(' / ') || (row.kind === 'base' ? '' : '系列待核实') ],
         [model ? '所属皮肤品质' : '品质',row.kind === 'base' ? '' : row.quality],
         [model ? '所属皮肤国服标签' : '国服标签',row.mark],[ '皮肤形态',row.stage ? '第 ' + row.stage + ' 阶' : '' ],
-        [model ? '所属皮肤' : '',model ? row.origin?.name : ''],['藏品编号',String(id)]];
+        [model ? '所属皮肤' : '',model ? row.origin?.name : ''],['模式',row.edition==='classic'?'经典模式':'常规模式'],['藏品编号',String(id)]];
       dialog.innerHTML = '<div class="wd-dialog-bar"><span>' + kinds[row.kind] +
         '</span><button type="button" data-wd-close aria-label="关闭详情" autofocus>关闭 ×</button></div>' +
         '<figure class="wd-detail-figure ' + (model ? 'wd-model' : '') + '">' + artwork(row,true) + '</figure>' +

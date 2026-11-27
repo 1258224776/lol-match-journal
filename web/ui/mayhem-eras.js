@@ -10,13 +10,10 @@
     {start:'16.12',end:'16.20',name:'26.12',topic:'技能与任务符文',date:'2026-06-11',about:'技能强化会改变英雄的招式，例如让布里茨的 Q 发射三个钩爪。多阶任务可以在一局内反复进化。套装在这一版退场，大法师、叠角龙等加成成为独立强化。',cn:37088140},
     {start:'16.21',end:latest,name:'巨星之路',topic:'赛季之星',date:'2026-10-22',about:'每局都有一组赛季之星登台，双方共享这支乐队带来的规则。完成乐队任务会积累名气，提高巨星咖位，解锁更多乐队任务与奖励。',cn:37099805},
   ];
-  const classic = {start:'16.15',end:'16.16',name:'经典模式版',topic:'海斗限时队列',date:'2026-07-30',about:'独立队列开放经典主题地图、老装备与专属强化。可选阵容是经典模式的首发 60 名英雄，使用各自的现代技能组。',cn:37092739};
   const notes = {'16.21':'八组赛季之星登台。屠夫之桥和莲华栈桥暂时移出轮换。',
     '16.22':'超级粉丝加入，等级上限升至 21 级。屠夫之桥与莲华栈桥恢复轮换。',
     '16.23':'比特狂飙、执事乐队、彼岸灵花和音乐大师加入。超级粉丝经验加成提高到 60%，真实伤害每队每局最多掉落一个棱彩锻造器。'};
   const notices = {'16.21':37099805,'16.22':37101296,'16.23':37102797};
-  const bridgeSource = 'https://www.leagueoflegends.com/zh-tw/news/dev/dev-all-random-all-mid-blind-bridge/';
-  const subeventSource = 'https://www.leagueoflegends.com/zh-tw/news/dev/tldw-classic-mayhem-more-dev-update/';
   const notice = id => 'https://lol.qq.com/gicp/news/410/'+id+'.html';
   const rank = patch => {const [major,minor]=String(patch).split('.').map(Number);return major*100+minor;};
   function clientPatch(raw) {
@@ -46,8 +43,8 @@
       if(!r.ok) throw Error('模式图鉴暂时读取失败');
       return r.json();
     }).then(value=>{
-      if(value.schema!==1 || !value.patches?.[latest] || !value.mapArt?.progress || !Array.isArray(value.cards)) throw Error('模式图鉴格式无效');
-      for(const patch of Object.keys(value.patches).filter(p=>!p.endsWith('-classic')).sort((a,b)=>rank(a)-rank(b))) {
+      if(value.schema!==1 || !value.patches?.[latest] || !value.mapArt?.abyss || !value.mapReferences || !Array.isArray(value.cards)) throw Error('模式图鉴格式无效');
+      for(const patch of Object.keys(value.patches).sort((a,b)=>rank(a)-rank(b))) {
         for(const band of value.patches[patch].bands)if(!bandIntroductions.has(band.key))bandIntroductions.set(band.key,patch);
       }
       archive=value;return true;
@@ -69,11 +66,12 @@
     }
     return indices.get(p).get(Number(id))||null;
   }
+  // Literal old-match identifiers remain readable; they do not populate the library.
   const maps = {'mapskin_ha_bilgewater':'屠夫之桥','mapskin_map12_bloom':'莲华栈桥','mapskin_map12_jade':'经典主题地图'};
   const bridgeCards = [
-    {key:'abyss',name:'嚎哭深渊',region:'弗雷尔卓德',effect:'从基地乘海克斯飞门直达己方外塔。外塔被摧毁后，飞门落点后移到己方水晶塔。'},
-    {key:'bloom',name:'莲华栈桥',region:'艾欧尼亚',effect:'灵花传送门连接基地与前线。桥中央也有传送门，靠近时会短暂加速，可借此突进或撤退。'},
-    {key:'bilgewater',name:'屠夫之桥',region:'比尔吉沃特',effect:'基地大炮将英雄发射到前线，还能击飞落点的敌人。争夺桥中央的能量花，可回复部分技能冷却并获得护盾。'},
+    {key:'abyss',name:'嚎哭深渊',feature:'海克斯飞门',effect:'从基地乘海克斯飞门直达己方外塔。外塔被摧毁后，飞门落点后移到己方水晶塔。'},
+    {key:'bloom',name:'莲华栈桥',feature:'灵花传送门',effect:'灵花传送门连接基地与前线。桥中央也有传送门，靠近时会短暂加速，可借此突进或撤退。'},
+    {key:'bilgewater',name:'屠夫之桥',feature:'基地大炮 · 能量花',effect:'基地大炮将英雄发射到前线，还能击飞落点的敌人。争夺桥中央的能量花，可回复部分技能冷却并获得护盾。'},
   ];
   function identify(match,patch) {
     const p=clientPatch(patch||match.patch);
@@ -118,11 +116,16 @@
     </article>`;
   }
 
-  function bridges(p) {
-    const available = p==='16.21' ? bridgeCards.slice(0,1) : bridgeCards;
-    return '<section class="era-rules">'+panelHeading('地图与地区机制',available.length+' 张地图')+
-      '<div class="era-band-grid">'+available.map(b=>artCard(b.name,b.effect,archive.mapArt[b.key],b.region)).join('')+'</div>'+
-      '<div class="era-footnotes">'+sourceLink(notice(37064044),'国服地图公告')+sourceLink(bridgeSource,'Riot 地图机制说明')+'</div></section>';
+  function bridges(snap,p) {
+    const available = bridgeCards.filter(b=>snap.maps?.includes(b.key));
+    if(!available.length)return '';
+    const description=p==='16.21'?'本版海斗仅开放嚎哭深渊。屠夫之桥、莲华栈桥在 26.22 回归。':
+      '本版海斗会随机进入下列一张地图。'+(snap.bands.length?'赛季之星为本局额外规则，可以出现在不同地图上。':'');
+    const references=[...(snap.mapSources||[]),'map-mechanics'].map(key=>archive.mapReferences[key]).filter(Boolean);
+    return '<section class="era-rules" data-era-maps>'+panelHeading('本版海斗地图',available.length+' 张地图')+
+      '<p class="era-section-lead">'+escape(description)+'</p><div class="era-band-grid">'+
+      available.map(b=>artCard(b.name,b.effect,archive.mapArt[b.key],b.feature)).join('')+'</div>'+
+      '<div class="era-footnotes">'+references.map(ref=>sourceLink(ref.url,ref.label)).join('')+'</div></section>';
   }
 
   function renderSets(snapshot) {
@@ -143,14 +146,13 @@
     return values.map(v=>'<option value="'+escape(v)+'"'+(current===v?' selected':'')+'>'+escape(describe(v))+'</option>').join('');
   }
 
-  function phaseNav(era, view, historical=false) {
-    const sequence=[eras[3],classic,eras[2],eras[1],eras[0]];
+  function phaseNav(era) {
+    const sequence=[...eras].reverse();
     const buttons=sequence.map(e=>{
-      const value=e===classic?'16.15-classic':e===eras[3]?latest:e.start;
-      const caption=e===classic?'26.15 · 独立队列':e.name===display(e.start)?e.topic:display(e.start)+' 起';
+      const value=e===eras[3]?latest:e.start;
+      const caption=e.name===display(e.start)?e.topic:display(e.start)+' 起';
       return '<button type="button" data-era-pick="'+value+'" aria-pressed="'+(e===era)+'"><strong>'+escape(e.name)+'</strong><small>'+escape(caption)+'</small></button>';
     });
-    if(view==='rules') buttons.push('<button type="button" data-era-pick="history" aria-pressed="'+historical+'"><strong>进步之桥</strong><small>14.22 · 极地大乱斗</small></button>');
     return '<nav class="era-nav" aria-label="选择活动阶段">'+buttons.join('')+'</nav>';
   }
 
@@ -164,24 +166,15 @@
     const special=isRules && p==='16.7'?'<p class="era-change">愚人节期间，魄罗会追着囤积零食的玩家讨食，闪现会留下表情残影。 '+sourceLink('https://www.leagueoflegends.com/zh-tw/news/game-updates/league-of-legends-patch-26-7-notes/','活动说明')+'</p>':'';
     const subtitle=isRules?'<p>'+escape(era.about)+'</p>'+patchNote+special:'';
     const source=isRules
-      ?sourceLink(notice(notices[p]||era.cn),notes[p]?'本版国服公告':'阶段国服公告')+(era===classic?sourceLink(subeventSource,'Riot 玩法说明'):'')
+      ?sourceLink(notice(notices[p]||era.cn),notes[p]?'本版国服公告':'阶段国服公告')
       :sourceLink(archive.sources[snapshot.sources[0]].url,'本版客户端档案');
     return `<header class="era-intro"><div><span class="era-stamp">${escape(stamp)}</span><h2>${escape(title)}</h2>${subtitle}</div>
       <div class="era-source"><label>资料版本<select data-era-version>${options(patches,p,display)}</select></label>
       <div class="era-footnotes">${source}</div></div></header>`;
   }
 
-  function historyRules() {
-    const text='2024 年《双城之战》联动期间，治疗包会按阵营提供不同增益。摧毁敌方召唤水晶还会获得阵营奖励。14.23 将水晶奖励从 180 秒缩短至 60 秒。';
-    return '<header class="era-intro"><div><span class="era-stamp">国服上线 2024.11.07</span><h2>进步之桥</h2><p>极地大乱斗历史活动，开放于 14.22 至 14.24。皮尔特沃夫与祖安在桥上争夺治疗包、加速通道和敌方水晶。</p></div>'+
-      '<div class="era-footnotes">'+sourceLink(notice(37054142),'14.22 国服公告')+sourceLink(notice(37054680),'14.23 平衡调整')+'</div></header>'+
-      '<section class="era-rules">'+panelHeading('城邦规则')+artCard('皮尔特沃夫与祖安',text,archive.mapArt.progress,'极地大乱斗 · 历史活动')+'</section>';
-  }
-
   function rules(snap,era,p) {
-    if(era===classic)return '<section class="era-rules">'+panelHeading('经典主题地图')+
-      artCard('经典模式版','在经典风格的战场上争夺一条兵线，使用老版装备和经典主题强化。与同期常规海斗分别匹配。',archive.mapArt.classic,'独立限时队列')+'</section>';
-    return (snap.bands.length?renderBands(snap):'')+(snap.sets.length?renderSets(snap):'')+bridges(p);
+    return (snap.bands.length?renderBands(snap):'')+(snap.sets.length?renderSets(snap):'')+bridges(snap,p);
   }
 
   function augmentShelf(snap) {
@@ -193,16 +186,13 @@
   function render(bundle,rawPatch,opts={}) {
     const view=opts.view==='augments'?'augments':'rules';
     const p=clientPatch(rawPatch)||(!rawPatch||rawPatch==='all'||rawPatch==='latest'?latest:'');
-    const isClassic=Boolean(opts.classic && archive?.patches[p+'-classic']);
-    const historical=view==='rules'&&rawPatch==='history';
-    const era=isClassic?classic:phase(p);
-    const root='<section class="mayhem-era" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(historical?'history':p)+'" data-era-classic="'+(archive?isClassic:Boolean(opts.classic))+'">';
+    const era=phase(p);
+    const root='<section class="mayhem-era" data-era-archive data-era-view="'+view+'" data-era-patch="'+escape(p)+'">';
     if(!archive)return root+'<div class="era-empty" role="status">模式图鉴暂未载入。<button type="button" data-era-retry>重新读取</button></div></section>';
-    const nav=phaseNav(era,view,historical);
-    if(historical)return root+nav+historyRules()+'</section>';
-    const snap=archive.patches[p+(isClassic?'-classic':'')];
+    const nav=phaseNav(era);
+    const snap=archive.patches[p];
     if(!era||!snap)return root+nav+'<p class="era-empty">当前所选版本没有可核验的模式档案。请选择一个已收录的活动阶段。</p></section>';
-    const patches=Object.keys(archive.patches).filter(key=>!key.endsWith('-classic')&&inEra(key,era)).reverse();
+    const patches=Object.keys(archive.patches).filter(key=>inEra(key,era)).reverse();
     return root+nav+stageHeader(era,p,patches,view,snap)+(view==='rules'?rules(snap,era,p):augmentShelf(snap))+'</section>';
   }
 
@@ -226,12 +216,12 @@
     if(!container||bound.has(container))return;
     bound.add(container);
     function switchPatch(root,value,focus) {
-      const next=render(null,value.split('-')[0],{classic:value.endsWith('-classic'),view:root.dataset.eraView});
+      const next=render(null,value,{view:root.dataset.eraView});
       root.outerHTML=next;
       if(focus)container.querySelector('[data-era-archive] '+focus)?.focus({preventScroll:true});
     }
     function filter(root,page) {
-      const snap=archive?.patches[root.dataset.eraPatch+(root.dataset.eraClassic==='true'?'-classic':'')];
+      const snap=archive?.patches[root.dataset.eraPatch];
       if(!snap || root.dataset.eraView!=='augments')return;
       root.querySelector('[data-era-results]').innerHTML=cardResults(snap,root.querySelector('[data-era-search]').value,root.querySelector('[data-era-tier]').value,page);
     }
@@ -243,12 +233,12 @@
         filter(root,Number(button.dataset.eraPage));
         root.querySelector('[data-era-count]')?.focus();
       }
-      if(button.hasAttribute('data-era-retry'))ready().then(ok=>{if(ok && root.isConnected)switchPatch(root,(root.dataset.eraPatch||latest)+(root.dataset.eraClassic==='true'?'-classic':''));});
+      if(button.hasAttribute('data-era-retry'))ready().then(ok=>{if(ok && root.isConnected)switchPatch(root,root.dataset.eraPatch||latest);});
     });
     container.addEventListener('change',event=>{
       const root=event.target.closest('[data-era-archive]');
       if(!root)return;
-      if(event.target.matches('[data-era-version]'))switchPatch(root,event.target.value+(root.dataset.eraClassic==='true'?'-classic':''),'[data-era-version]');
+      if(event.target.matches('[data-era-version]'))switchPatch(root,event.target.value,'[data-era-version]');
       if(event.target.matches('[data-era-tier]'))filter(root,1);
     });
     container.addEventListener('input',event=>{

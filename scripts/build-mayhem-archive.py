@@ -34,12 +34,24 @@ SKINS = {'CafeCuties': ('Bard', 17), 'CommandLine': ('MasterYi', 9), 'Disco': ('
          'LaIlusion': ('Draven', 48), 'Maestro': ('Jhin', 0)}
 RIOT_CMS = 'https://cmsassets.rgpub.io/sanity/images/dsfx7636/'
 MAP_ART = {
-    'abyss': ('https://dd.b.pvp.net/7_11_0/set3/en_us/img/cards/03FR009-full.png',
-              '嚎哭深渊 · 符文之地传说原画'),
+    'abyss': (RIOT_CMS + 'news_live/b4365405e4da6f08348ef4a582c28633e346644b-1639x822.jpg',
+              '嚎哭深渊 · 海斗首发实机画面'),
     'bloom': (RIOT_CMS + 'news_live/fa476a2372918290fe8476d4f58e239a3dc02a51-1920x1080.jpg', '莲华栈桥 · 官方地图画面'),
     'bilgewater': (RIOT_CMS + 'news_live/5cc3b61f9e3d9fbfaae116218a50b9206e25d4be-1920x1080.jpg', '屠夫之桥 · 官方地图画面'),
-    'classic': (RIOT_CMS + 'news_live/35c176026562bfa5ddfb5a7e7003ac2565750348-3840x2159.png', '经典模式开发者公告 · 英雄载入画面'),
-    'progress': (RIOT_CMS + 'news/4ecab5f219dcf813fe6ade24568ed60a22b75a96-1422x800.jpg', '进步之桥 · 双城之战活动画面'),
+}
+MAP_REFERENCES = {
+    'mayhem-launch': {'url': 'https://www.leagueoflegends.com/en-us/news/dev/dev-bringing-mayhem-to-aram/',
+                      'label': 'Riot 海斗首发说明'},
+    'mayhem-26.10': {'url': 'https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-10-notes/',
+                    'label': 'Riot 26.10 海斗地图调整'},
+    'mayhem-26.21': {'url': 'https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-21-notes/',
+                    'label': 'Riot 26.21 地图停用公告'},
+    'mayhem-26.22': {'url': 'https://www.leagueoflegends.com/en-us/news/game-updates/league-of-legends-patch-26-22-notes/',
+                    'label': 'Riot 26.22 地图回归公告'},
+    'cn-26.21': {'url': 'https://lol.qq.com/gicp/news/410/37099805.html', 'label': '国服 26.21 地图公告'},
+    'cn-26.22': {'url': 'https://lol.qq.com/gicp/news/410/37101296.html', 'label': '国服 26.22 地图公告'},
+    'map-mechanics': {'url': 'https://www.leagueoflegends.com/zh-tw/news/dev/dev-all-random-all-mid-blind-bridge/',
+                      'label': 'Riot 地图机制说明'},
 }
 SET_RULES = {
     'Mana': '施放技能时，另一个随机技能返还部分冷却时间。',
@@ -126,10 +138,10 @@ def icon_asset(key, path, patch, media):
     return '/game-assets/mayhem/' + media[path]['file']
 
 
-def read_patch(patch, sources, media, art_by_band, classic=False):
+def read_patch(patch, sources, media, art_by_band):
     early = PATCHES.index(patch) < PATCHES.index('16.2')
-    filename = 'kiwi_jade' if classic else 'augments' if early else 'kiwi'
-    key = ('classic-' if classic else 'oldall-' if early else 'mode-') + patch
+    filename = 'augments' if early else 'kiwi'
+    key = ('oldall-' if early else 'mode-') + patch
     data = source(key, CD + patch + '/game/maps/modespecificdata/' + filename + '.bin.json', sources)
     localization_key = 'translations-' + patch
     entries = source(localization_key, CD + patch + '/game/zh_cn/data/menu/en_us/lol.stringtable.json', sources)['entries']
@@ -236,8 +248,8 @@ def main():
         file = 'map-' + key + '.webp'
         media[key] = assetspec(url, file)
         map_art[key] = {'image': '/game-assets/mayhem/' + file, 'caption': caption}
-    for patch, classic in [(p, False) for p in PATCHES] + [('16.15', True), ('16.16', True)]:
-        entry = read_patch(patch, sources, media, art, classic)
+    for patch in PATCHES:
+        entry = read_patch(patch, sources, media, art)
         indexes = []
         for card in entry.pop('cards'):
             key = json.dumps(card, sort_keys=True, ensure_ascii=False)
@@ -246,7 +258,14 @@ def main():
                 dictionary.append(card)
             indexes.append(seen[key])
         entry['cards'] = indexes
-        patches[patch + ('-classic' if classic else '')] = entry
+        # A map existing in Map12's assets is not proof that Mayhem can roll it.
+        # Use Mayhem-specific release/patch announcements, including live disables.
+        entry['maps'] = ['abyss'] if patch == '16.21' else ['abyss', 'bloom', 'bilgewater']
+        entry['mapSources'] = (['mayhem-26.21', 'cn-26.21'] if patch == '16.21' else
+                               ['mayhem-26.22', 'cn-26.22'] if patch in ['16.22', '16.23'] else
+                               ['mayhem-launch', 'mayhem-26.10'] if patch.startswith('16.') and int(patch.split('.')[1]) >= 10 else
+                               ['mayhem-launch'])
+        patches[patch] = entry
     def download(spec):
         target = ART / spec['file']
         if target.suffix == '.webp':
@@ -265,6 +284,7 @@ def main():
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(download, media.values()))
     data = {'schema': 1, 'patches': patches, 'cards': dictionary, 'sources': sources, 'mapArt': map_art,
+            'mapReferences': MAP_REFERENCES,
             'media': {v['file']: {k: v[k] for k in ('url', 'sha256', 'source_sha256') if k in v} for v in media.values()}}
     temp = OUTPUT.with_suffix('.tmp')
     temp.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')

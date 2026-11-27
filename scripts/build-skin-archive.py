@@ -2,6 +2,7 @@
 
 python scripts/build-skin-archive.py --refresh-metadata   # regenerate pinned source recipe
 python scripts/build-skin-archive.py --originals tmp/wardrobe/originals
+python scripts/build-skin-archive.py --inventory-variants --originals tmp/wardrobe/originals
 python scripts/build-skin-archive.py --verify --package dist/skin-art.tar
 
 The checked-in source recipe permits rebuilds after a live Tencent hero file
@@ -154,6 +155,69 @@ def metadata():
     return meta
 
 
+def add_inventory_variants(meta, documents, lcu):
+    """Keep Classic inventory IDs separate; reuse art only via explicit Riot links."""
+    meta = json.loads(json.dumps(meta))
+    rows = {s['id']: s for s in meta['skins']}
+    aliases = dict(meta.get('aliases', {}))
+    by_alias = {h[2].lower(): int(k) for k,h in meta['heroes'].items()}
+    def asset(path):
+        prefix='/lol-game-data/assets/'
+        return lcu+'/default/'+path[len(prefix):].lower() if path and path.startswith(prefix) else ''
+    def add(raw, hero, parent=None):
+        key=raw['id'];target=raw.get('relatedPrimeItemId')
+        if key in rows: return
+        if target in rows and rows[target].get('edition') != 'classic':
+            aliases[str(key)]={'target':target,'edition':'classic','name':raw['name']}
+            return
+        kind='chroma' if parent is not None else 'base' if raw.get('isBase') else 'skin'
+        row={'id':key,'hero':hero,'name':raw['name'],'kind':kind,'edition':'classic'}
+        if parent is not None:
+            row.update(parent=parent,colors=raw.get('colors',[]))
+            candidates=[raw.get('chromaPath')]
+        else:
+            row.update(lines=[v['id'] for v in raw.get('skinLines') or []],rarity=raw.get('rarity',''),emblem='')
+            candidates=[raw.get('splashPath'),raw.get('uncenteredSplashPath')]
+        row['sources']=list(dict.fromkeys(asset(p) for p in candidates if asset(p)))
+        if not row['sources']:raise ValueError('No verified art for inventory '+str(key))
+        rows[key]=row
+    for d in documents:
+        alias=d['alias']
+        linked_heroes={rows[s['relatedPrimeItemId']]['hero'] for s in d['skins'] if s.get('relatedPrimeItemId') in rows}
+        hero=by_alias.get(alias[5:].lower()) if alias.startswith('Jade_') else None
+        if hero is None and alias.startswith('Jade_') and len(linked_heroes)==1:hero=next(iter(linked_heroes))
+        if hero is None or linked_heroes and linked_heroes!={hero}:
+            raise ValueError('Unmapped inventory champion '+alias)
+        for skin in d['skins']:
+            add(skin,hero)
+            parent=aliases.get(str(skin['id']),{}).get('target',skin['id'])
+            for chroma in skin.get('chromas') or []:add(chroma,hero,parent)
+    for key,a in aliases.items():
+        if a['target'] not in rows or int(key) in rows:raise ValueError('Invalid inventory link '+key)
+    meta.update(skins=sorted(rows.values(),key=lambda s:s['id']),aliases=aliases)
+    return meta
+
+
+def inventory_metadata(meta):
+    patch=meta['version'].rsplit('.',1)[0]
+    lcu=f'https://raw.communitydragon.org/{patch}/plugins/rcp-be-lol-game-data/global'
+    cache=CACHE/patch
+    def doc(path,url):
+        if not path.exists():
+            raw=get(url);json.loads(raw);write(path,raw)
+        return read(path)
+    summary_url=lcu+'/zh_cn/v1/champion-summary.json'
+    summary=doc(cache/'champion-summary.json',summary_url)
+    def champion(c):
+        return doc(cache/'variant-champions'/str(c['id']),lcu+'/zh_cn/v1/champions/'+str(c['id'])+'.json')
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        docs=list(pool.map(champion,[c for c in summary if c.get('alias','').startswith('Jade_')]))
+    result=add_inventory_variants(meta,docs,lcu)
+    result['metadata_sources']=list(dict.fromkeys(result['metadata_sources']+[summary_url,lcu+'/zh_cn/v1/champions/{id}.json']))
+    save(OUT/'sources.json',result)
+    return result
+
+
 def archive_image(skin, cache, originals, locked=None):
     recipe = json.dumps([skin["kind"], skin["sources"], "webp-q86-m3-v1"], separators=(",", ":")).encode()
     receipt_file = cache / (str(skin["id"]) + ".json")
@@ -235,12 +299,12 @@ def build(meta, workers, originals):
         inventory.append(item)
     # Frontend needs only the compact catalog. Checksums and upstream paths live separately.
     index = {"schema": "haidou-wardrobe/v1", "version": meta["version"], "heroes": meta["heroes"],
-             "lines": meta["lines"], "skins": inventory}
+             "lines": meta["lines"], "skins": inventory, "aliases": meta.get("aliases", {})}
     manifest = {"schema": "haidou-skin-integrity/v1", "version": meta["version"],
                 "encoder": {"format": "webp", "quality": 86, "method": 3, "libwebp": features.version("webp")},
                 "images": {str(k): records[k] for k in sorted(records)}}
     save(OUT / "integrity.json", manifest)
-    save(OUT / "classics.json", {str(s["hero"]): s["image"] for s in inventory if s["kind"] == "base"})
+    save(OUT / "classics.json", {str(s["hero"]): s["image"] for s in inventory if s["kind"] == "base" and s.get('edition') != 'classic'})
     save(OUT / "index.json", index)
 
 
@@ -255,9 +319,13 @@ def verify(package=None, originals=None):
         raise ValueError("Mismatched inventory, recipes or integrity manifest")
     if len({d["version"] for d in [index, manifest, source_file]}) != 1:
         raise ValueError("Mismatched catalog versions")
-    classics = {str(s["hero"]): s["image"] for s in index["skins"] if s["kind"] == "base"}
+    classics = {str(s["hero"]): s["image"] for s in index["skins"] if s["kind"] == "base" and s.get('edition') != 'classic'}
     if set(classics) != set(index["heroes"]) or classics != read(OUT / "classics.json"):
         raise ValueError("Incomplete classic-splash index")
+    if index.get('aliases',{}) != source_file.get('aliases',{}):raise ValueError('Inventory links differ')
+    for key,link in index.get('aliases',{}).items():
+        if not key.isdigit() or key in ids or str(link['target']) not in ids or link['edition']!='classic':
+            raise ValueError('Invalid inventory alias '+key)
     files = {}
     for skin in index["skins"]:
         key = str(skin["id"])
@@ -298,15 +366,18 @@ def verify(package=None, originals=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refresh-metadata", action="store_true", help="Refresh pinned source recipe only")
+    parser.add_argument("--inventory-variants", action="store_true", help="Include verified client inventory variants and explicit artwork links")
     parser.add_argument("--verify", action="store_true", help="Verify the existing archive without network I/O")
     parser.add_argument("--package", type=Path, help="Create a deployment tar from verified current objects only")
     parser.add_argument("--originals", type=Path, help="Keep source bytes or verify an existing raw archive")
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
     if args.refresh_metadata:
-        meta = metadata()
+        meta = inventory_metadata(metadata())
         print("Saved", len(meta["skins"]), "source recipes")
     else:
         if not args.verify:
-            build(read(OUT / "sources.json"), max(1, args.workers), args.originals)
+            meta=read(OUT / "sources.json")
+            if args.inventory_variants:meta=inventory_metadata(meta)
+            build(meta, max(1, args.workers), args.originals)
         verify(args.package, args.originals)

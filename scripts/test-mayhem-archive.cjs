@@ -14,7 +14,8 @@ const api = window.MayhemEras;
 
 (async () => {
   assert(await api.ready());
-  assert.equal(Object.keys(archive.patches).length, 29);
+  assert.equal(Object.keys(archive.patches).length, 27);
+  assert(Object.keys(archive.patches).every(p=>!p.includes('classic')));
   for(const [version,p] of Object.entries(archive.patches)) {
     const cards=p.cards.map(i=>archive.cards[i]);
     for(const c of cards) {
@@ -51,30 +52,41 @@ const api = window.MayhemEras;
   assert.match(api.render(null,'16.3'),/9 组套装/);
   assert.equal(archive.patches['16.3'].sets.length,9);
   assert.equal(archive.patches['16.12'].sets.length,0);
-  assert.match(api.render(null,'16.15',{classic:true,view:'augments'}),/188 项/);
+  assert.equal(api.identify({patch:'16.15',details:{gameModeMutators:['MapSkin_Map12_Jade']}}).mapName,'经典主题地图');
+  assert.equal(api.identify({patch:'16.23',details:{gameModeMutators:[]}}).mapName,'');
+  assert.equal(api.render(null,'16.15',{classic:true,view:'augments'}),api.render(null,'16.15',{view:'augments'}));
   assert.match(api.render(null,'16.24'),/没有可核验/);
   assert.equal(new Set(archive.patches['16.23'].bands.map(b=>b.art.image)).size,13);
   assert.equal(new Set(archive.patches['16.23'].bands.map(b=>b.icon)).size,13);
   for(const [patch,snapshot] of Object.entries(archive.patches)) {
-    const p=patch.split('-')[0], classic=patch.endsWith('-classic');
-    const rules=api.render(null,p,{classic,view:'rules'});
-    const cards=api.render(null,p,{classic,view:'augments'});
+    const rules=api.render(null,patch,{view:'rules'});
+    const cards=api.render(null,patch,{view:'augments'});
     assert.match(rules,/data-era-view="rules"/);
     assert.doesNotMatch(rules,/data-era-(?:search|results|tier)/);
     assert.match(cards,new RegExp(snapshot.cards.length+' 项'));
     assert.doesNotMatch(cards,/(class="era-(?:band|rules|set|change)|data-era-pick="history")/);
+    assert.doesNotMatch(rules+cards,/经典模式版|经典主题地图|进步之桥|14\.22|16\.15-classic|map-classic|map-progress|符文之地传说/);
+    assert.deepEqual(snapshot.maps,patch==='16.21'?['abyss']:['abyss','bloom','bilgewater']);
+    assert(snapshot.mapSources.length>0);
+    for(const source of snapshot.mapSources)assert.match(archive.mapReferences[source].url,/leagueoflegends\.com|lol\.qq\.com/);
   }
   const history=api.render(null,'history',{view:'rules'});
-  assert.match(history,/2024\.11\.07/);
-  assert.match(history,/14\.22 至 14\.24/);
-  assert.doesNotMatch(history,/赛季之星登台|data-era-results/);
+  assert.match(history,/没有可核验/);
+  assert.doesNotMatch(history,/进步之桥|14\.22|data-era-results/);
+  assert.match(api.render(null,'16.15-classic'),/没有可核验/);
   assert.match(api.render(null,'16.21',{view:'rules'}),/1 张地图/);
   assert.match(api.render(null,'16.22',{view:'rules'}),/3 张地图/);
-  assert.equal(Object.keys(archive.mapArt).length,5);
+  assert.equal(Object.keys(archive.mapArt).length,3);
+  assert.match(archive.mapArt.abyss.caption,/海斗首发实机/);
+  assert.match(archive.media['map-abyss.webp'].url,/b4365405e4da6f08348ef4a582c28633e346644b/);
+  assert(!archive.media['map-classic.webp']);
+  assert(!archive.media['map-progress.webp']);
+  const onlyMaps=api.render(null,'16.21').split('data-era-maps')[1];
+  assert.doesNotMatch(onlyMaps,/<h4>(莲华栈桥|屠夫之桥)<\/h4>|src="[^"]*map-(bloom|bilgewater)/);
   for(const art of Object.values(archive.mapArt)) {
     const media=archive.media[art.image.split('/').pop()];
     assert.match(media.source_sha256,/^[a-f0-9]{64}$/);
   }
   assert.notEqual(archive.patches['16.21'].bands[0].art.image,archive.patches['16.22'].bands[0].art.image);
-  console.log(`29 catalogues, 13 current bands, ${Object.keys(archive.media).length} verified assets. Rules, augments, match IDs and maps passed.`);
+  console.log(`27 Mayhem catalogues, 13 current bands, ${Object.keys(archive.media).length} verified assets. Classic exclusion, rules, augments, match IDs and map availability passed.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

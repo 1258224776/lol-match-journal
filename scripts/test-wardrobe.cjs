@@ -19,8 +19,8 @@ const snapshot = ids => ({available:true,skin_ids:ids,champion_ids:[1,103],obser
   const unowned = catalog.skins.find(s => s.kind === 'skin' && ![splash.id,model.parent].includes(s.id));
   const classics = read('ui/skin-data/classics.json');
   assert.equal(Object.keys(classics).length,atlas.champions.length);
-  assert.equal(catalog.skins.filter(s => s.kind !== 'chroma').length,atlas.skin_count);
-  assert.equal(catalog.skins.filter(s => s.kind === 'chroma').length,atlas.chroma_count);
+  assert.equal(catalog.skins.filter(s => s.kind !== 'chroma' && s.edition !== 'classic').length,atlas.skin_count);
+  assert.equal(catalog.skins.filter(s => s.kind === 'chroma' && s.edition !== 'classic').length,atlas.chroma_count);
   for (const row of catalog.skins) {
     assert.match(row.image,/^[a-f0-9]{2}\/[a-f0-9]{64}\.webp$/);
     assert(fs.existsSync(path.join(web,'skin-art',row.image)));
@@ -108,6 +108,22 @@ const snapshot = ids => ({available:true,skin_ids:ids,champion_ids:[1,103],obser
     assert.match(await page.locator('main').innerText(),/登录后/);
     await mount('u','a',{available:true,skin_ids:null});
     assert.match(await page.locator('main').innerText(),/读取失败/);assert.equal(await cards.count(),0);
+    // These public inventory IDs have explicit Riot links; no offset fallback is allowed.
+    const inventoryAlias=60002016, independentClassic=60001301;
+    assert.equal(catalog.aliases[String(inventoryAlias)].target,2016);
+    await mount('u','variants',snapshot([2016,inventoryAlias,independentClassic]));
+    assert.equal(await cards.count(),3);
+    assert.equal(await cards.locator('img').count(),3);
+    assert.equal(await cards.filter({hasText:'待补录'}).count(),0);
+    await cards.locator('img').evaluateAll(images=>Promise.all(images.map(i=>i.decode())));
+    await page.locator('[data-wd-filter="edition"]').selectOption('classic');
+    assert.equal(await cards.count(),2);
+    assert.equal(await cards.filter({hasText:'经典模式'}).count(),2);
+    await page.locator('[data-wd-filter="edition"]').selectOption('standard');
+    assert.equal(await cards.count(),1);
+    await mount('u','only-classic',snapshot([inventoryAlias]));
+    assert.equal(await cards.count(),1);
+    assert.equal(await page.locator('[data-wd-open="2016"]').count(),0);
     rejectAssets=true;
     await mount('u','a',snapshot([unowned.id]));
     await page.locator('.wd-card .wd-art-missing').waitFor();
