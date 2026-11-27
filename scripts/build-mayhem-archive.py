@@ -1,10 +1,11 @@
 """Build versioned ARAM Mayhem data from public Riot game files archived by CommunityDragon.
 
-Run with Python 3, requests and xxhash. The download cache lives under tmp.
+Run with Python 3, requests, Pillow and xxhash. The download cache lives under tmp.
 No local game client, player records or credentials are used.
 """
 import hashlib
 import html
+import io
 import json
 import re
 import time
@@ -13,6 +14,7 @@ from pathlib import Path
 
 import requests
 import xxhash
+from PIL import Image
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -30,6 +32,15 @@ BAND_NAMES = {'Disco': '太空律动（迪斯科）', 'Debonair': '执事乐队'
 SKINS = {'CafeCuties': ('Bard', 17), 'CommandLine': ('MasterYi', 9), 'Disco': ('Lulu', 26),
          'Bees': ('Malzahar', 18), 'Arcade': ('MissFortune', 7), 'Debonair': ('Zed', 31),
          'LaIlusion': ('Draven', 48), 'Maestro': ('Jhin', 0)}
+RIOT_CMS = 'https://cmsassets.rgpub.io/sanity/images/dsfx7636/'
+MAP_ART = {
+    'abyss': ('https://dd.b.pvp.net/7_11_0/set3/en_us/img/cards/03FR009-full.png',
+              '嚎哭深渊 · 符文之地传说原画'),
+    'bloom': (RIOT_CMS + 'news_live/fa476a2372918290fe8476d4f58e239a3dc02a51-1920x1080.jpg', '莲华栈桥 · 官方地图画面'),
+    'bilgewater': (RIOT_CMS + 'news_live/5cc3b61f9e3d9fbfaae116218a50b9206e25d4be-1920x1080.jpg', '屠夫之桥 · 官方地图画面'),
+    'classic': (RIOT_CMS + 'news_live/35c176026562bfa5ddfb5a7e7003ac2565750348-3840x2159.png', '经典模式开发者公告 · 英雄载入画面'),
+    'progress': (RIOT_CMS + 'news/4ecab5f219dcf813fe6ade24568ed60a22b75a96-1422x800.jpg', '进步之桥 · 双城之战活动画面'),
+}
 SET_RULES = {
     'Mana': '施放技能时，另一个随机技能返还部分冷却时间。',
     'Ambulance': '朝残血队友移动时，提高移动速度和治疗、护盾强度。',
@@ -76,7 +87,7 @@ def get_text(entries, key):
         return ''
     # Riot RST v5 stores the low 38 bits of XXH3. JSON keys which the archive
     # had not deciphered at release retain this hash.
-    hashed = '{%010x}' % (xxhash.xxh3_64_intdigest(key) & ((1 << 38) - 1))
+    hashed = '{%010x}' % (xxhash.xxh3_64_intdigest(key.encode()) & ((1 << 38) - 1))
     return str(entries.get(key) or entries.get(hashed) or '').strip()
 
 
@@ -150,7 +161,7 @@ def read_patch(patch, sources, media, art_by_band, classic=False):
         if icon.startswith('{'):
             small = localized.get('augmentSmallIconPath', '').lower().removeprefix('/lol-game-data/assets/')
             candidate = small.replace('_small.', '_large.').replace('.png', '.tex')
-            if candidate and '{' + xxhash.xxh64_hexdigest(candidate) + '}' == icon:
+            if candidate and '{' + xxhash.xxh64_hexdigest(candidate.encode()) + '}' == icon:
                 icon = candidate
             elif small.startswith('assets/'):
                 icon = small
@@ -185,7 +196,7 @@ def read_patch(patch, sources, media, art_by_band, classic=False):
         assert description and code in BAND_ORDER, (key, uid)
         bands.append({'key': code, 'name': BAND_NAMES.get(code) or get_text(entries, tra['title']),
                       'effect': description, 'icon': icon_asset(uid, row['EventIconPath'], patch, media),
-                      'art': art_by_band[code], 'record': uid})
+                      'art': art_by_band['KDA-16.21' if code == 'KDA' and patch == '16.21' else code], 'record': uid})
     bands.sort(key=lambda v: BAND_ORDER.index(v['key']))
     return {'cards': sorted(records, key=lambda v: v['id']), 'ruleSlots': rule_slots, 'bands': bands,
             'sets': sets, 'sources': [key, localization_key, names_key]}
@@ -207,12 +218,24 @@ def illustrations(sources, media):
                                 'band-' + code + '.jpg', caption)
     for code in BAND_ORDER:
         art[code] = {'image': '/game-assets/mayhem/' + media[code]['file'], 'caption': media[code]['label']}
+    # FIRESTARTER replaced the original K/DA look in 16.22.
+    first_hub = source('kiwi-hub-16.21', CD + '16.21/plugins/rcp-be-lol-game-data/global/zh_cn/v1/kiwi-hub.json', sources)
+    first_path = next(g['displayData']['backgroundImagePath'] for g in first_hub[0]['modesObjectiveGroupList']['ModesObjectiveGroups']
+                      if '/KDA_BG.' in g['displayData']['backgroundImagePath'])
+    path = first_path.lower().split('/lol-game-data/assets/')[1]
+    media['KDA-16.21'] = assetspec(CD + '16.21/plugins/rcp-be-lol-game-data/global/default/' + path, 'band-KDA-16.21.png')
+    art['KDA-16.21'] = {'image': '/game-assets/mayhem/band-KDA-16.21.png', 'caption': '巨星之路活动原画'}
     return art
 
 
 def main():
     sources, media, patches, dictionary, seen = {}, {}, {}, [], {}
     art = illustrations(sources, media)
+    map_art = {}
+    for key, (url, caption) in MAP_ART.items():
+        file = 'map-' + key + '.webp'
+        media[key] = assetspec(url, file)
+        map_art[key] = {'image': '/game-assets/mayhem/' + file, 'caption': caption}
     for patch, classic in [(p, False) for p in PATCHES] + [('16.15', True), ('16.16', True)]:
         entry = read_patch(patch, sources, media, art, classic)
         indexes = []
@@ -225,13 +248,24 @@ def main():
         entry['cards'] = indexes
         patches[patch + ('-classic' if classic else '')] = entry
     def download(spec):
-        body = fetch(ART / spec['file'], spec['url'])
-        assert body.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff')), spec['url']
+        target = ART / spec['file']
+        if target.suffix == '.webp':
+            source_bytes = fetch(CACHE / (target.stem + Path(spec['url']).suffix), spec['url'])
+            spec['source_sha256'] = hashlib.sha256(source_bytes).hexdigest()
+            with Image.open(io.BytesIO(source_bytes)) as original:
+                original.thumbnail((1120, 760), Image.Resampling.LANCZOS)
+                temp = target.with_suffix('.partial')
+                original.convert('RGB').save(temp, 'WEBP', quality=88, method=6)
+                temp.replace(target)
+            body = target.read_bytes()
+        else:
+            body = fetch(target, spec['url'])
+            assert body.startswith((b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff')), spec['url']
         spec['sha256'] = hashlib.sha256(body).hexdigest()
     with ThreadPoolExecutor(max_workers=8) as pool:
         list(pool.map(download, media.values()))
-    data = {'schema': 1, 'patches': patches, 'cards': dictionary, 'sources': sources,
-            'media': {v['file']: {'url': v['url'], 'sha256': v['sha256']} for v in media.values()}}
+    data = {'schema': 1, 'patches': patches, 'cards': dictionary, 'sources': sources, 'mapArt': map_art,
+            'media': {v['file']: {k: v[k] for k in ('url', 'sha256', 'source_sha256') if k in v} for v in media.values()}}
     temp = OUTPUT.with_suffix('.tmp')
     temp.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     temp.replace(OUTPUT)

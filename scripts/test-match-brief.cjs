@@ -127,7 +127,7 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     const pendingRender = deferred(); handlers.set('FIXTURE:1', () => pendingRender.promise);
     await toggle(1).click();
     await page.waitForFunction(() => document.querySelector('[id="brief-FIXTURE:1"]')?.getAttribute('aria-busy') === 'true');
-    await page.locator('.desktop-nav [data-view="settings"]').click();
+    await page.locator('#sessionButton').click();
     await page.locator('.desktop-nav [data-view="dashboard"]').click();
     pendingRender.resolve({json: detail(1)}); await rows(1).first().waitFor();
     assert.equal(await rows(1).count(), 10); assert.equal(count(1), 1);
@@ -179,7 +179,7 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
 
     // Old 401 after logout/login cannot expire the next identity.
     const oldUser = deferred(); handlers.set('FIXTURE:6', () => oldUser.promise);
-    await toggle(6).click(); await page.locator('.desktop-nav [data-view="settings"]').click();
+    await toggle(6).click(); await page.locator('#sessionButton').click();
     await page.locator('[data-action="logout"]').click(); await page.waitForFunction(() => document.querySelector('#sessionButton').textContent === '账号登录');
     user = 'fixture-user-next'; await page.locator('#sessionButton').click();
     await page.locator('#username').fill('fixture_next'); await page.locator('#password').fill('fixture-password'); await page.locator('#authSubmit').click();

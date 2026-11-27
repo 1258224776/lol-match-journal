@@ -1,0 +1,312 @@
+"""Build and verify the CN wardrobe archive. Requires Python 3, requests and Pillow.
+
+python scripts/build-skin-archive.py --refresh-metadata   # regenerate pinned source recipe
+python scripts/build-skin-archive.py --originals tmp/wardrobe/originals
+python scripts/build-skin-archive.py --verify --package dist/skin-art.tar
+
+The checked-in source recipe permits rebuilds after a live Tencent hero file
+advances. --originals stores (and reuses) unmodified source bytes by SHA-256.
+Use --workers 2 on small hosts, or build locally and serve the static archive.
+"""
+import argparse
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from hashlib import sha256
+from io import BytesIO
+import json
+from pathlib import Path
+import re
+import tarfile
+import threading
+import time
+from urllib.parse import urlparse
+from uuid import uuid4
+
+from PIL import Image, features
+import requests
+
+ROOT = Path(__file__).resolve().parents[1]
+WEB = ROOT / "web"
+OUT = WEB / "ui/skin-data"
+ART = WEB / "skin-art"
+CACHE = ROOT / "tmp/wardrobe"
+TENCENT = "https://game.gtimg.cn/images/lol/act/img"
+RIOT = "https://ddragon.leagueoflegends.com/cdn/img/champion/splash"
+HOSTS = {"game.gtimg.cn", "raw.communitydragon.org", "ddragon.leagueoflegends.com"}
+LOCAL = threading.local()
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def write(path, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + "." + uuid4().hex + ".tmp")
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def save(path, data):
+    write(path, (json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+
+
+def get(url):
+    addr = urlparse(url)
+    if addr.scheme != "https" or addr.hostname not in HOSTS:
+        raise ValueError("Unexpected source " + url)
+    if not hasattr(LOCAL, "session"):
+        LOCAL.session = requests.Session()
+        LOCAL.session.headers["User-Agent"] = "Haidou-SkinArchive/1.0"
+    for attempt in range(3):
+        try:
+            response = LOCAL.session.get(url, timeout=(6, 22))
+            response.raise_for_status()
+            return response.content
+        except requests.RequestException as exc:
+            if attempt == 2 or (exc.response is not None and exc.response.status_code in (403, 404, 410)):
+                raise
+            time.sleep(0.3 * (attempt + 1))
+
+
+def metadata():
+    atlas = read(WEB / "ui/atlas-data/index.json")
+    version, patch = atlas["version"], atlas["patch"]
+    cache = CACHE / patch
+    lcu = f"https://raw.communitydragon.org/{patch}/plugins/rcp-be-lol-game-data/global"
+
+    def document(path, url):
+        if not path.exists():
+            raw = get(url)
+            json.loads(raw)
+            write(path, raw)
+        return read(path)
+
+    skins = document(cache / "skins.json", lcu + "/zh_cn/v1/skins.json")
+    lines = document(cache / "skinlines.json", lcu + "/zh_cn/v1/skinlines.json")
+    line_names = {str(i["id"]): i["name"] for i in lines if i["name"]}
+    chromas, tiers = {}, {}
+    for record in skins.values():
+        for chroma in record.get("chromas") or []:
+            chromas[chroma["id"]] = chroma
+        for tier in (record.get("questSkinInfo") or {}).get("tiers") or []:
+            tiers[tier["id"]] = (record, tier)
+
+    def cdragon(path):
+        prefix = "/lol-game-data/assets/"
+        return lcu + "/default/" + path[len(prefix):].lower() if path and path.startswith(prefix) else ""
+
+    def champion(hero):
+        hero_id = hero["id"]
+        source = f"{TENCENT}/js/hero/{hero_id}.js"
+        path = ROOT / f"tmp/atlas-build/{version}/tencent/{hero_id}.json"
+        regional = document(path, source)
+        if regional.get("version") != patch or int(regional["hero"]["heroId"]) != hero_id:
+            raise ValueError("Incompatible CN catalog " + source)
+        official = {int(s["skinId"]): s for s in regional["skins"]}
+        entries = read(WEB / f"ui/atlas-data/{version}/champions/{hero_id}.json")["skins"]
+        rows = []
+        for skin in entries:
+            key = skin["id"]
+            cn = official.get(key, {})
+            record = skins.get(str(key), {})
+            appearance = record
+            if key in tiers:
+                record, appearance = tiers[key]
+            if "parent" in skin:
+                parent = hero_id * 1000 + skin["parent"] % 1000
+                if cn and parent != int(cn["chromasBelongId"]):
+                    raise ValueError(f"Chroma {key} has inconsistent parent")
+                c = chromas.get(key, {})
+                row = {"id": key, "hero": hero_id, "name": skin["name"], "kind": "chroma", "parent": parent,
+                       "colors": c.get("colors", [])}
+                sources = [cdragon(c.get("chromaPath")), cn.get("chromaImg")]
+            else:
+                ids = [l["id"] for l in record.get("skinLines") or []]
+                if not ids and str(cn.get("suitType", "")).isdigit():
+                    ids = [int(cn["suitType"])]
+                row = {"id": key, "hero": hero_id, "name": skin["name"], "kind": "base" if skin["num"] == 0 else "skin",
+                       "lines": ids, "rarity": record.get("rarity") or "", "emblem": cn.get("emblemsName") or ""}
+                if key in tiers:
+                    row["stage"] = appearance["stage"]
+                sources = [cn.get("centerImg"), cdragon(appearance.get("splashPath")),
+                           f"{RIOT}/{hero['alias']}_{skin['num']}.jpg", cdragon(appearance.get("uncenteredSplashPath")),
+                           cn.get("mainImg")]
+            row["sources"] = list(dict.fromkeys(url for url in sources if url))
+            if not row["sources"]:
+                raise ValueError(f"Missing sources for {key}")
+            rows.append(row)
+        return rows
+
+    with ThreadPoolExecutor(max_workers=8) as workers:
+        rows = sorted((s for batch in workers.map(champion, atlas["champions"]) for s in batch), key=lambda s: s["id"])
+    if len(set(s["id"] for s in rows)) != len(rows) or len(rows) != atlas["skin_count"] + atlas["chroma_count"]:
+        raise ValueError("Catalog coverage differs from atlas")
+    meta = {"schema": "haidou-skin-sources/v1", "version": version,
+            "metadata_sources": [lcu + "/zh_cn/v1/skins.json", lcu + "/zh_cn/v1/skinlines.json",
+                                 TENCENT + "/js/hero/{id}.js"],
+            "heroes": {str(h["id"]): [h["name"], h["title"], h["alias"]] for h in atlas["champions"]},
+            "lines": line_names, "skins": rows}
+    save(OUT / "sources.json", meta)
+    return meta
+
+
+def archive_image(skin, cache, originals, locked=None):
+    recipe = json.dumps([skin["kind"], skin["sources"], "webp-q86-m3-v1"], separators=(",", ":")).encode()
+    receipt_file = cache / (str(skin["id"]) + ".json")
+    recipe_hash = sha256(recipe).hexdigest()
+    if receipt_file.exists():
+        old = read(receipt_file)
+        if old.get("recipe") == recipe_hash and (not locked or old["image"]["sha256"] == locked["sha256"]):
+            record = old["image"]
+            locked = locked or record
+            image_path = ART / record["file"]
+            if (image_path.is_file() and sha256(image_path.read_bytes()).hexdigest() == record["sha256"]
+                    and (not originals or (originals / record["source_sha256"]).is_file())):
+                return record
+    errors = []
+    sources = list(skin["sources"])
+    original_file = None
+    if locked and locked["source"] in sources:
+        sources.remove(locked["source"])
+        sources.insert(0, locked["source"])
+        if originals:
+            original_file = originals / locked["source_sha256"]
+    else:
+        locked = None
+    for url in sources:
+        try:
+            raw = original_file.read_bytes() if original_file and original_file.exists() and url == locked["source"] else get(url)
+            raw_digest = sha256(raw).hexdigest()
+            if locked and raw_digest != locked["source_sha256"]:
+                raise ValueError("Source changed since the pinned release")
+            with Image.open(BytesIO(raw)) as im:
+                im.load()
+                w, h = im.size
+                if skin["kind"] == "chroma":
+                    if min(w, h) < 64:
+                        raise ValueError(f"Undersized model preview {w}x{h}")
+                elif w <= h or w < (900 if url == skin["sources"][-1] else 1100) or h < 485:
+                    raise ValueError(f"Undersized splash {w}x{h}")
+                converted = BytesIO()
+                im.save(converted, "WEBP", quality=86, method=3)
+            result = converted.getvalue()
+            digest = sha256(result).hexdigest()
+            file = digest[:2] + "/" + digest + ".webp"
+            if originals and not (originals / raw_digest).exists():
+                write(originals / raw_digest, raw)
+            write(ART / file, result)
+            record = {"file": file, "sha256": digest, "bytes": len(result), "width": w, "height": h,
+                      "source": url, "source_sha256": raw_digest, "source_bytes": len(raw)}
+            save(receipt_file, {"recipe": recipe_hash, "image": record})
+            return record
+        except (requests.RequestException, OSError, ValueError) as exc:
+            errors.append(str(exc))
+    raise ValueError(f"{skin['id']}: " + " / ".join(errors))
+
+
+def build(meta, workers, originals):
+    rows = meta["skins"]
+    cache = CACHE / meta["version"] / "receipts"
+    records, failed = {}, {}
+    release = read(OUT / "integrity.json") if (OUT / "integrity.json").exists() else {}
+    locked = release.get("images", {}) if release.get("version") == meta["version"] else {}
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        jobs = {pool.submit(archive_image, skin, cache, originals, locked.get(str(skin["id"]))): skin["id"] for skin in rows}
+        for count, job in enumerate(as_completed(jobs), 1):
+            key = jobs[job]
+            try:
+                records[key] = job.result()
+            except Exception as exc:
+                failed[key] = str(exc)
+                print("FAILED", key, str(exc)[:450], flush=True)
+            if count % 300 == 0 or count == len(rows):
+                print(f"{count}/{len(rows)} images, {len(failed)} errors", flush=True)
+    if failed:
+        save(cache.parent / "failures.json", failed)
+        raise SystemExit("Incomplete archive, published manifests have been preserved")
+    inventory = []
+    for row in rows:
+        item = {k: v for k, v in row.items() if k != "sources"}
+        item["image"] = records[row["id"]]["file"]
+        inventory.append(item)
+    # Frontend needs only the compact catalog. Checksums and upstream paths live separately.
+    index = {"schema": "haidou-wardrobe/v1", "version": meta["version"], "heroes": meta["heroes"],
+             "lines": meta["lines"], "skins": inventory}
+    manifest = {"schema": "haidou-skin-integrity/v1", "version": meta["version"],
+                "encoder": {"format": "webp", "quality": 86, "method": 3, "libwebp": features.version("webp")},
+                "images": {str(k): records[k] for k in sorted(records)}}
+    save(OUT / "integrity.json", manifest)
+    save(OUT / "classics.json", {str(s["hero"]): s["image"] for s in inventory if s["kind"] == "base"})
+    save(OUT / "index.json", index)
+
+
+def verify(package=None, originals=None):
+    index = read(OUT / "index.json")
+    manifest = read(OUT / "integrity.json")
+    source_file = read(OUT / "sources.json")
+    images = manifest["images"]
+    ids = {str(s["id"]) for s in index["skins"]}
+    recipes = {str(s["id"]): s for s in source_file["skins"]}
+    if ids != set(images) or ids != set(recipes) or len(ids) != len(index["skins"]):
+        raise ValueError("Mismatched inventory, recipes or integrity manifest")
+    if len({d["version"] for d in [index, manifest, source_file]}) != 1:
+        raise ValueError("Mismatched catalog versions")
+    classics = {str(s["hero"]): s["image"] for s in index["skins"] if s["kind"] == "base"}
+    if set(classics) != set(index["heroes"]) or classics != read(OUT / "classics.json"):
+        raise ValueError("Incomplete classic-splash index")
+    files = {}
+    for skin in index["skins"]:
+        key = str(skin["id"])
+        image = images[key]
+        if skin["image"] != image["file"] or image["source"] not in recipes[key]["sources"]:
+            raise ValueError("Incorrect source link " + key)
+        if skin.get("parent") is not None and str(skin["parent"]) not in ids:
+            raise ValueError("Missing chroma parent " + key)
+        digest = image["sha256"]
+        if not re.fullmatch(r"[0-9a-f]{64}", digest) or image["file"] != digest[:2] + "/" + digest + ".webp":
+            raise ValueError("Invalid content address " + key)
+        if image["file"] not in files:
+            data = (ART / image["file"]).read_bytes()
+            if len(data) != image["bytes"] or sha256(data).hexdigest() != digest:
+                raise ValueError("Invalid local image " + key)
+            with Image.open(BytesIO(data)) as im:
+                im.load()
+                if im.format != "WEBP" or list(im.size) != [image["width"], image["height"]]:
+                    raise ValueError("Unexpected image dimensions " + key)
+            files[image["file"]] = len(data)
+        if originals:
+            raw = (originals / image["source_sha256"]).read_bytes()
+            if len(raw) != image["source_bytes"] or sha256(raw).hexdigest() != image["source_sha256"]:
+                raise ValueError("Invalid original " + key)
+    if package:
+        package.parent.mkdir(parents=True, exist_ok=True)
+        tmp = package.with_suffix(".tmp")
+        with tarfile.open(tmp, "w", format=tarfile.USTAR_FORMAT) as bundle:
+            for name in sorted(files):
+                member = tarfile.TarInfo("skin-art/" + name)
+                member.size = files[name]
+                with (ART / name).open("rb") as source:
+                    bundle.addfile(member, source)
+        tmp.replace(package)
+    print("Verified", dict(Counter(s["kind"] for s in index["skins"])), len(files), "files,", sum(files.values()), "bytes", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--refresh-metadata", action="store_true", help="Refresh pinned source recipe only")
+    parser.add_argument("--verify", action="store_true", help="Verify the existing archive without network I/O")
+    parser.add_argument("--package", type=Path, help="Create a deployment tar from verified current objects only")
+    parser.add_argument("--originals", type=Path, help="Keep source bytes or verify an existing raw archive")
+    parser.add_argument("--workers", type=int, default=8)
+    args = parser.parse_args()
+    if args.refresh_metadata:
+        meta = metadata()
+        print("Saved", len(meta["skins"]), "source recipes")
+    else:
+        if not args.verify:
+            build(read(OUT / "sources.json"), max(1, args.workers), args.originals)
+        verify(args.package, args.originals)

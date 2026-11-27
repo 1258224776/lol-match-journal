@@ -1,0 +1,56 @@
+/* Shared library finish follows docs/frontend-preview-spec.md. */
+:root{--library-lime:#ccff00;--library-ink:#111111;--library-paper:#f2f2ec}
+.nav-toggle,.nav-drawer header{background:var(--library-lime);color:var(--library-ink)}
+.nav-toggle{box-shadow:3px 3px 0 var(--library-ink)}
+.nav-drawer{background-color:var(--library-paper);background-image:radial-gradient(#1111 1px,transparent 1px);background-size:16px 16px}
+.nav-drawer header{border-bottom:4px solid #111}
+.nav-drawer h2{font-weight:900;letter-spacing:-1px}
+.nav-drawer nav h3{margin-top:24px;border-bottom:0;border-left:5px solid #ccff00;background:#111;color:#fff;padding:6px 9px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}
+.nav-drawer nav button{position:relative;min-height:38px}
+.nav-drawer nav button.active{color:#ccff00;box-shadow:3px 3px 0 #ccff00}
+.nav-drawer nav button.active:after{content:'↗';position:absolute;right:10px}
+.public-lab>.public-tabs.library-tabs{padding:0 10px;gap:3px;overflow:visible}
+.public-lab>.public-tabs.library-tabs button{transform:skewX(-8deg);border:0;border-bottom:3px solid transparent;min-height:47px;white-space:normal}
+.public-lab>.public-tabs.library-tabs button b{display:inline-block;transform:skewX(8deg)}
+.public-lab>.public-tabs.library-tabs button.active{border-bottom-color:#ccff00}
+.public-lab>.public-tabs.library-tabs button.active:after{display:none}
+.champion-chips{background:#fff;border-bottom:2px solid #111}
+.champion-chips button{font-weight:800}
+.champion-chips button[aria-pressed=true]{box-shadow:3px 3px 0 #ccff00}
+.bp-grid{background-image:radial-gradient(#1111 1px,transparent 1px);background-size:16px 16px}
+.bp-hero span{border-top:2px solid #ccff00}
+.era-card{--rarity:#94a3b8;box-shadow:4px 4px 0 #111}
+.era-card[data-rarity=gold]{--rarity:#f59e0b}
+.era-card[data-rarity=prism]{--rarity:#a855f7}
+.era-card[data-rarity=prism] .era-tier{color:#fff}
+.era-tier{transform:rotate(-2deg)}
+.era-nav button{box-shadow:3px 3px 0 #111;font-weight:800}
+.era-nav [aria-pressed=true]{box-shadow:4px 4px 0 #ccff00}
+.era-section-heading h3{border-left:7px solid #ccff00;padding-left:11px}
+.era-band-meta{width:fit-content;background:#111;color:white;padding:3px 9px 3px 3px;transform:rotate(-1.5deg)}
+.era-band-copy h4{letter-spacing:-.025em}
+.ib-head{border-left:8px solid #ccff00}
+.ib-head h3{font-size:clamp(22px,2.5vw,30px)}
+.items-book .ib-card>header{border-left:6px solid #ccff00}
+.items-book .ib-card>header img{width:56px;height:56px;box-shadow:2px 2px 0 #111}
+.ib-meta strong{font-size:24px}
+.ib-product{border:3px solid #111;box-shadow:4px 4px 0 #111}
+.wd-summary::before{background:#ccff00}
+.wd-account{transform:rotate(-1.5deg);box-shadow:3px 3px 0 #ccff00;margin-bottom:4px}
+.wd-card-frame{min-width:0;filter:drop-shadow(4px 4px 0 #111)}
+.wd-gallery .wd-card{width:100%;height:100%;box-shadow:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 15px),calc(100% - 15px) 100%,0 100%);position:relative}
+.wd-gallery .wd-card:after{content:'';position:absolute;right:0;bottom:0;width:17px;height:17px;background:#111;clip-path:polygon(100% 0,100% 100%,0 100%)}
+.wd-card-copy{border-left:5px solid #ccff00;padding-right:18px}
+.wd-gallery .wd-card:focus-visible{outline-offset:-5px}
+.wd-gallery .wd-card:hover{transform:none;box-shadow:none}
+.wd-tabs button{font-weight:900}
+.wd-summary dd,.ib-head strong,.ib-meta strong,.era-nav strong,.era-stamp{font-variant-numeric:tabular-nums;font-feature-settings:'tnum' 1}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .wd-card-frame:hover{transform:translate(-2px,-2px);filter:drop-shadow(6px 6px 0 #111)}
+ .era-hex:hover{transform:scale(1.12)}
+}
+.wd-card-frame:active{transform:translate(2px,2px);filter:drop-shadow(1px 1px 0 #111)}
+.nav-toggle:active,.ib-action:active,.ib-filter button:active,.era-nav button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}
+@media(max-width:540px){.public-lab>.public-tabs.library-tabs{padding-inline:5px}.public-lab>.public-tabs.library-tabs button{padding-inline:6px;font-size:12px}.items-book .ib-card>header img{width:48px;height:48px}}
+@container mayhem (max-width:610px){.era-band-meta{margin:8px 0 0 10px;padding:3px;font-size:10px}.era-band-icon{width:24px;height:24px}}
+@container(max-width:530px){.wd-card-copy{border-left:0}.wd-card-frame .wd-card{min-height:104px}}

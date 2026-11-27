@@ -70,28 +70,33 @@
   async function mount(ctx){
     const target=document.getElementById('publicLab');if(!target)return;
     const token=++generation;InsightsUI.invalidate();target.setAttribute('aria-busy','true');
-    if(state.section!==ctx.section){state.section=ctx.section;state.tab=ctx.section==='guides'?'builds':'overall';state.search='';}
-    const guides=ctx.section==='guides';
-    const tabs=guides?[['builds','英雄搭配'],['heroes','英雄与皮肤'],['items','装备图鉴'],['catalog','海克斯图鉴'],['notes','版本改动'],['notices','官方公告']]:[['overall','整体胜率'],['hero','英雄细分'],['personal','我的样本']];
+    const guides=ctx.section==='guides', library=ctx.section==='library';
+    const tabs=guides?[['catalog','海克斯图鉴'],['rules','地图与城邦规则'],['builds','英雄搭配'],['notes','海斗版本改动']]:
+      library?[['heroes','英雄图鉴'],['items','装备图鉴'],['notices','官方公告']]:
+      [['overall','整体胜率'],['hero','英雄细分'],['personal','我的样本']];
+    const previous=state.tab;
+    state.tab=tabs.some(([id])=>id===ctx.tab)?ctx.tab:tabs[0][0];
+    if(state.section!==ctx.section||previous!==state.tab)state.search='';
+    state.section=ctx.section;
     const tabID=state.tab;
     const independent=atlasTabs.includes(tabID);
     ctx.onTab?.(tabID);
     const current=()=>token===generation&&target.isConnected;
     // Keep the library navigable when a stats snapshot or the announcement service is offline.
-    target.innerHTML=`<header class="public-banner"><div><span class="eyebrow">${guides?'THE PLAYBOOK / 选好，再开打':'AUGMENT LAB / 数据说话'}</span><h2>${guides?'翻开你的海斗手册。':'选强化，先看这一页。'}</h2></div><span class="public-stamp num">${guides?'READ.<br>PLAY.<br>REPEAT.':'KNOW<br>YOUR<br>POWER.'}</span></header><nav class="public-tabs ${guides?'library-tabs':''}" aria-label="${guides?'资料分类':'胜率统计分类'}">${tabs.map(([id,label])=>`<button data-public-tab="${id}" class="${id===tabID?'active':''}" aria-pressed="${id===tabID}">${label}<span>↗</span></button>`).join('')}</nav><div id="publicBody"><div class="public-loading" role="status">正在读取资料…</div></div>`;
+    target.innerHTML=`<nav class="public-tabs library-tabs" aria-label="资料分类">${tabs.map(([id,name])=>`<button data-public-tab="${id}" class="${id===tabID?'active':''}" aria-pressed="${id===tabID}"><b>${name}</b></button>`).join('')}</nav><div id="publicBody"><div class="public-loading" role="status">正在读取资料…</div></div>`;
     const body=target.querySelector('#publicBody');
     let b;
     target.onclick=e=>{
       const tab=e.target.closest('[data-public-tab]');
       if(tab){
         const v=tab.dataset.publicTab;
-        if(v==='hero'&&guides){state.section='leaderboard';state.tab='hero';ctx.navigate('leaderboard');return;}
-        if(tabs.some(([id])=>id===v)){state.tab=v;state.search='';if(v==='hero')state.sort='win_rate';mount(ctx);}return;
+        if(v==='hero'&&guides){ctx.navigate('leaderboard','hero');return;}
+        if(tabs.some(([id])=>id===v)){if(v==='hero')state.sort='win_rate';ctx.navigate(ctx.section,v);}return;
       }
       const openHero=e.target.closest('[data-open-atlas-hero]');
-      if(openHero){requestedHero=Number(openHero.dataset.openAtlasHero);state.tab='heroes';mount(ctx);return;}
+      if(openHero){requestedHero=Number(openHero.dataset.openAtlasHero);ctx.navigate('library','heroes');return;}
       const h=e.target.closest('[data-public-hero]');
-      if(h){state.hero=h.dataset.publicHero;state.tab='hero';state.sort='win_rate';mount(ctx);return;}
+      if(h){state.hero=h.dataset.publicHero;state.sort='win_rate';ctx.navigate('leaderboard','hero');return;}
       if(e.target.closest('[data-public-refresh]')){
         target.setAttribute('aria-busy','true');
         PublicData.refresh().then(()=>{if(current())mount(ctx);}).catch(()=>{if(current()){target.setAttribute('aria-busy','false');e.target.textContent='更新暂不可用，稍后重试';}});
@@ -102,11 +107,12 @@
     try{
       await window.PatchLabels?.ready;
       if(!current())return;
-      if(tabID==='catalog'){
+      if(tabID==='catalog'||tabID==='rules'){
         await MayhemEras.ready();
         if(!current())return;
-        body.innerHTML=MayhemEras.render(null,'all');MayhemEras.bind(body);return;
+        body.innerHTML=MayhemEras.render(null,'all',{view:tabID==='rules'?'rules':'augments'});MayhemEras.bind(body);return;
       }
+      if(tabID==='items'){await ItemsBook.mount(body);return;}
       if(independent){
         const id=requestedHero;requestedHero=0;
         await GameAtlas.mount(body,tabID,ctx,null,id);

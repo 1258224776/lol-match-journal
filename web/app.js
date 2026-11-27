@@ -102,30 +102,76 @@
     profileChart=echarts.init(el);profileChart.setOption({animation:false,textStyle:{fontFamily:'Microsoft YaHei'},radar:{radius:'64%',center:['50%','51%'],indicator:dimensions.map(d=>({name:d.label,max:100})),axisName:{color:'#111',fontSize:11,fontWeight:700},splitNumber:4,splitArea:{areaStyle:{color:['#fff','#f3f3eb']}},splitLine:{lineStyle:{color:'#aaa99e'}},axisLine:{lineStyle:{color:'#bbb'}},axisNameGap:10},series:[{type:'radar',symbol:'rect',symbolSize:6,lineStyle:{color:'#111',width:2},itemStyle:{color:'#111'},areaStyle:{color:'#00c2ff',opacity:.65},data:[{value:dimensions.map(d=>d.score),name:'同局表现分位'}]}]});
   }
   const infoBox = (title, message, action='refresh') => `<div class="empty-state"><span class="empty-symbol" aria-hidden="true">${icon('hex',38)}</span><h3>${esc(title)}</h3><p>${esc(message)}</p>${action ? `<button class="btn btn-lime" data-action="${action}">${action==='login'?'账号登录':action==='sync'?'同步我的战绩':'重试读取'} ${icon('arrow',15)}</button>` : ''}</div>`;
-  const headings = {dashboard:['PLAYER DASHBOARD','个人看板','把每一场海斗，变成下一场的底气。'],leaderboard:['AUGMENT LAB','海克斯胜率榜','整体环境、英雄细分、你的选择，分别看清。'],guides:['THE PLAYBOOK','海斗资料库','强化效果、英雄搭配、每个版本的改动。'],settings:['PLAYER SETTINGS','账号与同步','你的账号，你的数据，你决定何时同步。']};
+  const headings = {
+    dashboard:['PLAYER DASHBOARD','个人看板','把每一场海斗，变成下一场的底气。'],
+    leaderboard:['AUGMENT LAB','海克斯胜率榜','按英雄与版本比较强化胜率。'],
+    guides:['ARAM MAYHEM','海斗资料库','海克斯强化、地图规则与英雄搭配。'],
+    library:['GAME LIBRARY','游戏资料库','按分路选英雄，按版本查装备。'],
+    skins:['COLLECTION','我的皮肤','当前游戏账号的皮肤与炫彩藏品。'],
+    settings:['PLAYER SETTINGS','账号与同步','管理绑定账号、同步和登录密码。']
+  };
+  const tabsByView={guides:['catalog','rules','builds','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
+  function readRoute(){
+    const [view,tab]=location.hash.replace(/^#\/?/,'').split('/');
+    const dest=Object.hasOwn(headings,view)?view:'dashboard';
+    return {view:dest,tab:tabsByView[dest]?.includes(tab)?tab:''};
+  }
+  function navigate(view,tab=''){
+    if(!Object.hasOwn(headings,view))return;
+    state.view=view;state.tab=tabsByView[view]?.includes(tab)?tab:'';
+    const hash='#/'+view+(state.tab?'/'+state.tab:'');
+    if(location.hash!==hash)history.pushState(null,'',hash);
+    if($('#navDrawer').open&&!document.body.classList.contains('nav-pinned'))$('#navDrawer').close();
+    render();
+  }
+  Object.assign(state,readRoute());
+  window.addEventListener('popstate',()=>{Object.assign(state,readRoute());render();});
+  const drawer=$('#navDrawer'),toggle=$('#navToggle'),largeText=$('#largeText');
+  const pin=$('#pinNavigation'),wide=window.matchMedia('(min-width:1250px)');
+  function setPinned(value){
+    pin.checked=value;
+    document.body.classList.toggle('nav-pinned',value);
+    try{localStorage.setItem('haidou.pinNavigation',value?'1':'0');}catch{}
+    if(drawer.open)drawer.close();
+    if(value){drawer.show();toggle.setAttribute('aria-expanded','true');}
+  }
+  toggle.onclick=()=>{
+    if(pin.checked){setPinned(false);return;}
+    drawer.showModal();toggle.setAttribute('aria-expanded','true');
+  };
+  drawer.addEventListener('click',e=>{if(e.target.closest('[data-close-drawer]')||e.target===drawer&&e.clientX>drawer.getBoundingClientRect().right){if(pin.checked)setPinned(false);else drawer.close();}});
+  drawer.addEventListener('close',()=>{if(!drawer.open){toggle.setAttribute('aria-expanded','false');toggle.focus({preventScroll:true});}});
+  pin.onchange=()=>setPinned(pin.checked&&wide.matches);
+  try{if(wide.matches&&localStorage.getItem('haidou.pinNavigation')==='1')setPinned(true);}catch{}
+  wide.addEventListener('change',()=>{if(!wide.matches&&pin.checked)setPinned(false);});
+  try{largeText.checked=localStorage.getItem('haidou.largeText')==='1';}catch{}
+  function applyTextSize(){document.body.classList.toggle('library-large-text',largeText.checked);}
+  applyTextSize();largeText.onchange=()=>{applyTextSize();try{localStorage.setItem('haidou.largeText',largeText.checked?'1':'0');}catch{}};
   let mountedPublicScope='', publicTab='';
   function render() {
     syncBriefScope();
     rememberHistoryScroll();
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();
-    const h=headings[state.view],publicView=['leaderboard','guides'].includes(state.view);
-    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${publicView?'GAME REFERENCE':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
+    const h=headings[state.view],publicView=Object.hasOwn(tabsByView,state.view), wardrobe=state.view==='skins';
+    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
     $('#sessionButton').textContent=state.auth==='signed-in' ? '账号设置' : '账号登录';
     $('#sessionButton').dataset.action=state.auth==='signed-in' ? 'account-settings' : 'login';
     $('#connectionLabel').textContent=state.auth==='checking'?'正在检查登录状态…':state.auth==='signed-in'?'已登录 · 真实战绩资料':state.auth==='error'?'暂时无法连接服务':'登录后查看你的战绩';
     $('#filterBar').hidden=(publicView&&publicTab!=='personal')||state.auth!=='signed-in'||!state.accounts.length;
+    $('#filterBar').classList.toggle('collection-filter',wardrobe);
     $('#accountSelect').innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===state.account?' selected':''}>${esc(accountName(a))} · ${esc(a.platform_id)}</option>`).join('');
     renderVersions();
     $('#viewContent').setAttribute('aria-busy',String(state.loading||state.auth==='checking'));
-    const scope=publicView?JSON.stringify([state.view,state.user?.id||'',state.account,state.version,state.patches]):'';
-    if(!publicView||scope!==mountedPublicScope){
+    const scope=publicView||wardrobe?JSON.stringify([state.view,state.tab,state.user?.id||'',wardrobe?state.auth:'',state.account,state.version,state.patches]):'';
+    if(!scope||scope!==mountedPublicScope){
       mountedPublicScope=scope;publicTab='';
       InsightsUI.invalidate();PublicDataViews.invalidate();
-      $('#viewContent').innerHTML=state.view==='dashboard'?dashboard():state.view==='settings'?settings():PublicDataViews.shell();
-      if(publicView)PublicDataViews.mount({section:state.view,api,account:state.account,patch:state.version,patches:state.patches,navigate(view){if(['leaderboard','guides'].includes(view)){state.view=view;render();}},onTab(tab){publicTab=tab;$('#filterBar').hidden=tab!=='personal'||state.auth!=='signed-in'||!state.accounts.length;}});
+      $('#viewContent').innerHTML=state.view==='dashboard'?dashboard():state.view==='settings'?settings():wardrobe?'<section id="wardrobePanel"></section>':PublicDataViews.shell();
+      if(wardrobe)Wardrobe.mount($('#wardrobePanel'),{account:state.account,accountName:accountName(state.accounts.find(a=>a.id===state.account)),user:state.user,auth:state.auth,api});
+      if(publicView)PublicDataViews.mount({section:state.view,tab:state.tab,api,account:state.account,patch:state.version,patches:state.patches,navigate,onTab(tab){publicTab=tab;$('#filterBar').hidden=tab!=='personal'||state.auth!=='signed-in'||!state.accounts.length;}});
     }
     setCompanionBusy(companionUpdateBusy);ComicUI.frame($('#viewContent'));const list=$('#matchList');if(list)list.scrollTop=historyScroll.get(historyScope())||0;if(state.view==='dashboard')drawRadar();mountBriefs();
-    document.querySelectorAll('[data-view]').forEach(b=>{const current=b.dataset.view===state.view;b.classList.toggle('active',current);if(b.closest('nav')) { if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }});
+    document.querySelectorAll('[data-view]').forEach(b=>{const current=b.dataset.view===state.view&&(!b.dataset.sectionTab||b.dataset.sectionTab===(state.tab||tabsByView[state.view]?.[0]));b.classList.toggle('active',current);if(b.closest('nav')) { if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }});
   }
   function guestPanel() {
     return `<section class="panel welcome-panel"><div class="welcome-copy"><span class="tag tag-lime">YOUR GAME. YOUR RECORD.</span><h2>每一场尽兴，<br>都值得被记住<span>。</span></h2><p>登录网站，连接你的游戏账号。<br>把海克斯大乱斗的结算，留在自己的战绩室。</p><button class="btn btn-lime" data-action="login">账号登录 ${icon('arrow')}</button></div><div class="welcome-art" aria-hidden="true"><img src="/ui/hero.jpg" alt=""><span class="num">ONE MORE<br>GAME.</span></div></section><div class="onboard-grid"><article class="panel onboard-card"><b class="num">01</b><h3>登录网站</h3><p>使用站长提供的账号，进入你的战绩室。</p></article><article class="panel onboard-card"><b class="num">02</b><h3>一键发起同步</h3><p>先登录游戏客户端，再启动 Windows 同步器。</p></article><article class="panel onboard-card"><b class="num">03</b><h3>确认账号，查看战绩</h3><p>首次同步确认当前游戏身份，随后查看已入库的对局。</p></article></div>`;
@@ -180,6 +226,7 @@
   }
   function query(cursor='',limit=20) { const q=new URLSearchParams({account_id:state.account,queue_id:'2400',limit:String(limit)});if(state.version!=='all')q.set('patch',state.version);if(cursor)q.set('cursor',cursor);return q.toString(); }
   async function loadAccounts(preferred='') {
+    if(state.view==='skins')mountedPublicScope='';
     matchBrief.invalidate();
     state.insights=null;
     stopHistoryLoading();
@@ -235,7 +282,7 @@
   }
   const loginButton=()=>'<span>登录并查看战绩</span>'+icon('arrow',16);
   function openAuth() {
-    if(state.auth==='signed-in'){state.view='settings';render();return;}
+    if(state.auth==='signed-in'){navigate('settings');return;}
     if(!state.authBusy){$('#authError').textContent='';$('#authSubmit').innerHTML=loginButton();}
     $('#authHelp').textContent='请使用站长提供的网站账号登录。';
     $('#authDialog').showModal();
@@ -345,15 +392,15 @@
     const launch=event.target.closest('a[data-action="launch-sync"]');
     if(launch){if(!hasLaunchTicket()){event.preventDefault();clearLaunchTicket();drawSync();toast('启动票据已过期，请重新发起同步。');}return;}
     const button=event.target.closest('button');if(!button||button.disabled)return;
-    if(button.dataset.view){historyLoadRun++;state.allLoading=false;state.view=button.dataset.view;render();return;}
+    if(button.dataset.view){historyLoadRun++;state.allLoading=false;navigate(button.dataset.view,button.dataset.sectionTab);return;}
     if(button.dataset.history){state.history=button.dataset.history;render();return;}
     if(button.dataset.account){selectAccount(button.dataset.account);return;}
     switch(button.dataset.action){
       case 'login':openAuth();break;
-      case 'account-settings':state.view='settings';render();break;
+      case 'account-settings':navigate('settings');break;
       case 'close-auth':$('#authDialog').close();break;
       case 'close-detail':detailEpoch++;$('#detailDialog').close();break;
-      case 'close-sync':stopPolling();clearLaunchTicket();$('#syncDialog').close();if(state.sync?.state==='completed'){state.view='dashboard';render();}break;
+      case 'close-sync':stopPolling();clearLaunchTicket();$('#syncDialog').close();if(state.sync?.state==='completed')navigate('dashboard');break;
       case 'sync':createSync(false);break;
       case 'bind':createSync(true);break;
       case 'retry-sync':createSync(syncFresh);break;

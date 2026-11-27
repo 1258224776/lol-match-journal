@@ -48,12 +48,33 @@ const api = window.MayhemEras;
   assert.match(api.render(null,'16.23'),/13 组乐队/);
   assert.match(api.render(null,'16.22'),/9 组乐队/);
   assert.match(api.render(null,'16.21'),/8 组乐队/);
-  assert.match(api.render(null,'16.3'),/强化套装/);
+  assert.match(api.render(null,'16.3'),/9 组套装/);
   assert.equal(archive.patches['16.3'].sets.length,9);
   assert.equal(archive.patches['16.12'].sets.length,0);
-  assert.match(api.render(null,'16.15',{classic:true}),/188 项/);
+  assert.match(api.render(null,'16.15',{classic:true,view:'augments'}),/188 项/);
   assert.match(api.render(null,'16.24'),/没有可核验/);
   assert.equal(new Set(archive.patches['16.23'].bands.map(b=>b.art.image)).size,13);
   assert.equal(new Set(archive.patches['16.23'].bands.map(b=>b.icon)).size,13);
-  console.log('29 versioned catalogues, 13 bands, 311 verified assets, match ID and map checks passed.');
+  for(const [patch,snapshot] of Object.entries(archive.patches)) {
+    const p=patch.split('-')[0], classic=patch.endsWith('-classic');
+    const rules=api.render(null,p,{classic,view:'rules'});
+    const cards=api.render(null,p,{classic,view:'augments'});
+    assert.match(rules,/data-era-view="rules"/);
+    assert.doesNotMatch(rules,/data-era-(?:search|results|tier)/);
+    assert.match(cards,new RegExp(snapshot.cards.length+' 项'));
+    assert.doesNotMatch(cards,/(class="era-(?:band|rules|set|change)|data-era-pick="history")/);
+  }
+  const history=api.render(null,'history',{view:'rules'});
+  assert.match(history,/2024\.11\.07/);
+  assert.match(history,/14\.22 至 14\.24/);
+  assert.doesNotMatch(history,/赛季之星登台|data-era-results/);
+  assert.match(api.render(null,'16.21',{view:'rules'}),/1 张地图/);
+  assert.match(api.render(null,'16.22',{view:'rules'}),/3 张地图/);
+  assert.equal(Object.keys(archive.mapArt).length,5);
+  for(const art of Object.values(archive.mapArt)) {
+    const media=archive.media[art.image.split('/').pop()];
+    assert.match(media.source_sha256,/^[a-f0-9]{64}$/);
+  }
+  assert.notEqual(archive.patches['16.21'].bands[0].art.image,archive.patches['16.22'].bands[0].art.image);
+  console.log(`29 catalogues, 13 current bands, ${Object.keys(archive.media).length} verified assets. Rules, augments, match IDs and maps passed.`);
 })().catch(error=>{console.error(error);process.exitCode=1;});

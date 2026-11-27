@@ -9,6 +9,8 @@
 
 ## 当前使用入口
 
+- [资料库布局、皮肤原画归档和历史装备](docs/library-layout-2026-11-27.md)
+
 - [使用介绍与修改密码](docs/usage.md)
 - [初版工具使用说明](docs/first-tool.md)
 - [0.5 分析统计与验收](docs/insights-verification.md)
