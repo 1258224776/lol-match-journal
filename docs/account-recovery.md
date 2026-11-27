@@ -22,6 +22,8 @@ Go 服务从 `/run/mail/smtp.json` 读取配置；无文件时正常登录与改
 
 本机运行 `scripts/configure-qq-mail.ps1` 打开输入窗口，用 Windows DPAPI 暂存授权码；暂存目录 `tmp/auth-mail` 已被 Git 忽略。配置通过核验主机密钥的 SSH 标准输入上传后，删除暂存凭据与临时 SSH 密钥。SMTP 配置不属于源码发布包。
 
+配置窗口从当前 PowerShell 安装目录显式加载内置加密模块，兼容由 PowerShell 7 启动 Windows PowerShell 的环境。`scripts/test-qq-mail-form.ps1` 在真实 Windows PowerShell 窗口中使用虚构授权码验证格式检查、重试与 DPAPI 保存/读取；不会发送邮件。
+
 QQ 邮箱需要开启 SMTP 并生成专用授权码，不能使用 QQ 登录密码。参见[腾讯官方 SMTP 配置说明](https://cloud.tencent.com/document/api/876/34822)。浏览器密码保存由用户及浏览器决定，参见 [PasswordCredential](https://developer.mozilla.org/en-US/docs/Web/API/PasswordCredential)。
 
 ## 接口与认证

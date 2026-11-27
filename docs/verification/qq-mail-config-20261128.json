@@ -1,0 +1,20 @@
+{
+  "failure_reproduced": "Windows PowerShell inherited PowerShell 7 module search paths; Microsoft.PowerShell.Security autoload failed",
+  "fix": "load built-in Security and Utility modules from the executing PowerShell installation",
+  "synthetic_gui_verification": {
+    "windows_powershell": true,
+    "inherited_module_path": true,
+    "invalid_input_rejected": true,
+    "retry_enabled": true,
+    "dpapi_round_trip": true,
+    "plaintext_absent": true
+  },
+  "credentials_exposed_in_tool_output_or_logs": false,
+  "smtp_authenticated": true,
+  "smtp_configuration": "installed_on_server",
+  "backend_ready_after_restart": true,
+  "temporary_ssh_key_revoked_and_removed": true,
+  "local_encrypted_staging_removed": true,
+  "mail_sent": false,
+  "inbox_delivery_verified": false
+}
