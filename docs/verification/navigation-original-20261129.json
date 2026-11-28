@@ -1,0 +1,31 @@
+{
+  "verified_at": "2026-11-29T01:25:00+08:00",
+  "reference_commit": "3290fd9",
+  "request": "Restore the original horizontal header, including its brand and original layout, while keeping the sidebar.",
+  "original_header_comparison": {
+    "widths": [1440, 1920],
+    "same_scrollbar_gutter_and_synthetic_account": true,
+    "header_geometry_matches": true,
+    "top_70_pixel_screenshot_difference": null,
+    "screenshots_visually_reviewed": true
+  },
+  "checks": {
+    "full_brand_and_directory_button_visible": true,
+    "original_desktop_spacing_fonts_and_skew_preserved": true,
+    "header_spans_full_page_width": true,
+    "rail_starts_below_actual_header_height": true,
+    "menu_returns_focus_to_actual_opener": true,
+    "navigation_and_account_tools_tests": true,
+    "deployed_asset_navigation_tests": true,
+    "browser_errors": []
+  },
+  "deployment": {
+    "static_files": 3,
+    "hashes_verified": true,
+    "backup_saved": true,
+    "ready": 200,
+    "backend_not_restarted": true,
+    "database_untouched": true,
+    "asset_cache_version": "sidebar-6"
+  }
+}

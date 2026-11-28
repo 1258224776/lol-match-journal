@@ -30,11 +30,14 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  const topNav=page.locator('.topbar .desktop-nav');
  const horizontalNav=async()=>{
   assert(await topNav.isVisible(),'horizontal navigation must coexist with the sidebar');
+  assert(await page.locator('.topbar .brand').isVisible(),'restore the original full brand in the top bar');
+  assert(await page.locator('#navToggle').isVisible(),'keep the original top menu button');
   assert.equal(await topNav.locator('button:visible').count(),6);
   const geometry=await page.locator('.topbar').evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
    return {outer:rect(el),controls:rect(el.querySelector('.topbar-controls')),links:[...el.querySelectorAll('.nav-link')].map(rect)};
   });
+  assert.equal(geometry.outer.left,0,'the original header spans the full page, above the sidebar');
   for(const b of geometry.links){
    assert(b.left>=geometry.outer.left&&b.right<=geometry.outer.right&&b.top>=geometry.outer.top&&b.bottom<=geometry.outer.bottom,'top links must fit inside the header');
    const c=geometry.controls;assert(b.right<=c.left||b.left>=c.right||b.top>=c.bottom||b.bottom<=c.top,'top links must not overlap account controls');
@@ -43,6 +46,7 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  const rail=async()=>{
   assert(await railNav.isVisible());assert((await railNav.boundingBox()).width<80);assert.equal(await drawer.isVisible(),false);
   await horizontalNav();
+  assert((await railNav.boundingBox()).y>=(await page.locator('.topbar').boundingBox()).height,'sidebar must start below the full-width top bar');
   const layout=await railNav.evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
    return {outer:rect(el),sections:[...el.children].map(rect),buttons:[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(rect)};
@@ -54,6 +58,10 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  fs.mkdirSync('output/playwright',{recursive:true});
  await page.goto(base+'/#/about');await page.locator('.support-hero').waitFor();await page.locator('#sessionButton.member-session').waitFor();
  await rail();assert.equal(await railNav.getAttribute('aria-label'),'快捷导航');assert.equal(await drawer.locator('[data-admin-entry]').isVisible(),false);
+ const originalHeader=await page.locator('.topbar-inner').evaluate(e=>{const c=getComputedStyle(e),brand=getComputedStyle(e.querySelector('.brand-mark')),nav=getComputedStyle(e.querySelector('.nav-link'));return {maxWidth:c.maxWidth,gap:c.gap,padding:c.padding,brandWidth:brand.width,brandHeight:brand.height,navFont:nav.fontSize,navTransform:nav.transform}});
+ assert.deepEqual(originalHeader,{maxWidth:'1536px',gap:'24px',padding:'0px 32px',brandWidth:'51px',brandHeight:'48px',navFont:'13px',navTransform:'matrix(1, 0, -0.176327, 1, 0, 0)'},'desktop header must retain the pre-sidebar geometry and typography');
+ assert.match(await page.locator('#navToggle').innerText(),/目录/);
+ await page.locator('#navToggle').click();assert(await drawer.evaluate(e=>e.matches(':modal')));await page.keyboard.press('Escape');assert(await page.locator('#navToggle').evaluate(e=>document.activeElement===e));
  assert(await railFeedback.isVisible());await noOverflow();assert((await contentRect()).width>1320,'content should keep almost the full viewport');
  await topNav.locator('[data-view=dashboard]').click();await page.locator('.overview-panel').waitFor();
  assert.equal(await topNav.locator('[data-view=dashboard]').getAttribute('aria-current'),'page');
@@ -80,7 +88,7 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await page.reload();await page.locator('.ib-card').first().waitFor();await rail();
  for(const width of [999,820,768]){await page.setViewportSize({width,height:900});await horizontalNav();await noOverflow();assert(await page.locator('#navToggle').isVisible());}
  await page.screenshot({path:'output/playwright/navigation-tablet-768.png'});
- await page.setViewportSize({width:390,height:844});assert.equal(await railNav.isVisible(),false);assert.equal(await drawer.isVisible(),false);await noOverflow();assert.match(await page.locator('#navToggle').innerText(),/导航/);
+ await page.setViewportSize({width:390,height:844});assert.equal(await railNav.isVisible(),false);assert.equal(await drawer.isVisible(),false);await noOverflow();assert.match(await page.locator('#navToggle').innerText(),/目录/);
  assert(await page.locator('.mobile-nav').isVisible(),'phone keeps horizontal shortcuts alongside the navigation menu');
  await page.locator('#navToggle').click();assert(await drawer.evaluate(e=>e.matches(':modal')));await drawer.locator('#largeText').click();assert.equal(await drawer.locator('#largeText').getAttribute('aria-pressed'),'true');
  await page.screenshot({path:'output/playwright/sidebar-mobile-390.png'});

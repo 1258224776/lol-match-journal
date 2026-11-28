@@ -9,9 +9,12 @@
   rail.querySelectorAll('[id]').forEach(el=>el.removeAttribute('id'));
   rail.querySelectorAll('.nav-sections .nav-entry:not([data-nav-rail]),.nav-bottom [data-view=about],.nav-bottom [data-admin-entry],.nav-bottom-tools').forEach(el=>el.remove());
   document.body.appendChild(rail);
+  // Keep the auxiliary rail below the original full-width header, including when it wraps.
+  const header=document.querySelector('.topbar');
+  new ResizeObserver(()=>document.documentElement.style.setProperty('--site-header-height',Math.ceil(header.getBoundingClientRect().height)+'px')).observe(header);
   const railToggle=rail.querySelector('[data-close-drawer]');
   railToggle.removeAttribute('data-close-drawer');railToggle.setAttribute('data-open-navigation','');
-  let menuOpen=false,large=false,route={view:'dashboard',tab:'',title:'个人看板'};
+  let menuOpen=false,opener=null,large=false,route={view:'dashboard',tab:'',title:'个人看板'};
   try{large=localStorage.getItem('haidou.largeText')==='1'}catch{}
   function paintRoute(){
    document.querySelector('#navPageLabel').textContent=route.title;
@@ -28,8 +31,8 @@
    [toggle,railToggle].forEach(b=>{b.setAttribute('aria-expanded',String(menuOpen));b.setAttribute('aria-label','展开完整导航');b.title='展开完整导航';});
    fold.setAttribute('aria-label','关闭完整导航');fold.title='关闭完整导航';fold.querySelector('span').textContent='×';railToggle.querySelector('span').textContent='»';
   }
-  function closeMenu(){if(!menuOpen)return;menuOpen=false;drawer.close();controls();(desktop.matches?railToggle:toggle).focus({preventScroll:true});}
-  function openMenu(){if(menuOpen)return;menuOpen=true;drawer.showModal();controls();}
+  function closeMenu(){if(!menuOpen)return;menuOpen=false;drawer.close();controls();(opener?.getClientRects().length?opener:desktop.matches?railToggle:toggle).focus({preventScroll:true});}
+  function openMenu(e){if(menuOpen)return;opener=e.currentTarget;menuOpen=true;drawer.showModal();controls();}
   toggle.addEventListener('click',openMenu);railToggle.addEventListener('click',openMenu);fold.addEventListener('click',closeMenu);
   drawer.addEventListener('click',e=>{if(!menuOpen||e.target!==drawer)return;const r=drawer.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closeMenu();});
   drawer.addEventListener('cancel',e=>{e.preventDefault();closeMenu();});
