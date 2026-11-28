@@ -1,0 +1,67 @@
+{
+  "deployment": {
+    "installed": 9,
+    "file_hashes_verified": true,
+    "backend_image": "lol-backend:0.18",
+    "checks": {
+      "ready": 200,
+      "private_site": 200,
+      "auth_required": 401,
+      "public_site_closed": 503,
+      "public_api_closed": 426
+    },
+    "database_tests": {
+      "feedback_queue_and_privacy": true,
+      "member_rankings_and_profiles": true,
+      "provisioned_account_lifecycle": true,
+      "first_login_gate": true,
+      "database_isolated": true,
+      "admin_reset_preserves_data": true,
+      "admin_no_email_required": true,
+      "admin_authorization": true,
+      "pass": 148,
+      "skipped": 0,
+      "email_atomicity_guess_limit_revocation": true,
+      "remembered_redis_ttl": true
+    },
+    "feedback_migration": true,
+    "existing_data_counts_unchanged": true,
+    "owner_password_and_bindings_unchanged": true,
+    "smtp_config_unchanged": true
+  },
+  "live": {
+    "real_feedback_api": true,
+    "suggestion_saved": true,
+    "idempotency_verified": true,
+    "smtp_accepted": true,
+    "test_report_marked_resolved": true,
+    "original_accounts_and_matches_not_modified": true,
+    "temporary_test_session_deleted": true
+  },
+  "backend_healthy": true,
+  "temporary_upload_key_removed": true,
+  "isolated_database_removed": true,
+  "verified_at": "2026-11-29T00:50:20+08:00",
+  "code_commit": "eb805c46cd752d0d67f552d7d8303ea1a439a833",
+  "github": {
+    "repository": "https://github.com/1258224776/lol-match-journal",
+    "public": true,
+    "issues_enabled": true,
+    "ci": "https://github.com/1258224776/lol-match-journal/actions/runs/46166909713",
+    "ci_conclusion": "success"
+  },
+  "browser_live": {
+    "live_about": true,
+    "live_feedback": true,
+    "project_link": true,
+    "guest_privacy": true,
+    "browser_errors": []
+  },
+  "browser_regressions": [
+    "site-support",
+    "members",
+    "account-tools",
+    "admin-console"
+  ],
+  "smtp_note": "SMTP accepted the labelled test notification; inbox placement was not inspected."
+}
