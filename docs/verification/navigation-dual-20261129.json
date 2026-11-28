@@ -1,0 +1,25 @@
+{
+  "verified_at": "2026-11-29T01:19:00+08:00",
+  "request": "Keep both the top horizontal navigation and the sidebar available.",
+  "browser_checks": {
+    "desktop_top_navigation_and_rail_visible": true,
+    "top_and_sidebar_routes_and_highlights_synchronized": true,
+    "header_links_do_not_overlap_account_controls": true,
+    "tablet_top_navigation_on_separate_row": true,
+    "phone_horizontal_shortcuts_and_menu_available": true,
+    "rail_contents_contained": true,
+    "expanded_menu_does_not_move_content": true,
+    "widths": [390, 768, 820, 999, 1000, 1024, 1366, 1440, 1536],
+    "browser_errors": []
+  },
+  "validation": "Browser checks passed against local files and deployed assets; account API responses were synthetic fixtures. Desktop and tablet screenshots were reviewed.",
+  "deployment": {
+    "static_files": 2,
+    "hashes_verified": true,
+    "backup_saved": true,
+    "ready": 200,
+    "backend_not_restarted": true,
+    "database_untouched": true,
+    "css_cache_version": "sidebar-5"
+  }
+}

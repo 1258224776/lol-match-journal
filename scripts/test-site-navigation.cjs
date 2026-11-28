@@ -27,8 +27,22 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  const railNav=page.locator('#navRail'),openMenu=railNav.locator('[data-open-navigation]'),railFeedback=railNav.locator('[data-view=feedback]');
  const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page width overflow');
  const contentRect=()=>page.locator('#content').boundingBox();
+ const topNav=page.locator('.topbar .desktop-nav');
+ const horizontalNav=async()=>{
+  assert(await topNav.isVisible(),'horizontal navigation must coexist with the sidebar');
+  assert.equal(await topNav.locator('button:visible').count(),6);
+  const geometry=await page.locator('.topbar').evaluate(el=>{
+   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
+   return {outer:rect(el),controls:rect(el.querySelector('.topbar-controls')),links:[...el.querySelectorAll('.nav-link')].map(rect)};
+  });
+  for(const b of geometry.links){
+   assert(b.left>=geometry.outer.left&&b.right<=geometry.outer.right&&b.top>=geometry.outer.top&&b.bottom<=geometry.outer.bottom,'top links must fit inside the header');
+   const c=geometry.controls;assert(b.right<=c.left||b.left>=c.right||b.top>=c.bottom||b.bottom<=c.top,'top links must not overlap account controls');
+  }
+ };
  const rail=async()=>{
   assert(await railNav.isVisible());assert((await railNav.boundingBox()).width<80);assert.equal(await drawer.isVisible(),false);
+  await horizontalNav();
   const layout=await railNav.evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
    return {outer:rect(el),sections:[...el.children].map(rect),buttons:[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(rect)};
@@ -41,9 +55,11 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await page.goto(base+'/#/about');await page.locator('.support-hero').waitFor();await page.locator('#sessionButton.member-session').waitFor();
  await rail();assert.equal(await railNav.getAttribute('aria-label'),'快捷导航');assert.equal(await drawer.locator('[data-admin-entry]').isVisible(),false);
  assert(await railFeedback.isVisible());await noOverflow();assert((await contentRect()).width>1320,'content should keep almost the full viewport');
- await railNav.locator('[data-nav-rail][data-view=dashboard]').click();await page.locator('.overview-panel').waitFor();
+ await topNav.locator('[data-view=dashboard]').click();await page.locator('.overview-panel').waitFor();
+ assert.equal(await topNav.locator('[data-view=dashboard]').getAttribute('aria-current'),'page');
+ assert.equal(await railNav.locator('[data-nav-rail][data-view=dashboard]').getAttribute('aria-current'),'page');
  await page.evaluate(()=>window.HextechAssets.ready());await page.waitForFunction(()=>!document.querySelector('.overview-panel').textContent.includes('未知英雄'));
- for(const width of [1536,1440,1366,1024]){
+ for(const width of [1536,1440,1366,1024,1000]){
   await page.setViewportSize({width,height:900});await rail();await noOverflow();
   const bounds=await page.locator('.overview-panel').boundingBox();assert(bounds.x>=88&&bounds.x<160&&bounds.x+bounds.width<=width,'signed-in dashboard must fit next to the slim rail');
  }
@@ -58,10 +74,14 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await railFeedback.click();await page.locator('#contentFeedbackForm').waitFor();assert.equal(await railFeedback.getAttribute('aria-current'),'page');assert.equal(await railNav.locator('nav [aria-current=page]').count(),1);
  await page.setViewportSize({width:1366,height:768});await openMenu.click();await drawer.locator('[data-section-tab=items]').click();await page.locator('.ib-card').first().waitFor();await rail();await noOverflow();
  assert.equal(await railNav.locator('[data-section-tab=heroes]').getAttribute('aria-current'),'page');
+ assert.equal(await topNav.locator('[data-view=library]').getAttribute('aria-current'),'page','sidebar navigation must also update the top navigation');
  await page.screenshot({path:'output/playwright/sidebar-items-1366.png'});
  await openMenu.click();assert.equal(await drawer.locator('[data-section-tab=items]').getAttribute('aria-current'),'page');assert.equal(await drawer.locator('nav [aria-current=page]').count(),1);await page.mouse.click(600,400);await rail();
  await page.reload();await page.locator('.ib-card').first().waitFor();await rail();
+ for(const width of [999,820,768]){await page.setViewportSize({width,height:900});await horizontalNav();await noOverflow();assert(await page.locator('#navToggle').isVisible());}
+ await page.screenshot({path:'output/playwright/navigation-tablet-768.png'});
  await page.setViewportSize({width:390,height:844});assert.equal(await railNav.isVisible(),false);assert.equal(await drawer.isVisible(),false);await noOverflow();assert.match(await page.locator('#navToggle').innerText(),/导航/);
+ assert(await page.locator('.mobile-nav').isVisible(),'phone keeps horizontal shortcuts alongside the navigation menu');
  await page.locator('#navToggle').click();assert(await drawer.evaluate(e=>e.matches(':modal')));await drawer.locator('#largeText').click();assert.equal(await drawer.locator('#largeText').getAttribute('aria-pressed'),'true');
  await page.screenshot({path:'output/playwright/sidebar-mobile-390.png'});
  await page.keyboard.press('Escape');assert.equal(await drawer.isVisible(),false);assert.equal(await page.locator('#navToggle').evaluate(e=>e===document.activeElement),true);await noOverflow();
@@ -74,6 +94,6 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await page.setViewportSize({width:1440,height:900});await rail();assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('nav-modal-open')),false);
  await page.setViewportSize({width:390,height:844});await page.locator('.usage-entry').click();await page.setViewportSize({width:1440,height:900});await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#usageDialog').open);
  assert.deepEqual(errors,[]);
- console.log('PASS: rail children contained and vertically stacked, signed-in dashboard fits at 1024/1366/1440/1536, menu never squeezes content, route highlighting, fixed feedback, equipment width, modal/Escape/backdrop/focus, resize, other dialogs, permissions, text size and no browser errors');
+ console.log('PASS: horizontal navigation coexists with the rail, links and account controls never overlap, top/sidebar highlighting stays in sync, tablet navigation wraps, phone shortcuts remain available, rail children contained, dashboard fits at 1000/1024/1366/1440/1536, modal focus/Escape/backdrop, permissions and no browser errors');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -27,8 +27,8 @@ html{scrollbar-gutter:stable}
 .nav-bottom-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:14px}.nav-bottom-tools>span{font:800 italic 10px Barlow,sans-serif;letter-spacing:1px}.nav-text-size{display:flex;align-items:center;gap:5px;padding:3px 6px;min-height:28px;font-size:10px;border:1px solid #ddd}.nav-text-size b{font:800 17px Barlow,sans-serif}.nav-text-size[aria-pressed=true]{background:var(--ink);color:var(--lime);border-color:var(--ink)}
 .nav-entry:focus-visible,.nav-fold:focus-visible,.nav-identity:focus-visible{outline:3px solid var(--cyan);outline-offset:3px}.nav-modal-open{overflow:hidden}
 @media(min-width:1000px){
- body.nav-docked{padding-left:var(--nav-gutter)}.nav-docked .nav-drawer{z-index:65}.nav-docked .desktop-nav,.nav-docked .topbar .brand,.nav-docked #navToggle{display:none}
- .nav-docked .topbar-inner{max-width:none;justify-content:space-between;gap:16px;padding-inline:28px}.nav-docked .nav-page-context{display:flex}.nav-docked .topbar-controls{margin-left:auto}
+ body.nav-docked{padding-left:var(--nav-gutter)}.nav-docked .nav-drawer{z-index:65}.nav-docked .topbar .brand,.nav-docked #navToggle{display:none}
+ .nav-docked .topbar-inner{max-width:none;justify-content:space-between;gap:16px;padding-inline:28px}.nav-docked .desktop-nav{display:flex;min-width:0;margin-left:0;justify-content:flex-start}.nav-docked .topbar-controls{margin-left:auto;flex:none}
  .nav-docked main{padding-left:28px;padding-right:28px}.nav-docked .preview-strip{padding-inline:28px}.nav-docked .footer-inner{padding-inline:28px}
  .nav-rail{display:flex;flex-direction:column;width:var(--nav-rail);box-shadow:4px 4px 0 var(--ink)}.nav-rail .nav-masthead{min-height:96px;background:#fff;padding:10px 9px;border-bottom:1px solid #ddd;overflow:visible}
  .nav-rail .nav-identity{padding:0;justify-content:center}.nav-rail .nav-monogram{width:36px;height:34px;font-size:24px;background:var(--ink);color:var(--lime)}.nav-rail .nav-identity-copy,.nav-rail .nav-masthead h2,.nav-rail .nav-masthead:before,.nav-rail .nav-masthead:after{display:none}
@@ -40,6 +40,11 @@ html{scrollbar-gutter:stable}
 }
 @media(max-width:999px){
  .topbar .desktop-nav{display:none}.topbar-inner{gap:12px;padding-inline:16px}.topbar-controls{margin-left:auto}.nav-toggle b{display:inline}.mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))}.nav-drawer .nav-entry{min-height:44px}.nav-fold{width:36px;height:36px}
+}
+@media(min-width:768px) and (max-width:999px){
+ .topbar{height:auto}.topbar-inner{height:auto;min-height:70px;flex-wrap:wrap;padding-block:12px;row-gap:12px}
+ .topbar .desktop-nav{display:flex;order:4;flex:1 0 100%;justify-content:flex-start;gap:6px;margin:0;padding:2px 4px 5px;border-top:1px solid #ddd;padding-top:12px}
+ .topbar .nav-link{font-size:12px;padding:9px 12px}
 }
 @media(max-width:540px){
  .topbar-inner{gap:9px;padding-inline:12px}.topbar .brand-name{display:none}.topbar .brand-mark{width:38px;height:38px;font-size:28px}.nav-toggle{min-width:54px;min-height:41px;padding:5px 6px;gap:3px}.nav-toggle span{font-size:18px}.nav-toggle b{font-size:11px}.topbar-controls{gap:7px}.topbar .sync-button{padding-inline:10px}.topbar #sessionButton.member-session{padding-inline:2px;max-width:106px}.topbar #sessionButton.member-session strong{max-width:60px}.topbar .member-session .member-avatar{width:28px;height:28px}.topbar .member-session small{display:none}
