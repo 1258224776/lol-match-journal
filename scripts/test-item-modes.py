@@ -13,7 +13,7 @@ modes = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(modes)
 
 ARCHIVE = {'patches': {'16.23': {'cards': [0, 1], 'sources': []}}, 'sources': {}, 'cards': [
-    {'id': 1336, 'name': '升级：无尽之刃', 'description': 'Current active upgrade.'},
+    {'id': 1336, 'name': '升级：无尽之刃', 'description': 'Current active upgrade.', 'icon': '/game-assets/mayhem/icon-test.png', 'rarity': 'gold'},
     {'id': 1340, 'name': '升级：米凯尔的祝福', 'description': 'Retained inactive record.'},
 ]}
 LISTS = [{'modeName': 'KIWI', 'augmentList': ['Maps/ModeSpecificData/Augments/ARAM_Upgrade_IE']}]
@@ -52,6 +52,8 @@ class ModeCacheTests(unittest.TestCase):
         with patch.object(modes.history, 'read', side_effect=self.source) as download:
             upgrades, rewards = modes.load_upgrades('16.23', ARCHIVE)
         self.assertEqual([x['augment'] for x in upgrades], [1336])
+        self.assertEqual(upgrades[0]['icon'], '/game-assets/mayhem/icon-test.png')
+        self.assertEqual(upgrades[0]['rarity'], 'gold')
         self.assertEqual(rewards, {})
         self.assertEqual({call.args[0] for call in download.call_args_list}, {
             modes.CD + '16.23/plugins/rcp-be-lol-game-data/global/default/v1/augment-lists.json',

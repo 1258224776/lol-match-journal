@@ -1,0 +1,13 @@
+{
+  "site": "deployed",
+  "classic_removed": true,
+  "scopes": {
+    "223069": "斗魂 / 海斗",
+    "228002": "斗魂 / 海斗",
+    "994403": "海斗版 · 斗魂 / 海斗"
+  },
+  "augment_paths_checked": 22,
+  "icons_loaded": true,
+  "mobile_no_overflow": true,
+  "errors": []
+}

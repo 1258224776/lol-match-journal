@@ -6,7 +6,7 @@
   const fallback = '/game-assets/unknown.svg';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const tags = {damage:'攻击力',spelldamage:'法术强度',criticalstrike:'暴击',attackspeed:'攻速',onhit:'攻击特效',abilityhaste:'技能急速',cooldownreduction:'冷却缩减',armor:'护甲',spellblock:'魔法抗性',magicresist:'魔法抗性',health:'生命值',healthregen:'生命回复',mana:'法力',manaregen:'法力回复',armorpenetration:'护甲穿透',magicpenetration:'法术穿透',lifesteal:'生命偷取',spellvamp:'法术吸血',vision:'视野',jungle:'野区',lane:'对线',boots:'鞋子',goldper:'金币收入',consumable:'消耗品',trinket:'饰品',active:'主动效果',stealth:'潜行',aura:'光环',tenacity:'韧性',slow:'减速',movement:'移速',nonbootsmovement:'额外移速',bilgewater:'比尔吉沃特'};
-  const modes = {all:'全部资料',sr:'峡谷',arena:'斗魂',mayhem:'海斗',classic:'经典海斗'};
+  const modes = {all:'全部资料',sr:'峡谷',arena:'斗魂',mayhem:'海斗'};
   const modeNames = {...modes,aram:'普通大乱斗'};
   const stages = {all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始与消耗'};
   const rarities = {epic:'史诗',legendary:'传说',mythic:'神话'};
@@ -91,7 +91,8 @@
   }
   function applyModes(items,data) {
     items.modeSources=data?.sources || [];
-    const sets=Object.entries(data?.modes || {}).map(([mode,ids])=>[mode,new Set(ids)]);
+    const classic=new Set(data?.modes.classic || []);
+    const sets=Object.entries(data?.modes || {}).filter(([mode])=>mode!=='classic').map(([mode,ids])=>[mode,new Set(ids)]);
     for (const i of items.values()) {
       i.modes=sets.filter(([,ids])=>ids.has(i.id)).map(([mode])=>mode);
       i.exclusivityKnown=!!data?.modes.aram;
@@ -105,6 +106,7 @@
       const i=items.get(Number(id));if(!i?.modes.includes('mayhem')) continue;
       i.acquisition=reward.text;i.questFrom=reward.requires || [];i.reward=true;i.catalogue=true;
       i.rewardName=reward.name;
+      i.mayhemAugment=reward;
       i.buyable=false;
       i.keywords=(i.keywords || '')+' 海克斯升级 '+reward.name+(i.id===226668?' 终极级九头蛇':'');
       if (i.id===226668) {
@@ -118,6 +120,7 @@
     // Transformations remain equipment even when absent from the shop. A recipe
     // on a retired shop record alone is not evidence that it is still obtainable.
     let changed=true;while(changed){changed=false;for(const i of items.values())if(!i.catalogue&&i.special&&items.get(i.special)?.catalogue){i.catalogue=true;changed=true;}}
+    for(const i of items.values())if(!i.modes.length&&classic.has(i.id))i.catalogue=false;
     for(const i of items.values())if(!i.catalogue)i.modes=[];
     for (const upgrade of data?.upgrades || []) for (const baseID of upgrade.bases) {
       const base=items.get(baseID);if(!base?.catalogue||!base.modes.includes('mayhem')) continue;
@@ -128,6 +131,7 @@
       items.set(id,{...base,id,variantOf:baseID,name:displayName(base)+'（升级）',
         iconFile:base.iconFile ?? baseID+'.png',
         modes:['mayhem'],exclusivityKnown:true,upgradeName:upgrade.name,upgradeText:upgrade.text,catalogue:true,
+        mayhemAugment:upgrade,
         from:[],into:[],special:baseID,questFrom:[],reward:false,acquisition:'',
         buyable:false,price:null,sell:null,base:null,hidden:false,
         keywords:(base.keywords || '')+' '+upgrade.name+' 升级'+displayName(base)});
@@ -148,7 +152,7 @@
   function scopeLabel(i) {
     if (!i.modes.length) return '';
     if (exclusive(i)) return modeNames[i.familyModes[0]]+'专属';
-    if (i.familyModes.length>1) return (i.modes.length===1?modeNames[i.modes[0]]+'版 · ':'')+'多模式共用';
+    if (i.familyModes.length>1) return (i.modes.length===1?modeNames[i.modes[0]]+'版 · ':'')+i.familyModes.map(m=>modeNames[m]).join(' / ');
     return i.modes.map(m=>modeNames[m]).join(' / ')+'可用';
   }
   function modeBadge(i) {
@@ -221,13 +225,25 @@
     const history=new Set(path);history.add(id);
     return '<li>'+face+(counts.size?'<ul>'+[...counts].map(([key,n])=>ingredientBranch(key,n,items,v,history)).join('')+'</ul>':'')+'</li>';
   }
-  function recipeTree(i,items,v) {
+  const mayhemPath=(i,mode)=>i.mayhemAugment&&['all','mayhem'].includes(mode)?i.mayhemAugment:null;
+  function augmentFace(a) {
+    const icon=/^\/game-assets\/mayhem\/icon-[\w-]+\.png$/.test(a.icon || '')?a.icon:fallback;
+    const rarity={silver:'白银',gold:'黄金',prism:'棱彩'}[a.rarity] || '海克斯';
+    return '<div class="ib-augment" data-ib-augment="'+esc(a.augment)+'"><img data-item-icon src="'+esc(icon)+'" alt="'+esc(a.name)+'图标"><div><small>'+rarity+'海克斯</small><strong>'+esc(a.name)+'</strong></div></div>';
+  }
+  function recipeTree(i,items,v,mode) {
+    const a=mayhemPath(i,mode);
+    if(a)return '<section class="ib-tree ib-quest-tree" aria-label="合成路径"><h5><span>03 /</span> 海斗获取路径</h5><ol class="ib-quest-steps">'+
+      '<li><h6>先获得海克斯</h6>'+augmentFace(a)+'</li>'+
+      '<li><h6>'+(i.variantOf?'持有基础装备':'完成任务条件')+'</h6>'+effect(a.text)+
+      ((i.variantOf?[i.variantOf]:i.questFrom || []).length?'<section class="ib-evolution"><h6>'+(i.variantOf?'基础装备':'任务所需装备')+'</h6><div class="ib-nodes">'+(i.variantOf?[i.variantOf]:i.questFrom).map(id=>node(id,items,v)).join('')+'</div></section>':'')+'</li>'+
+      '<li><h6>'+(i.variantOf?'海克斯升级生效':'获得任务奖励')+'</h6>'+node(i.id,items,v)+'</li></ol></section>';
     const counts=new Map();for(const id of i.from || [])counts.set(id,(counts.get(id)||0)+1);
     const extra=(label,ids)=>ids.length?'<section class="ib-evolution"><h6>'+label+'</h6><div class="ib-nodes">'+ids.map(id=>node(id,items,v)).join('')+'</div></section>':'';
     return '<section class="ib-tree" aria-label="合成路径"><h5><span>03 /</span> 合成路径</h5>'+
       (counts.size?'<div class="ib-tree-scroll" tabindex="0" aria-label="完整合成树，可横向滚动"><ul class="ib-branches"><li>'+node(i.id,items,v)+'<ul>'+[...counts].map(([id,n])=>ingredientBranch(id,n,items,v,new Set([i.id]))).join('')+'</ul></li></ul></div>':
-        '<p class="ib-note">'+(i.variantOf?'持有基础装备并获得对应海克斯后生效。':i.reward?'通过下方任务条件获取。':i.special?'由前置装备转化获得。':i.buyable?'可直接购买，无前置材料。':'无商店合成配方。')+'</p>')+
-      extra(i.variantOf?'基础装备':'特殊转化前置',i.special?[i.special]:[])+extra('任务所需装备',i.questFrom || [])+extra('其他前置装备',[...i.extraParts])+'</section>';
+        '<p class="ib-note">'+(i.reward?'通过当前模式的海克斯任务获取。':i.special?'由前置装备转化获得。':i.buyable?'可直接购买，无前置材料。':'无商店合成配方。')+'</p>')+
+      extra('特殊转化前置',i.special?[i.special]:[])+extra('其他前置装备',[...i.extraParts])+'</section>';
   }
   function effect(text,cls='') {
     return '<p class="ib-description '+cls+'">'+esc(text || '本版暂无效果说明。')+'</p>';
@@ -240,6 +256,11 @@
   }
   function workbench(i,items,v,mode,canBack) {
     const targets=[...i.upgrades].filter(id=>mode==='all' || items.get(id)?.modes.includes(mode));
+    const a=mayhemPath(i,mode);
+    const body='<div class="ib-body">'+fullEffect(i.text || i.summary)+
+      (i.brawl_text && ['all','mayhem','aram'].includes(mode)?'<h6>大乱斗效果</h6>'+effect(i.brawl_text):'')+
+      (Number.isFinite(i.sell)?'<small>出售价格 '+esc(i.sell)+' G</small>':'')+
+      (i.reference?'<div>'+sourceLink(i.reference.url,i.reference.label)+'</div>':'')+'</div>';
     const meta=[i.variantOf?'基础装备 #'+i.variantOf:'#'+i.id,i.champion&&'限定英雄 '+i.champion,i.ally&&'限定队友 '+i.ally].filter(Boolean);
     return '<header class="ib-bench-heading"><h4>合成工作台 <span>BUILD LAB</span></h4><div><button type="button" data-ib-back'+(canBack?'':' disabled')+' aria-label="返回上件装备">↶ 上一件</button><button type="button" data-ib-list class="ib-mobile-back">← 列表</button></div></header>'+
       '<div class="ib-bench-scroll"><section class="ib-outcomes"><h5><span>01 /</span> 可合成为 <small>'+targets.length+'</small></h5>'+
@@ -247,12 +268,8 @@
       '<section class="ib-detail" data-ib-detail="'+esc(i.id)+'"><h5><span>02 /</span> 当前装备</h5><header><span class="ib-icon ib-quality-'+quality(i)+'">'+image(i,v)+'</span><div><h4 tabindex="-1">'+esc(displayName(i))+'</h4><small>'+esc(meta.join(' · '))+'</small><div class="ib-meta">'+badges(i)+'</div></div></header>'+
       '<div class="ib-money"><strong>'+esc(price(i))+'</strong><span>'+(i.reward?'装备价值 · 任务奖励':i.variantOf?'不可直接购买':i.buyable===false?'不可直接购买':'总价格')+'</span>'+
       (i.from?.length && Number.isFinite(i.base)?'<b>合成费用 <em>'+esc(i.base)+' G</em></b>':'')+'</div>'+modeBadge(i)+
-      (i.upgradeText?'<div class="ib-upgrade-effect"><b>'+esc(i.upgradeName)+'</b>'+effect(i.upgradeText)+'</div>':'')+
-      (i.acquisition?'<div class="ib-upgrade-effect"><b>获取方式'+(i.rewardName?' · '+esc(i.rewardName):'')+'</b>'+effect(i.acquisition)+'</div>':'')+
-      '<div class="ib-body">'+fullEffect(i.text || i.summary)+
-      (i.brawl_text && ['all','mayhem','aram'].includes(mode)?'<h6>大乱斗效果</h6>'+effect(i.brawl_text):'')+
-      (Number.isFinite(i.sell)?'<small>出售价格 '+esc(i.sell)+' G</small>':'')+
-      (i.reference?'<div>'+sourceLink(i.reference.url,i.reference.label)+'</div>':'')+'</div></section>'+recipeTree(i,items,v)+'</div>';
+      (a?'<p class="ib-required">所需海克斯 <strong>'+esc(a.name)+'</strong></p>':!i.reward&&i.acquisition?'<div class="ib-upgrade-effect"><b>获取方式</b>'+effect(i.acquisition)+'</div>':'')+
+      (a?'':body)+'</section>'+recipeTree(i,items,v,mode)+(a?'<section class="ib-effects"><h5><span>04 /</span> 装备效果</h5>'+body+'</section>':'')+'</div>';
   }
   const option=(val,name,sel)=>'<option value="'+esc(val)+'"'+(val===sel?' selected':'')+'>'+esc(name)+'</option>';
   function filterRow(label,kind,values,sel,available) {
@@ -274,7 +291,7 @@
     }
     function controls() {
       const available=index.modeIndex.patches[patch(version)]?.modes || [];
-      const offered=Object.fromEntries(Object.entries(modes).filter(([id])=>id!=='classic' || available.includes(id)));
+      const offered=modes;
       return '<header class="ib-controls"><div class="ib-toolbar"><div class="ib-identity"><h3>装备图鉴</h3><span class="ib-total" title="本版全部模式的玩家装备、道具与升级形态">'+[...items.values()].filter(i=>i.catalogue).length+'</span></div>'+
         '<label class="ib-search"><span class="sr-only">搜索装备</span><input type="search" data-ib-search placeholder="搜索装备、属性、效果…" value="'+esc(filters.query)+'"></label>'+
         '<label class="ib-version"><span class="sr-only">资料版本</span><select data-ib-version>'+versionSelect()+'</select></label>'+filterRow('游戏模式','mode',offered,filters.mode,available)+'</div>'+
@@ -303,13 +320,13 @@
         (filters.mode==='all' || i.modes.includes(filters.mode))&&
         (filters.stage==='all' || (filters.stage==='exclusive'?exclusive(i,filters.mode==='all'?undefined:filters.mode):i.stage===filters.stage))&&
         (filters.attribute==='all' || attributeTags[filters.attribute].some(t=>i.tags.includes(t))));
-      const group=i=>filters.mode==='all'?0:exclusive(i,filters.mode)?0:1;
+      const group=i=>filters.mode==='all'?0:filters.mode==='mayhem'&&i.mayhemAugment?0:exclusive(i,filters.mode)?1:2;
       filtered.sort((a,b)=>group(a)-group(b)||(filters.mode==='all'?0:Number(!!b.reward)-Number(!!a.reward)||Number(!!b.variantOf)-Number(!!a.variantOf))||Number(b.buyable!==false)-Number(a.buyable!==false)||(typeof a.id==='number'&&typeof b.id==='number'?a.id-b.id:String(a.id).localeCompare(String(b.id))));
       visibleIDs=new Set(filtered.map(i=>i.id));
       if(!visibleIDs.has(selected)){selected=filtered[0]?.id??null;selectionHistory=[];}
       book.querySelector('[data-ib-count]').textContent=filtered.length+' 件匹配';
       book.querySelector('[data-ib-hint]').textContent=index.modeIndex.patches[patch(version)]?(filters.mode==='all'?'全部模式资料':(filtered.some(i=>i.exclusivityKnown)?'专属优先':'模式装备')+' · '+patchLabel(version)):'早期版本：全部历史装备仍可浏览，暂无模式分类';
-      book.querySelector('[data-ib-results]').innerHTML=filtered.length?filtered.map((i,n)=>(filters.mode!=='all' && (!n || group(filtered[n-1])!==group(i))?'<h4 class="ib-section-title">'+(exclusive(i,filters.mode)?modes[filters.mode]+'专属':i.exclusivityKnown?'共用装备':modes[filters.mode]+'可用装备')+'</h4>':'')+tile(i,version,selected)).join(''):empty('没有找到装备，试试其他关键词或筛选。');
+      book.querySelector('[data-ib-results]').innerHTML=filtered.length?filtered.map((i,n)=>(filters.mode!=='all' && (!n || group(filtered[n-1])!==group(i))?'<h4 class="ib-section-title">'+(filters.mode==='mayhem'&&i.mayhemAugment?'海克斯任务与升级':exclusive(i,filters.mode)?modes[filters.mode]+'专属':i.exclusivityKnown?'共用装备':modes[filters.mode]+'可用装备')+'</h4>':'')+tile(i,version,selected)).join(''):empty('没有找到装备，试试其他关键词或筛选。');
       book.querySelector('.ib-grid-scroll').scrollTop=0;updateSelection();
     }
     function layout() {

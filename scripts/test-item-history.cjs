@@ -121,12 +121,28 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     assert(!labels.some(label=>/\b(?:25|16)\./.test(label)),'2025 uses 15, 2026 uses 26 in display labels');
     assert((await select.locator('optgroup').evaluateAll(xs=>xs.map(x=>x.label))).some(label=>label.includes('26 系列')));
     for(const id of [1500,1502,1511,2001,2007,7050,2403,3117,4636])assert.equal(await book.locator('.ib-card[data-ib-item="'+id+'"]').count(),0,'internal/retired record must not be player equipment: '+id);
+    assert.equal(await book.locator('[data-ib-mode="classic"]').count(),0,'classic Mayhem is removed from equipment navigation');
     await search.fill('虚空献祭');await chosen(223069);
+    assert.equal(await book.locator('.ib-card .ib-card-scope').innerText(),'斗魂 / 海斗');
+    assert.equal(await tree.locator('[data-ib-augment]').getAttribute('data-ib-augment'),'1361');
+    assert.match(await tree.innerText(),/先获得海克斯.*艾卡西亚的陷落/s);
+    assert.match(await tree.locator('[data-ib-augment] img').getAttribute('src'),/^\/game-assets\/mayhem\/icon-/);
     assert.match(await detail.locator('.ib-meta').innerText(),/成装/);
     assert.match(await detail.locator('.ib-meta').innerText(),/任务奖励/);
     assert.match(await detail.innerText(),/艾卡西亚的陷落/);
     for(const id of [3068,6664])assert(await tree.locator('[data-ib-open="'+id+'"]').isVisible());
     assert.match(await book.locator('.ib-money').innerText(),/装备价值/);
+    await search.fill('金铲铲');await chosen(994403);
+    assert.match(await book.locator('.ib-card .ib-card-scope').innerText(),/海斗版.*斗魂.*海斗/);
+    assert.equal(await tree.locator('[data-ib-augment]').getAttribute('data-ib-augment'),'1154');
+    assert.match(await tree.innerText(),/海牛阿福的勇士/);
+    await search.fill('228002');await chosen(228002);
+    assert.equal(await book.locator('.ib-card[data-ib-item="228002"] .ib-card-scope').innerText(),'斗魂 / 海斗');
+    assert.equal(await tree.locator('[data-ib-augment]').getAttribute('data-ib-augment'),'1156');
+    for(const id of [3089,3157])assert(await tree.locator('[data-ib-open="'+id+'"]').isVisible());
+    await mode('arena');assert.equal(await tree.locator('[data-ib-augment]').count(),0,'Mayhem quest must not leak into Arena');
+    assert.equal(await tree.locator('[data-ib-open="3089"]').count(),0,'no Mayhem ingredients in Arena');
+    await mode('mayhem');
     await search.fill('嘉文一世之靴');await chosen(1111);assert.match(await detail.locator('.ib-meta').innerText(),/成装/);assert.match(await detail.innerText(),/王中王/);
     await search.fill('');
     assert.equal(await book.locator('.ib-fold,[data-ib-page],[data-ib-lane]').count(),0);
@@ -170,10 +186,11 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     await book.locator('[data-ib-stage="exclusive"]').click();assert.equal(await book.locator('.ib-card').count(),1);
     await search.fill('无尽之刃');assert.equal(await book.locator('.ib-card').count(),1,'base item must not enter the exclusive filter');
     await book.locator('[data-ib-stage="all"]').click();await mode('all');await search.fill('');
+    assert.equal(await book.locator('.ib-card[data-ib-item="773074"]').count(),0,'classic-only items are absent from all equipment');
     const currentAtlas=read(path.join(web,'ui/atlas-data/16.23.1/items.json'));
     const listed=new Set(await book.locator('.ib-card').evaluateAll(cards=>cards.map(c=>Number(c.dataset.ibItem))));
     const sharedNames=new Map();
-    for(const row of currentAtlas){if(!listed.has(row.id))continue;const active=currentModes.grants?.[row.id]?.modes||Object.entries(currentModes.modes).filter(([,ids])=>ids.includes(row.id)).map(([m])=>m);if(!active.length)continue;const family=sharedNames.get(row.name)||new Set();active.forEach(m=>family.add(m));sharedNames.set(row.name,family);}
+    for(const row of currentAtlas){if(!listed.has(row.id))continue;const active=(currentModes.grants?.[row.id]?.modes||Object.entries(currentModes.modes).filter(([,ids])=>ids.includes(row.id)).map(([m])=>m)).filter(m=>m!=='classic');if(!active.length)continue;const family=sharedNames.get(row.name)||new Set();active.forEach(m=>family.add(m));sharedNames.set(row.name,family);}
     const sharedIDs=currentAtlas.filter(row=>listed.has(row.id)&&sharedNames.get(row.name)?.size>1&&Object.values(currentModes.modes).some(ids=>ids.includes(row.id))).map(row=>String(row.id));
     const scopes=await book.locator('.ib-card').evaluateAll(cards=>Object.fromEntries(cards.map(c=>[c.dataset.ibItem,c.querySelector('.ib-card-scope')?.textContent||''])));
     for(const id of sharedIDs){assert(scopes[id],'visible mode label for '+id);assert.doesNotMatch(scopes[id],/专属/,'same-name mode variants are not exclusive: '+id);}
@@ -196,6 +213,8 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     await search.fill('无尽之刃');
     assert.equal(await book.locator('.ib-card').first().getAttribute('data-ib-item'),'mayhem-1336-3031');
     await chosen('mayhem-1336-3031');assert.match(await detail.innerText(),/海克斯升级/);
+    assert.equal(await tree.locator('[data-ib-augment]').getAttribute('data-ib-augment'),'1336');
+    assert.match(await tree.innerText(),/升级：无尽之刃/);
     await tree.locator('[data-ib-open="3031"]').click();await chosen(3031);
     assert(await book.locator('.ib-outcomes [data-ib-open="mayhem-1336-3031"]').isVisible());
     await mode('arena');assert.equal(await book.locator('.ib-card').count(),1);await chosen(223031);

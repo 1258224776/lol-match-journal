@@ -213,12 +213,14 @@ def load_upgrades(patch, archive, offline=False):
     for augment_id, bases in UPGRADES.items():
         card = active.get(augment_id)
         if card:
-            upgrades.append({'augment': augment_id, 'name': card['name'], 'text': card['description'], 'bases': bases})
+            upgrades.append({'augment': augment_id, 'name': card['name'], 'text': card['description'], 'bases': bases,
+                             'icon': card.get('icon', ''), 'rarity': card.get('rarity', '')})
     rewards = {}
     for item_id, rule in REWARDS.items():
         card = active.get(rule['augment'])
         if card:
-            rewards[str(item_id)] = {**rule, 'name': card['name'], 'text': card['description']}
+            rewards[str(item_id)] = {**rule, 'name': card['name'], 'text': card['description'],
+                                    'icon': card.get('icon', ''), 'rarity': card.get('rarity', '')}
     return upgrades, rewards
 
 
