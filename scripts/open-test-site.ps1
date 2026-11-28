@@ -13,7 +13,7 @@ function ConvertTo-NativeArgument([string]$Value) {
 
 function Get-RecordedTunnel($Record, [string]$ExpectedPath) {
     if ($null -eq $Record -or $Record.version -ne 1 -or $Record.purpose -ne 'hextech-test-site' -or
-        $Record.remote -ne 'haidou-tunnel@101.133.130.1' -or
+        $Record.remote -ne 'haidou-tunnel@43.156.179.215' -or
         $Record.forward -ne '127.0.0.1:18080:127.0.0.1:18080' -or
         -not [string]::Equals([string]$Record.executable, $ExpectedPath, [StringComparison]::OrdinalIgnoreCase)) {
         return $null
@@ -144,7 +144,7 @@ try {
             '-o', 'ConnectionAttempts=1',
             '-o', 'UpdateHostKeys=no',
             '-o', 'GatewayPorts=no',
-            'haidou-tunnel@101.133.130.1'
+            'haidou-tunnel@43.156.179.215'
         )
         $argumentLine = ($sshArguments | ForEach-Object { ConvertTo-NativeArgument $_ }) -join ' '
         $recordedProcess = Start-Process -FilePath $sshPath -ArgumentList $argumentLine -WindowStyle Hidden -PassThru
@@ -155,7 +155,7 @@ try {
             process_id = $recordedProcess.Id
             executable = $sshPath
             started_utc_ticks = $recordedProcess.StartTime.ToUniversalTime().Ticks.ToString()
-            remote = 'haidou-tunnel@101.133.130.1'
+            remote = 'haidou-tunnel@43.156.179.215'
             forward = '127.0.0.1:18080:127.0.0.1:18080'
         }
         $createdRecord | ConvertTo-Json | Set-Content -LiteralPath $statePath -Encoding UTF8

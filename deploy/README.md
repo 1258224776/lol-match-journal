@@ -1,7 +1,7 @@
 # 云端基础设施
 
 部署目录为服务器 `/opt/lol`。本目录保存无密钥配置，适用于 Linux amd64。
-当前部署 Nginx、Go 后端 v2、PostgreSQL 和 Redis。Windows 同步器通过本机入口上传战绩，后端按绑定账号保存游戏库存与好友快照。
+当前目标为腾讯云新加坡，迁移和回退步骤见 [迁移记录](../docs/tencent-migration.md)。部署 Nginx、Go 后端 v2、PostgreSQL 和 Redis。Windows 同步器通过本机入口上传战绩，后端按绑定账号保存游戏库存与好友快照。
 
 ## 固定版本与资源预算
 
@@ -10,12 +10,12 @@
 | PostgreSQL | 17.12 Alpine | 384MiB | shared_buffers 96MiB，30 连接，work_mem 2MiB |
 | Redis | 7.4.12 Alpine | 128MiB | maxmemory 64MiB，noeviction，需密码 |
 | Nginx | 1.30.8 Alpine | 64MiB | 单 worker，非 root 运行，只读根文件系统 |
-| Go 后端 | lol-backend:0.2 | 128MiB | 本地静态编译，scratch 镜像，非 root，GOMEMLIMIT 96MiB |
+| Go 后端 | lol-backend:0.18 | 128MiB | 本地静态编译，scratch 镜像，非 root，GOMEMLIMIT 96MiB |
 
 总容器内存上限 704MiB，不代表实际常驻内存；真实业务负载仍需压测。
-服务器保留原有 4GiB Swap；不安装编译器、Node.js、VS Code Server。
+腾讯云服务器保留镜像预设的约 2GiB Swap；阿里云旧环境保留 4GiB。不安装编译器、Node.js、VS Code Server。
 
-镜像通过 docker.m.daocloud.io 下载，按 Docker 官方 repo-info 发布的 linux/amd64 manifest SHA-256 锁定，并核对下载后的 manifest 摘要与架构。
+新加坡环境直接从 Docker Hub 下载，沿用原部署的固定摘要。镜像按 Docker 官方 repo-info 发布的 linux/amd64 manifest SHA-256 锁定，并核对下载后的 manifest 摘要与架构。
 参考：[PostgreSQL](https://raw.githubusercontent.com/docker-library/repo-info/master/repos/postgres/remote/17-alpine.md)、[Redis](https://raw.githubusercontent.com/docker-library/repo-info/master/repos/redis/remote/7.4-alpine.md)、[Nginx](https://raw.githubusercontent.com/docker-library/repo-info/master/repos/nginx/remote/stable-alpine.md)。
 升级时需要重新核对版本、摘要并运行验证，不能只改成 latest。
 
@@ -28,7 +28,7 @@
 - 应用数据库为 `lol`，应用账号为 `lol_app`，不是超级用户，没有创建角色、创建数据库权限。
 - 数据库/Redis 密码和 `api_token` 文件位于服务器 `/opt/lol/secrets/`，目录权限 0700，凭据不进入项目 Git。
 - 文件在受保护目录内为 0444，以供容器内不同 UID 通过只读 secret 挂载读取；宿主机普通用户不能遍历 secrets 目录。
-- 阿里云安全组只放行 TCP 22、80、443，并保留 ICMP。443 仅预留，尚未配置 TLS 监听和证书。
+- 腾讯云入站当前开放 TCP 22、80 与 ICMP；正式 HTTPS 上线时再配置 443 及证书。阿里云旧环境原先还预留了 443。
 - 主机 UFW 保持原状态；公网边界由安全组控制，数据库同时通过不发布端口和内部网络隔离。
 
 Redis 当前保存登录/同步会话、一次性票据、短期进度和限流，关闭持久化；容器重建会清空 Redis，需要重新登录或重新开始同步。持久业务与任务存 PostgreSQL。
@@ -82,10 +82,10 @@ Docker 日志每容器限制为 10MiB × 3 文件；journald 限制持久日志 
 
 ## SSH 隧道访问
 
-在 Windows 用已有服务器 SSH 凭据建立隧道（用户名按实际情况调整）：
+在本机项目目录运行已配置密钥和服务器主机校验的入口脚本：
 
 ```powershell
-ssh -N -L 127.0.0.1:18080:127.0.0.1:18080 root@101.133.130.1
+& '.\scripts\open-test-site.ps1'
 ```
 
 网页使用 v2 API，基址为 `http://127.0.0.1:18080/api/v2`。管理员凭据保存在服务端。接口接入见 [后端文档](../docs/backend-v2.md)。
@@ -100,7 +100,7 @@ Windows 执行 `scripts/build.ps1` 后上传静态二进制。Dockerfile 的 FRO
 
 ## 后续接入
 
-Windows 一次性同步器与网页账号、绑定和同步流程已接通，上传使用短期同步会话。当前镜像为 `lol-backend:0.10`。游戏素材在 `web/game-assets`，Nginx 为 JSON、JS 和 CSS 启用 gzip。
+Windows 一次性同步器与网页账号、绑定和同步流程已接通，上传使用短期同步会话。当前镜像为 `lol-backend:0.18`。游戏素材在 `web/game-assets`，Nginx 为 JSON、JS 和 CSS 启用 gzip。
 
 国服公告由 `deploy/systemd/haidou-announcements.timer` 每 15 分钟检查一次。将 `tools/haidou-data` 模块内的 `./cmd/haidou-data` 构建为 Linux 程序并安装到 `/opt/lol/tools/haidou-data`。创建归 `haidou-data` 系统用户所有的 `/opt/lol/web/data-catalog/announcements`，将同名 service 与 timer 安装到 `/etc/systemd/system/`，再执行 `systemctl daemon-reload` 和 `systemctl enable --now haidou-announcements.timer`。首次可用 `systemctl start haidou-announcements.service` 回填。通过 `journalctl -u haidou-announcements.service` 检查最近一次结果。
 

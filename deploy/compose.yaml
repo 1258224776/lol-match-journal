@@ -7,7 +7,7 @@ x-logging: &logging
 
 services:
   nginx:
-    image: docker.m.daocloud.io/library/nginx@sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5
+    image: docker.io/library/nginx@sha256:0616b208d25086f7a903e993626c56193787307fec4423bf7d3ce77194d2b1c5
     restart: unless-stopped
     mem_limit: 64m
     memswap_limit: 96m
@@ -72,7 +72,7 @@ services:
     logging: *logging
 
   postgres:
-    image: docker.m.daocloud.io/library/postgres@sha256:e80acae3f1109e8e4533618b594918936f2858c63afc7204c4773148a673add8
+    image: docker.io/library/postgres@sha256:e80acae3f1109e8e4533618b594918936f2858c63afc7204c4773148a673add8
     restart: unless-stopped
     mem_limit: 384m
     memswap_limit: 512m
@@ -103,7 +103,7 @@ services:
     logging: *logging
 
   redis:
-    image: docker.m.daocloud.io/library/redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
+    image: docker.io/library/redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
     restart: unless-stopped
     mem_limit: 128m
     memswap_limit: 192m
