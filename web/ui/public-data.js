@@ -1,7 +1,7 @@
 /* Read-only public snapshots. No player credentials or third-party requests. */
 (() => {
   'use strict';
-  let index = null, indexRequest = null, current = null;
+  let index = null, indexRequest = null, historyRequest = null, current = null;
   const bundles = new Map(), requests = new Map();
   const pathPattern = /^snapshots\/[a-f0-9]{64}\.json$/;
   async function json(path, limit, hash) {
@@ -27,10 +27,25 @@
       return index;
     }).catch(error=>{indexRequest=null;throw error;}));
   }
-  async function read(entry) {
+  function historyCatalog() {
+    return historyRequest || (historyRequest = json('history/index.json',2*1024*1024).then(value=>{
+      if(value.schema !== 'haidou-data-history/v1' || !Array.isArray(value.snapshots)) throw Error('历史统计目录格式不支持。');
+      if(value.snapshots.some(e=>!validEntry(e)||!/^\d+\.\d+$/.test(e.game_patch)||e.ruleset!=='normal')) throw Error('历史统计版本无效。');
+      return value;
+    }).catch(error=>{historyRequest=null;throw error;}));
+  }
+  async function communitySnapshot(patch) {
+    const manifest=await historyCatalog();
+    const entry=manifest.snapshots.find(e=>e.game_patch===patch);
+    if(!entry)return null;
+    const value=await read(entry,'history/');
+    if(value.community?.game_patch!==patch||value.community?.ruleset!==entry.ruleset) throw Error('历史统计范围不一致。');
+    return value;
+  }
+  async function read(entry,prefix='') {
     if(bundles.has(entry.sha256)) return bundles.get(entry.sha256);
     if(requests.has(entry.sha256)) return requests.get(entry.sha256);
-    const request = json(entry.file,40*1024*1024,entry.sha256).then(value=>{
+    const request = json(prefix+entry.file,40*1024*1024,entry.sha256).then(value=>{
       if(value.schema !== 'haidou-data/v1' || !value.catalogue || !value.official || !Array.isArray(value.patches)) throw Error('资料快照格式不支持。');
       if(entry.game_patch && value.game_patch !== entry.game_patch) throw Error('资料目录与快照版本不一致。');
       bundles.set(entry.sha256,value);return value;
@@ -57,5 +72,5 @@
     const fetchedAt=bundle?.sources?.[a?.provenance?.source_id]?.fetched_at||bundle?.generated_at||'';
     return a?{...a,sourcePatch,fetchedAt,fallback:!sourcePatch||!!normalized&&normalized!==sourcePatch}:null;
   }
-  window.PublicData=Object.freeze({ready,snapshot,augment,catalog,refresh(){indexRequest=null;return ready();}});
+  window.PublicData=Object.freeze({ready,snapshot,augment,catalog,historyCatalog,communitySnapshot,refresh(){indexRequest=null;historyRequest=null;return ready();}});
 })();

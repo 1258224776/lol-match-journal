@@ -20,11 +20,14 @@ func main() {
 	}
 }
 func run(args []string) error {
+	if len(args) > 0 && args[0] == "history" {
+		return history(args[1:])
+	}
 	if len(args) > 0 && args[0] == "announcements" {
 		return announcements(args[1:])
 	}
 	if len(args) == 0 || args[0] != "update" {
-		return fmt.Errorf("usage: haidou-data update -out DIRECTORY [-min-patch 15.21] [-aramhex] | announcements -out DIRECTORY [-full]")
+		return fmt.Errorf("usage: haidou-data update -out DIRECTORY [-min-patch 15.21] [-aramhex] | history -out DIRECTORY | announcements -out DIRECTORY [-full]")
 	}
 	c := data.DefaultConfig()
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
@@ -61,6 +64,31 @@ func run(args []string) error {
 		return e
 	}
 	return json.NewEncoder(os.Stdout).Encode(idx)
+}
+
+func history(args []string) error {
+	f := data.NewFetcher()
+	fs := flag.NewFlagSet("history", flag.ContinueOnError)
+	out := fs.String("out", "data-catalog/history", "community history directory (separate from current snapshots)")
+	deadline := fs.Duration("deadline", 15*time.Minute, "overall history deadline")
+	fs.DurationVar(&f.Timeout, "request-timeout", 90*time.Second, "per-request timeout")
+	fs.DurationVar(&f.MinInterval, "interval", 500*time.Millisecond, "minimum request interval")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 || *deadline <= 0 || *deadline > time.Hour || f.MinInterval < 100*time.Millisecond {
+		return fmt.Errorf("invalid history arguments")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(ctx, *deadline)
+	defer cancel()
+	idx, err := data.RefreshHistory(ctx, *out, f, func(s string) { fmt.Fprintln(os.Stderr, s) })
+	if err != nil {
+		return err
+	}
+	fmt.Printf("%d verified historical versions saved to %s\n", len(idx.Snapshots), *out)
+	return nil
 }
 
 func announcements(args []string) error {

@@ -17,7 +17,7 @@ of this software. Icon URLs are retained; artwork is not bundled.
 - https://www.riotgames.com/en/legal
 - https://developer.riotgames.com/docs/lol
 
-## AramHex (explicitly opt in with `-aramhex`)
+## AramHex (explicitly opt in with `-aramhex` or the `history` command)
 
 Source and attribution: **czgreat / AramHex**, https://github.com/czgreat/aramhex-data
 
@@ -33,6 +33,10 @@ the output. This is a sample of Chinese-server matches, not official complete
 server coverage. Noncommercial restrictions apply independently of the code's
 MIT license. Core builds may originate in an older patch; each row records the
 actual patch from upstream component metadata.
+
+Historical aggregate augment rates are an additional transformation: sum each
+augment's wins and end-of-game holder counts across heroes, then divide. They
+are neither official full-server rates nor an average of hero percentages.
 
 Do not place downloaded snapshots, caches, artwork or third-party data in a
 code-only release under the code license. `.local-data/` and `dist/` are ignored.

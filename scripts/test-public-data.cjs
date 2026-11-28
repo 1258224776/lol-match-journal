@@ -22,6 +22,7 @@ const account={id:'public-fixture-account',puuid:'public-fixture-player',platfor
   if(p==='/data-catalog/announcements/patches.json')return route.fulfill({json:{'16.23':'26.23','16.22':'26.22','15.21':'25.21'}});
   if(p==='/public-stats/snapshot.json')return route.fulfill({json:{source:'AramHex 测试来源',patch:'16.23',mode_label:'常规',snapshot_at:'2026-11-26T09:00:00+08:00',matches:500,rows:[[14,1001,45,25],[136,1001,5,5]]}});
   if(p==='/data-catalog/index.json')return route.fulfill(fail?{status:503,body:''}:{json:currentIndex});
+  if(p==='/data-catalog/history/index.json')return route.fulfill({status:404,body:''});
   if(p.startsWith('/data-catalog/snapshots/'))return route.fulfill({body:tamper?Buffer.from(currentBytes.toString().replace('53.99','99.99')):currentBytes,contentType:'application/json'});
   if(p.startsWith('/api/v2/')){
    let d;if(p.endsWith('/auth/me'))d={user_id:'fixture',csrf:'fixture'};else if(p.endsWith('/accounts'))d={items:[account]};else if(p.endsWith('/patches'))d={items:['16.23']};else if(p.endsWith('/matches'))d={items:[],next_cursor:''};else if(p.endsWith('/profile'))d={games:0,wins:0};else if(p.endsWith('/insights'))d={games:0,companions:[],highlights:{},records:{longest:[],damage:[],taken:[]},heroes:[],unknown_team_games:0};else if(p.endsWith('/augments'))d={items:[{augment_id:1001,games:40,wins:20,win_rate:50,wilson_low:35.2,wilson_high:64.8}],source:'仅供统计参考'};else return route.fulfill({status:404,json:{error:'fixture'}});return route.fulfill({json:d});

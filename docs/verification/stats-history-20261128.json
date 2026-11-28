@@ -1,0 +1,52 @@
+{
+  "versions": [
+    {
+      "client_patch": "16.23",
+      "display_patch": "26.23",
+      "heroes": 173,
+      "augments": 237,
+      "valid_matches": 8401866,
+      "sha256": "9eff6c33fd80c49b4376033ef23e78ed44236e4809906581db2919022e103ed6"
+    },
+    {
+      "client_patch": "16.22",
+      "display_patch": "26.22",
+      "heroes": 173,
+      "augments": 225,
+      "valid_matches": 57823093,
+      "sha256": "50e74f02b5675c641474f935879684d75e2a182b281c10d8c7ef3423404db297"
+    },
+    {
+      "client_patch": "16.21",
+      "display_patch": "26.21",
+      "heroes": 173,
+      "augments": 217,
+      "valid_matches": 42169050,
+      "sha256": "786e2c78e48da6b28b7c4fc9f7cb5551284f2b99c8d0f1e3e402371bade1ae02"
+    },
+    {
+      "client_patch": "16.20",
+      "display_patch": "26.20",
+      "heroes": 173,
+      "augments": 210,
+      "valid_matches": 50570166,
+      "sha256": "b2df316bd2ebb5fde888402acfc85dd1bcf443461705ff390cfa1c16ea05b84a"
+    },
+    {
+      "client_patch": "16.19",
+      "display_patch": "26.19",
+      "heroes": 173,
+      "augments": 211,
+      "valid_matches": 20357328,
+      "sha256": "a67bd6e8c84b9ce108ffece68ae08d3bd21bdc486f5da946ef35711dbe977b6a"
+    }
+  ],
+  "tests": [
+    "Go unit and integrity tests",
+    "go vet",
+    "public data browser regression",
+    "history population and mobile browser regression"
+  ],
+  "source": "https://github.com/czgreat/aramhex-data",
+  "license": "CC BY-NC 4.0"
+}

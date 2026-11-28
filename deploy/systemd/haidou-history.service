@@ -1,0 +1,26 @@
+[Unit]
+Description=Refresh versioned Mayhem community statistics
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=haidou-data
+Group=haidou-data
+WorkingDirectory=/opt/lol
+ExecStart=/opt/lol/tools/haidou-history history -out /opt/lol/web/data-catalog/history -deadline 15m -request-timeout 90s -interval 500ms
+TimeoutStartSec=16min
+MemoryMax=192M
+CPUQuota=40%
+TasksMax=24
+Environment=GOMEMLIMIT=128MiB
+Environment=GOGC=75
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/lol/web/data-catalog/history
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+UMask=0022
+StandardOutput=journal
+StandardError=journal

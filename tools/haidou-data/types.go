@@ -124,6 +124,8 @@ type Patch struct {
 	Provenance   Provenance     `json:"provenance"`
 }
 type Community struct {
+	Augments         []CommunityRate            `json:"augments,omitempty"`
+	Matches          int64                      `json:"matches,omitempty"`
 	Source           string                     `json:"source"`
 	License          string                     `json:"license"`
 	GamePatch        string                     `json:"game_patch"`

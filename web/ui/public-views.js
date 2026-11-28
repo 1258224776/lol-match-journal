@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const U=window.GameUI, esc=U.esc, fmt=U.fmt;
-  const state={section:'leaderboard',tab:'overall',hero:'14',patch:'latest',notePatch:'',noteMajor:'',rarity:'all',search:'',sort:'win_rate',min:'100'};
+  const state={section:'leaderboard',tab:'overall',hero:'14',patch:'latest',source:'auto',notePatch:'',noteMajor:'',rarity:'all',search:'',sort:'win_rate',min:'100'};
   let generation=0, requestedHero=0, routeQuery='', exactAugment='';
   const patchName=p=>window.PatchLabels?.name(p)||p;
   const majorName=p=>window.PatchLabels?.major(p)||p;
@@ -22,12 +22,14 @@
   function statsPeriod(stats,community){
     const parts=[];
     if(community){
+      parts.push('社区样本');
       parts.push(`国服${stats.regions?.length?' '+stats.regions.length+' 个大区':'样本'}`);
       if(stats.ruleset)parts.push(stats.ruleset==='normal'?'常规规则':stats.ruleset);
+      if(stats.matches)parts.push(fmt(stats.matches)+' 场有效对局');
       if(stats.window_start&&stats.window_end)parts.push(`北京时间 ${beijingTime(stats.window_start)} 至 ${beijingTime(stats.window_end)}`);
       else if(stats.snapshot_at)parts.push('截至 '+beijingTime(stats.snapshot_at)+'（北京时间）');
       else if(stats.stat_date)parts.push('统计日期 '+stats.stat_date);
-    }else if(stats.stat_date)parts.push('统计日期 '+stats.stat_date);
+    }else if(stats.stat_date)parts.push('公开整体榜','统计日期 '+stats.stat_date);
     if(stats.game_patch)parts.push(`版本 ${patchName(stats.game_patch)}${stats.patch_inferred?'（按日期推定）':''}`);
     return parts.length?`<div class="public-period">${parts.map(esc).join(' · ')}</div>`:'';
   }
@@ -35,21 +37,21 @@
     const effect=esc(U.description(window.MayhemEras?.augment(id,b.game_patch)||b.catalogue.augments?.[id]));
     return `<div class="public-augment">${U.tile('augment',id,b.game_patch)}<div><strong>${esc(title(b,'augments',id))}</strong><small>${esc(tierName(rarity(b,id)))} · #${esc(id)}</small>${expanded?`<p>${effect}</p>`:`<details><summary>强化效果</summary><p>${effect}</p></details>`}</div></div>`;
   }
-  function controls(b,idx){
-    const patches=[...new Set([idx.current,...idx.history].map(x=>x.game_patch).filter(Boolean))].sort(patchSort);
+  function controls(b,idx,history=[]){
+    const patches=[...new Set([idx.current,...idx.history,...history].map(x=>x.game_patch).filter(Boolean))].sort(patchSort);
     if(state.patch!=='latest'&&!patches.includes(state.patch))patches.unshift(state.patch);
-    const hero=state.tab==='hero';
-    return `<div class="public-controls"><label>统计快照<select data-public="patch">${option('latest','最新已保存 · '+(patchName(idx.current.game_patch)||'版本未确认'),state.patch)}${patches.map(p=>option(p,patchName(p)+' 版本',state.patch)).join('')}</select></label>${hero?`<label>选择英雄<select data-public="hero">${heroSelect(b)}</select></label>`:''}${['overall','hero'].includes(state.tab)?`<label>品质<select data-public="rarity">${[['all','全部品质'],['silver','白银'],['gold','黄金'],['prism','棱彩']].map(([v,n])=>option(v,n,state.rarity)).join('')}</select></label><label class="public-search">查找强化<input data-public="search" type="search" placeholder="海克斯名称 / ID" value="${esc(state.search)}"></label>`:''}${['overall','hero'].includes(state.tab)?`<label>排序<select data-public="sort">${[['win_rate','胜率从高到低'],['pick_rate','选取率从高到低'],['id','强化编号']].filter(([v])=>!(state.tab==='hero'&&v==='pick_rate')).map(([v,n])=>option(v,n,state.sort)).join('')}</select></label>`:''}${state.tab==='hero'?`<label>最少样本<select data-public="min">${[1,30,100,1000,10000].map(n=>option(n,n+' 次持有',state.min)).join('')}</select></label>`:''}</div>`;
+    const hero=state.tab==='hero',community=hero||b.statsSource==='community';
+    return `<div class="public-controls"><label>统计版本<select data-public="patch">${option('latest','最新已保存 · '+(patchName(idx.current.game_patch)||'版本未确认'),state.patch)}${patches.map(p=>option(p,patchName(p)+' 版本',state.patch)).join('')}</select></label>${state.tab==='overall'?`<label>统计范围<select data-public="source">${[['auto','自动匹配'],['official','公开整体榜'],['community','社区样本']].map(([v,n])=>option(v,n,state.source)).join('')}</select></label>`:''}${hero?`<label>选择英雄<select data-public="hero">${heroSelect(b)}</select></label>`:''}${['overall','hero'].includes(state.tab)?`<label>品质<select data-public="rarity">${[['all','全部品质'],['silver','白银'],['gold','黄金'],['prism','棱彩']].map(([v,n])=>option(v,n,state.rarity)).join('')}</select></label><label class="public-search">查找强化<input data-public="search" type="search" placeholder="海克斯名称 / ID" value="${esc(state.search)}"></label>`:''}${['overall','hero'].includes(state.tab)?`<label>排序<select data-public="sort">${[['win_rate','胜率从高到低'],['pick_rate','选取率从高到低'],['id','强化编号']].filter(([v])=>!(community&&v==='pick_rate')).map(([v,n])=>option(v,n,state.sort)).join('')}</select></label>`:''}${community?`<label>最少样本<select data-public="min">${[1,30,100,1000,10000].map(n=>option(n,n+' 次持有',state.min)).join('')}</select></label>`:''}</div>`;
   }
   function matches(b,row){const id=row.id,q=state.search.trim().toLowerCase();return !window.MayhemEras?.isRuleSlot?.(id,b.game_patch)&&(state.rarity==='all'||rarity(b,id)===state.rarity)&&(exactAugment?String(id)===exactAugment:(!q||(title(b,'augments',id)+' '+id).toLowerCase().includes(q)));}
   function rates(b){
-    const community=state.tab==='hero',s=community?b.community:b.official;
+    const hero=state.tab==='hero',community=hero||b.statsSource==='community',s=community?b.community:b.official;
     if(!s)return '<div class="public-empty"><h3>英雄细分统计尚未就绪</h3><p>可以先查看整体胜率，或选择其他版本。</p></div>';
     if(s.game_patch!==b.game_patch)return `<div class="public-empty"><h3>本版本没有对应统计</h3><p>请选择已有统计的版本 ${esc(patchName(s.game_patch)||'')}。</p></div>`;
-    const all=arr(community?s.champion_augments?.[state.hero]:s.augments).filter(x=>!x.provenance?.game_patch||x.provenance.game_patch===b.game_patch);
+    const all=arr(hero?s.champion_augments?.[state.hero]:s.augments).filter(x=>!x.provenance?.game_patch||x.provenance.game_patch===b.game_patch);
     const rows=all.filter(x=>matches(b,x)&&(!community||typeof x.games==='number'&&x.games>=Number(state.min))).sort((a,b)=>state.sort==='id'?a.id-b.id:(b[state.sort]??-1)-(a[state.sort]??-1)||a.id-b.id);
     const best=rows.find(x=>typeof x.win_rate==='number');
-    return `${statsPeriod(s,community)}<div class="public-score-strip"><div><small>${community?'CHAMPION / 英雄':'SCOPE / 范围'}</small><strong>${community?esc(heroName(b,state.hero)):'海克斯大乱斗 · 整体榜'}</strong></div><div><small>RESULTS / 符合筛选</small><strong class="num">${rows.length}<em> 项强化</em></strong></div><div><small>${state.sort==='win_rate'?'TOP / 当前最高胜率':'FIRST / 当前排序首项'}</small><strong class="num">${best?rate(best.win_rate):'—'}<em>${best?esc(title(b,'augments',best.id)):''}</em></strong></div></div><div class="public-table-scroll" tabindex="0" aria-label="海克斯胜率表，可横向滚动"><table class="public-table"><thead><tr><th>#</th><th>海克斯强化 / AUGMENT</th><th>观察胜率</th><th>${community?'获胜 / 持有次数':'选取率'}</th>${community?'':'<th>推荐英雄</th>'}</tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="public-rank num">${String(i+1).padStart(2,'0')}</td><td>${augmentCell(b,r.id)}</td><td><strong class="public-rate num">${rate(r.win_rate)}</strong><span class="public-rate-bar"><i style="width:${Math.max(0,Math.min(100,Number(r.win_rate)||0))}%"></i></span></td><td class="num">${community?`${fmt(r.wins)} / ${fmt(r.games)}`:rate(r.pick_rate)}${community&&(r.low_sample||r.games<100)?' <span class="public-chip is-small">小样本</span>':''}</td>${community?'':`<td>${arr(r.recommended_heroes).length?`<div class="public-hero-strip">${r.recommended_heroes.slice(0,4).map(id=>`<button data-public-hero="${esc(id)}" title="查看${esc(heroName(b,id))}搭配">${U.tile('champion',id,b.game_patch)}<span>${esc(heroName(b,id))}</span></button>`).join('')}</div>`:'—'}</td>`}</tr>`).join('')||`<tr><td colspan="${community?4:5}" class="public-empty">暂无符合条件的样本。请调整筛选条件。</td></tr>`}</tbody></table></div>`;
+    return `${statsPeriod(s,community)}<div class="public-score-strip"><div><small>${hero?'CHAMPION / 英雄':'SCOPE / 范围'}</small><strong>${hero?esc(heroName(b,state.hero)):community?'海克斯大乱斗 · 社区整体榜':'海克斯大乱斗 · 整体榜'}</strong></div><div><small>RESULTS / 符合筛选</small><strong class="num">${rows.length}<em> 项强化</em></strong></div><div><small>${state.sort==='win_rate'?'TOP / 当前最高胜率':'FIRST / 当前排序首项'}</small><strong class="num">${best?rate(best.win_rate):'—'}<em>${best?esc(title(b,'augments',best.id)):''}</em></strong></div></div><div class="public-table-scroll" tabindex="0" aria-label="海克斯胜率表，可横向滚动"><table class="public-table"><thead><tr><th>#</th><th>海克斯强化 / AUGMENT</th><th>观察胜率</th><th>${community?'获胜 / 持有次数':'选取率'}</th>${community?'':'<th>推荐英雄</th>'}</tr></thead><tbody>${rows.map((r,i)=>`<tr><td class="public-rank num">${String(i+1).padStart(2,'0')}</td><td>${augmentCell(b,r.id)}</td><td><strong class="public-rate num">${rate(r.win_rate)}</strong><span class="public-rate-bar"><i style="width:${Math.max(0,Math.min(100,Number(r.win_rate)||0))}%"></i></span></td><td class="num">${community?`${fmt(r.wins)} / ${fmt(r.games)}`:rate(r.pick_rate)}${community&&(r.low_sample||r.games<100)?' <span class="public-chip is-small">小样本</span>':''}</td>${community?'':`<td>${arr(r.recommended_heroes).length?`<div class="public-hero-strip">${r.recommended_heroes.slice(0,4).map(id=>`<button data-public-hero="${esc(id)}" title="查看${esc(heroName(b,id))}搭配">${U.tile('champion',id,b.game_patch)}<span>${esc(heroName(b,id))}</span></button>`).join('')}</div>`:'—'}</td>`}</tr>`).join('')||`<tr><td colspan="${community?4:5}" class="public-empty">暂无符合条件的样本。请调整筛选条件。</td></tr>`}</tbody></table></div>`;
   }
   function notes(b){
     const patches=[...b.patches].sort((a,b)=>patchSort(a.patch,b.patch));
@@ -118,7 +120,22 @@
         if(current())target.setAttribute('aria-busy','false');return;
       }
       const latest=await PublicData.ready(),idx=await PublicData.catalog();
-      b=tabID==='notes'?latest:await PublicData.snapshot(state.patch);
+      let history=[];
+      if(['overall','hero'].includes(tabID)){
+        history=(await PublicData.historyCatalog().catch(()=>({snapshots:[]}))).snapshots;
+        if(!current())return;
+        const patch=state.patch==='latest'?idx.current.game_patch:state.patch;
+        const official=await PublicData.snapshot(patch);
+        const hasOfficial=official?.official?.game_patch===patch&&arr(official.official.augments).length>0;
+        const community=tabID==='hero'||state.source==='community'||state.source==='auto'&&!hasOfficial;
+        if(community){
+          b=history.some(e=>e.game_patch===patch)?await PublicData.communitySnapshot(patch):
+            tabID==='hero'&&official?.community?.game_patch===patch?official:null;
+        }else b=hasOfficial?official:null;
+        if(b)b={...b,statsSource:community?'community':'official'};
+        if(community&&state.sort==='pick_rate')state.sort='win_rate';
+        if(b)await window.MayhemEras?.ready();
+      }else b=tabID==='notes'?latest:await PublicData.snapshot(state.patch);
       if(!current())return;
       if(tabID==='personal'){
         body.innerHTML=ctx.account?'<div id="personalPublicView">'+InsightsUI.leaderboardShell()+'</div>':'<div class="public-empty">登录并绑定游戏账号后查看自己的样本。</div>';
@@ -126,9 +143,9 @@
       }else if(tabID==='notes'){
         body.innerHTML=notes(b);
       }else if(b){
-        body.innerHTML=controls(b,idx)+'<div id="publicResults">'+rates(b)+'</div>';
+        body.innerHTML=controls(b,idx,history)+'<div id="publicResults">'+rates(b)+'</div>';
       }else{
-        body.innerHTML=controls(latest,idx)+'<div class="public-empty">此版本暂无统计，请选择其他版本。</div>';
+        body.innerHTML=controls(latest,idx,history)+'<div class="public-empty">此版本暂无统计，请切换统计范围或选择其他版本。</div>';
       }
       target.insertAdjacentHTML('beforeend',`<div class="public-update-line">快照更新 ${esc(new Date((b||latest).generated_at).toLocaleString('zh-CN'))}<button class="text-link" data-public-refresh>检查更新 ↻</button></div>`);
     }catch{

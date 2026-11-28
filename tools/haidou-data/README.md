@@ -41,6 +41,37 @@ example uses a bounded 90 second request timeout for this reason.
 
 ## Files and recovery
 
+### Historical augment win rates
+
+```sh
+haidou-data history -out ./data-catalog/history -request-timeout 90s
+```
+
+This explicit command opts into the noncommercial AramHex source. It discovers
+canonical `patches/<patch>/normal` releases from the upstream index, pins one Git
+commit, and verifies every consumed file's SHA-256 and byte length. Event rules,
+pre-hotfix variants and PBE aliases are excluded. The history index is separate
+from the current Tencent index. As of 2026-11-28, verified coverage is client
+patches **16.19–16.23** (site labels **26.19–26.23**); earlier win-rate releases
+are not invented from current statistics or pick-rate-only sources.
+
+`history/index.json` uses schema `haidou-data-history/v1` and contains newest-first
+`snapshots`, each with the normal Snapshot fields, `ruleset`, and `input_sha256`.
+Each immutable bundle has `community.champion_augments` and `community.augments`:
+the latter sums wins and holder counts across heroes and computes
+`100 * sum(wins) / sum(games)`. It never averages hero percentages. A holder can
+have multiple augments, so these counts are not distinct match counts; `matches`
+is the separate number of valid matches reported by upstream. Pick rates remain
+null. Names, rarities, sample windows, source commit and attribution are stored
+with the same release. The `official` object is empty in these bundles.
+
+Unchanged input manifests reuse existing snapshots; verified downloads in
+`.cache/` can resume an interrupted initial import. Previously saved versions
+remain available when upstream stops listing them. Failed checks leave the
+previous index intact. `.update.lock` rejects concurrent writers; after a forced
+process termination, verify the writer is gone before removing a stale lock.
+The command has a 15-minute overall deadline and bounded request retries.
+
 ### Official announcements
 
 Run the independent announcement monitor from the module directory:

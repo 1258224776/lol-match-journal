@@ -11,6 +11,7 @@ From `tools/haidou-data`:
 go test ./...
 go run ./cmd/haidou-data update -out ../../web/data-catalog -aramhex -request-timeout 90s
 go run ./cmd/haidou-data announcements -out ../../web/data-catalog/announcements
+go run ./cmd/haidou-data history -out ../../web/data-catalog/history
 ```
 
 Omit `-aramhex` to retrieve only Tencent public data. The optional AramHex source
@@ -49,6 +50,30 @@ documented in the standalone README. The statistics command does not import Aren
 or label unsupported joint statistics as win rates. Synthetic tests contain no
 downloaded source payloads. Exclude `.local-data`, `dist`, generated snapshots,
 private history and deployment configuration when preparing a public archive.
+
+## Historical win-rate archive
+
+The independent `history` command verifies canonical AramHex normal-rule releases,
+preserves the source's sample windows and stores aggregate holder win rates and
+hero-specific rates. As verified on 2026-11-28, releases 16.19 through 16.23 are
+available (displayed as 26.19 through 26.23). No 15.x historical win-rate dataset
+has been verified. Tencent's current endpoint ignores old date requests; it is
+not used to backfill historical rates.
+
+The website combines the available version menus but keeps statistical
+populations separate. `自动匹配` uses an exact official snapshot when one exists,
+otherwise the selected version's community snapshot. Users can explicitly select
+`公开整体榜` or `社区样本`. Hero detail always uses its own version's community
+counts. Unknown versions and unavailable populations show an empty state.
+
+`deploy/systemd/haidou-history.service` runs the standalone binary installed as
+`/opt/lol/tools/haidou-history`; its timer checks daily at 08:00 Asia/Shanghai,
+with up to 15 minutes of jitter. It has a separate lock/index from the existing
+current-statistics and announcement jobs. The archive must be writable by
+`haidou-data`; the binary and service units are root-owned. Its 192 MiB cap and
+15-minute deadline bound server resource use. Unchanged datasets reuse content
+hashes and downloaded files. Source licensing and transformation attribution
+appear in the website's consolidated footer notice.
 
 Validated on 2026-11-27: all 16 tests passed, `go vet` passed, and Windows/Linux
 amd64 binaries built. A complete live update with `-aramhex -request-timeout 90s
