@@ -2,7 +2,8 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const root=path.resolve(__dirname,'..'),web=path.join(root,'web'),read=f=>JSON.parse(fs.readFileSync(f));
 const archive=read(path.join(web,'ui/mayhem-archive.json'));
 const identity=c=>c.key||c.id+':'+c.name;
-const all=new Set(),current=new Set(archive.patches['16.23'].cards.map(i=>identity(archive.cards[i])));
+const shown=c=>c.key!=='quest_sneakerhead';
+const all=new Set(),current=new Set(archive.patches['16.23'].cards.map(i=>archive.cards[i]).filter(shown).map(identity));
 for(const [patch,snap] of Object.entries(archive.patches)){
  const source=archive.sources[snap.sources[0]],raw=fs.readFileSync(path.join(root,'tmp/mayhem-source',snap.sources[0]+'.json'));
  assert.equal(crypto.createHash('sha256').update(raw).digest('hex'),source.sha256);
@@ -11,7 +12,7 @@ for(const [patch,snap] of Object.entries(archive.patches)){
  const expected=keys.map(k=>data[k]).filter(c=>!c.AugmentNameId.startsWith('GoH_PentakillAug_')).map(c=>c.AugmentNameId.toLowerCase()).sort();
  const cards=snap.cards.map(i=>archive.cards[i]);assert.deepEqual(cards.map(c=>c.key).sort(),expected,'every listed augment, excluding rule slots, in '+patch);
  assert.equal(new Set(cards.map(c=>c.key)).size,cards.length,'stable identities must be unique within '+patch);
- cards.forEach(c=>all.add(identity(c)));
+ cards.filter(shown).forEach(c=>all.add(identity(c)));
 }
 const {chromium}=require(path.join(root,'tmp/browser/node_modules/playwright'));
 (async()=>{const browser=await chromium.launch({headless:true,executablePath:process.env.LOCALAPPDATA+'/ms-playwright/chromium-1217/chrome-win64/chrome.exe'});try{
@@ -28,8 +29,9 @@ const {chromium}=require(path.join(root,'tmp/browser/node_modules/playwright'));
  });
  await page.goto(origin+'/#/guides/catalog');await page.locator('.ab-card').first().waitFor();
  const cards=page.locator('.ab-card'),search=page.locator('[data-ab-search]');
+ await search.fill('王中王');assert.equal(await cards.count(),0,'explicitly removed augment is absent');await search.fill('');
  assert.match(await page.locator('[data-ab-year="15"]').innerText(),/2025.*15/);
- await page.locator('[data-ab-year="15"]').click();assert.equal(await page.locator('.ab-card').count(),archive.patches['15.24'].cards.length);await page.locator('[data-ab-year="16"]').click();
+ await page.locator('[data-ab-year="15"]').click();assert.equal(await page.locator('.ab-card').count(),archive.patches['15.24'].cards.map(i=>archive.cards[i]).filter(shown).length);await page.locator('[data-ab-year="16"]').click();
  const versions=async()=>{if(!await page.locator('#abVersionPanel').isVisible())await page.locator('[data-ab-toggle]').click();};
  const scope=async value=>{await versions();await page.locator('#abVersionPanel [data-ab-scope="'+value+'"]').click();};
  const patch=async value=>{await versions();await page.locator('[data-ab-phase="'+(Number(value.split('.')[0])<16?'15.21':Number(value.split('.')[1])<3?'15.21':Number(value.split('.')[1])<12?'16.3':Number(value.split('.')[1])<21?'16.12':'16.21')+'"]').click();await page.locator('[data-ab-version="'+value+'"]').click();};
@@ -39,13 +41,14 @@ const {chromium}=require(path.join(root,'tmp/browser/node_modules/playwright'));
  await versions();assert.equal(await page.locator('[data-ab-version]').count(),23);await page.locator('[data-ab-menu-year="15"]').click();assert.equal(await page.locator('[data-ab-version]').count(),4);assert.match(await page.locator('.ab-patch-grid').innerText(),/15\.21/);await page.keyboard.press('Escape');assert.equal(await page.locator('#abVersionPanel').isVisible(),false);
  assert(await page.locator('[data-ab-toggle]').evaluate(el=>el===document.activeElement));
  await scope('all');assert.equal(await cards.count(),all.size,'all historical augments visible without pagination');
+ await search.fill('王中王');assert.equal(await cards.count(),0,'removal applies to historical catalogue too');await search.fill('');
  assert(await page.locator('.ab-list-scroll').evaluate(el=>el.scrollHeight>el.clientHeight));
  assert.equal(await page.locator('[data-era-page]').count(),0);
  await scope('current');assert.equal(await cards.count(),current.size);
- const old=archive.cards.find(c=>!current.has(identity(c)));await search.fill(old.name);assert.equal(await cards.count(),0);
+ const old=archive.cards.find(c=>shown(c)&&!current.has(identity(c)));await search.fill(old.name);assert.equal(await cards.count(),0);
  await scope('all');assert.equal(await search.inputValue(),old.name);assert(await cards.count()>0);
  assert.equal(await cards.first().getAttribute('data-retired'),'true');
- await search.fill('');await patch('15.21');assert.equal(await cards.count(),148);
+ await search.fill('');await patch('15.21');assert.equal(await cards.count(),147);
  assert.match(await page.locator('.ab-history-warning').innerText(),/15\.21/);
  await search.fill('1345');assert.equal(await cards.count(),2,'same ID but distinct augments remain separate');
  await scope('all');await search.fill('');

@@ -143,7 +143,9 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     await mode('arena');assert.equal(await tree.locator('[data-ib-augment]').count(),0,'Mayhem quest must not leak into Arena');
     assert.equal(await tree.locator('[data-ib-open="3089"]').count(),0,'no Mayhem ingredients in Arena');
     await mode('mayhem');
-    await search.fill('嘉文一世之靴');await chosen(1111);assert.match(await detail.locator('.ib-meta').innerText(),/成装/);assert.match(await detail.innerText(),/王中王/);
+    await search.fill('嘉文一世之靴');assert.equal(await book.locator('.ib-card').count(),0,'removed quest reward must not be displayed');
+    await mode('all');assert.equal(await book.locator('.ib-card').count(),0);
+    await mode('mayhem');
     await search.fill('');
     assert.equal(await book.locator('.ib-fold,[data-ib-page],[data-ib-lane]').count(),0);
     assert((await book.locator('.ib-card').count())>180,'full usable equipment list, not first page only');
@@ -152,7 +154,7 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     for(const id of [1111,223069,2001,1502])assert.equal(await book.locator('.ib-card[data-ib-item="'+id+'"]').count(),0);
     await book.locator('[data-ib-stage="all"]').click();
     assert.equal(await book.locator('[data-ib-mode="mayhem"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await book.locator('.ib-card').first().getAttribute('data-ib-item'),'1111','task boots are also prioritized equipment');
+    assert.equal(await book.locator('.ib-card').first().getAttribute('data-ib-item'),'223069','remaining task rewards are prioritized');
     await pick(226668);
     await chosen(226668);
     assert.match(await detail.innerText(),/海斗专属/);

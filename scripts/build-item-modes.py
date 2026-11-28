@@ -48,7 +48,7 @@ UPGRADES = {
     2143: [6610], 2157: [6333], 3150: [4646],
 }
 REWARDS = {
-    1111: {'augment': 1343, 'requires': [3006, 3009, 3158, 3111, 3047, 3020]},
+    # Sneakerhead / Jarvan I's (1343 / 1111) excluded at the site owner's request.
     223069: {'augment': 1361, 'requires': [3068, 6664]},
     226668: {'augment': 2141, 'requires': [3074, 6698, 3748]},
     228002: {'augment': 1156, 'requires': [3089, 3157]},

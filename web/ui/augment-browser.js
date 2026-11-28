@@ -12,6 +12,8 @@
     const patches=Object.keys(archive.patches).sort((a,b)=>rank(a)-rank(b)),items=new Map(),names=new Set();
     for(const p of patches)for(const index of archive.patches[p].cards){
       const c=archive.cards[index],key=c.key||c.id+':'+c.name;
+      // Site-owner removal. Keep source archives and actual match records intact.
+      if(c.key==='quest_sneakerhead')continue;
       if(!items.has(key))items.set(key,{key,revisions:new Map(),terms:[]});
       const item=items.get(key);item.revisions.set(p,c);item.terms.push(c.id,c.name,c.description);
       for(const m of c.description.matchAll(/【([^【】]+)】/g))names.add(m[1]);

@@ -90,6 +90,8 @@
     return prepare(items,entry.v);
   }
   function applyModes(items,data) {
+    // Site-owner removal of Sneakerhead and its reward from the catalogue.
+    items.delete(1111);
     items.modeSources=data?.sources || [];
     const classic=new Set(data?.modes.classic || []);
     const sets=Object.entries(data?.modes || {}).filter(([mode])=>mode!=='classic').map(([mode,ids])=>[mode,new Set(ids)]);
