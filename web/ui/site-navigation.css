@@ -3,6 +3,7 @@ html{scrollbar-gutter:stable}
 :root{--nav-rail:64px;--nav-gutter:88px;--nav-menu:300px}
 .nav-toggle{display:inline-flex;align-items:center;gap:.35rem;flex:none;padding:7px 10px;border:2px solid var(--ink);background:var(--lime);color:var(--ink);box-shadow:3px 3px 0 var(--ink);cursor:pointer}
 .nav-toggle span{font-size:20px;line-height:1}.nav-toggle b{font-size:13px}.nav-toggle:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.nav-mobile-launcher{display:none;position:fixed;left:16px;bottom:84px;z-index:48}
 .nav-page-context{display:none;align-items:center;gap:9px;min-width:0;font-weight:850}.nav-page-context:before{content:'';width:7px;height:20px;background:var(--lime);transform:skew(-15deg)}.nav-page-context small{font:700 10px Barlow,sans-serif;letter-spacing:2px;color:var(--muted)}
 .nav-drawer{position:fixed;inset:12px auto 12px 12px;margin:0;padding:0;width:var(--nav-menu);max-width:calc(100vw - 40px);height:calc(100dvh - 24px);max-height:calc(100dvh - 24px);border:2px solid var(--ink);background:#fff;color:var(--ink);overflow:visible;box-shadow:5px 5px 0 var(--ink)}
 .nav-rail{display:none}
@@ -39,8 +40,10 @@ html{scrollbar-gutter:stable}
  .nav-rail .nav-bottom{padding:10px 6px 12px}.nav-rail .nav-bottom nav{grid-template-columns:1fr;gap:6px}.nav-rail .nav-bottom .nav-entry{min-height:42px;padding:4px 0}.nav-rail .nav-bottom [data-view=about],.nav-rail .nav-bottom [data-admin-entry],.nav-rail .nav-bottom-tools{display:none!important}.nav-rail .nav-bottom .nav-feedback{margin-top:5px;min-height:49px;box-shadow:3px 3px 0 var(--ink);transform:none}.nav-rail .nav-feedback:after{left:10px;width:8px;height:8px;bottom:-6px}
 }
 @media(max-width:999px){
+ .nav-mobile-launcher{display:inline-flex}
  .topbar .desktop-nav{display:none}.topbar-inner{gap:12px;padding-inline:16px}.topbar-controls{margin-left:auto}.nav-toggle b{display:inline}.mobile-nav{grid-template-columns:repeat(6,minmax(0,1fr))}.nav-drawer .nav-entry{min-height:44px}.nav-fold{width:36px;height:36px}
 }
+@media(min-width:768px) and (max-width:999px){.nav-mobile-launcher{bottom:24px}}
 @media(min-width:768px) and (max-width:1250px){
  .topbar{height:auto}.topbar-inner{height:auto;min-height:70px;flex-wrap:wrap;padding-block:12px;row-gap:12px}
  .topbar .desktop-nav{display:flex;order:4;flex:1 0 100%;justify-content:flex-start;gap:6px;margin:0;padding:2px 4px 5px;border-top:1px solid #ddd;padding-top:12px}

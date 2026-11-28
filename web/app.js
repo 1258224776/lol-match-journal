@@ -178,7 +178,6 @@
     $('#sessionButton').setAttribute('aria-label',state.auth==='signed-in'?'我的账号，'+MemberUI.name(state.user):'账号登录');
     document.querySelectorAll('.password-shortcut').forEach(el=>el.hidden=state.auth!=='signed-in');
     $('#sessionButton').dataset.action=state.auth==='signed-in' ? 'account-settings' : 'login';
-    $('#connectionLabel').textContent=state.auth==='checking'?'正在检查登录状态…':state.auth==='signed-in'?'已登录 · 真实战绩资料':state.auth==='error'?'暂时无法连接服务':'登录后查看你的战绩';
     $('#filterBar').hidden=(publicView&&publicTab!=='personal')||state.auth!=='signed-in'||!state.accounts.length;
     $('#filterBar').classList.toggle('collection-filter',wardrobe);
     $('#accountSelect').innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===state.account?' selected':''}>${esc(accountName(a))} · ${esc(a.platform_id)}</option>`).join('');

@@ -31,7 +31,7 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  const horizontalNav=async()=>{
   assert(await topNav.isVisible(),'horizontal navigation must coexist with the sidebar');
   assert(await page.locator('.topbar .brand').isVisible(),'restore the original full brand in the top bar');
-  assert(await page.locator('#navToggle').isVisible(),'keep the original top menu button');
+  assert.equal(await page.locator('.topbar #navToggle,.preview-strip,#connectionLabel').count(),0,'top menu and status strip are removed');
   assert.equal(await topNav.locator('button:visible').count(),6);
   const geometry=await page.locator('.topbar').evaluate(el=>{
    const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
@@ -44,6 +44,8 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
   }
  };
  const rail=async()=>{
+  // ResizeObserver updates the rail offset on the next rendered frame.
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
   assert(await railNav.isVisible());assert((await railNav.boundingBox()).width<80);assert.equal(await drawer.isVisible(),false);
   await horizontalNav();
   assert((await railNav.boundingBox()).y>=(await page.locator('.topbar').boundingBox()).height,'sidebar must start below the full-width top bar');
@@ -60,8 +62,7 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await rail();assert.equal(await railNav.getAttribute('aria-label'),'快捷导航');assert.equal(await drawer.locator('[data-admin-entry]').isVisible(),false);
  const originalHeader=await page.locator('.topbar-inner').evaluate(e=>{const c=getComputedStyle(e),brand=getComputedStyle(e.querySelector('.brand-mark')),nav=getComputedStyle(e.querySelector('.nav-link'));return {maxWidth:c.maxWidth,gap:c.gap,padding:c.padding,brandWidth:brand.width,brandHeight:brand.height,navFont:nav.fontSize,navTransform:nav.transform}});
  assert.deepEqual(originalHeader,{maxWidth:'1536px',gap:'24px',padding:'0px 32px',brandWidth:'51px',brandHeight:'48px',navFont:'13px',navTransform:'matrix(1, 0, -0.176327, 1, 0, 0)'},'desktop header must retain the pre-sidebar geometry and typography');
- assert.match(await page.locator('#navToggle').innerText(),/目录/);
- await page.locator('#navToggle').click();assert(await drawer.evaluate(e=>e.matches(':modal')));await page.keyboard.press('Escape');assert(await page.locator('#navToggle').evaluate(e=>document.activeElement===e));
+
  assert(await railFeedback.isVisible());await noOverflow();assert((await contentRect()).width>1320,'content should keep almost the full viewport');
  await topNav.locator('[data-view=dashboard]').click();await page.locator('.overview-panel').waitFor();
  assert.equal(await topNav.locator('[data-view=dashboard]').getAttribute('aria-current'),'page');
@@ -79,7 +80,7 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await page.screenshot({path:'output/playwright/sidebar-menu-1440.png'});
  for(let i=0;i<22;i++){await page.keyboard.press('Tab');assert(await drawer.evaluate(e=>e.contains(document.activeElement)),'menu focus left drawer');}
  await page.keyboard.press('Escape');await rail();assert.equal(await openMenu.evaluate(e=>e===document.activeElement),true);
- await railFeedback.click();await page.locator('#contentFeedbackForm').waitFor();assert.equal(await railFeedback.getAttribute('aria-current'),'page');assert.equal(await railNav.locator('nav [aria-current=page]').count(),1);
+ await railFeedback.click();await page.locator('[data-feedback-open]').waitFor();assert.equal(await railFeedback.getAttribute('aria-current'),'page');assert.equal(await railNav.locator('nav [aria-current=page]').count(),1);
  await page.setViewportSize({width:1366,height:768});await openMenu.click();await drawer.locator('[data-section-tab=items]').click();await page.locator('.ib-card').first().waitFor();await rail();await noOverflow();
  assert.equal(await railNav.locator('[data-section-tab=heroes]').getAttribute('aria-current'),'page');
  assert.equal(await topNav.locator('[data-view=library]').getAttribute('aria-current'),'page','sidebar navigation must also update the top navigation');
@@ -88,12 +89,12 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await page.reload();await page.locator('.ib-card').first().waitFor();await rail();
  for(const width of [999,820,768]){await page.setViewportSize({width,height:900});await horizontalNav();await noOverflow();assert(await page.locator('#navToggle').isVisible());}
  await page.screenshot({path:'output/playwright/navigation-tablet-768.png'});
- await page.setViewportSize({width:390,height:844});assert.equal(await railNav.isVisible(),false);assert.equal(await drawer.isVisible(),false);await noOverflow();assert.match(await page.locator('#navToggle').innerText(),/目录/);
+ await page.setViewportSize({width:390,height:844});assert.equal(await railNav.isVisible(),false);assert.equal(await drawer.isVisible(),false);await noOverflow();assert.match(await page.locator('#navToggle').innerText(),/导航/);
  assert(await page.locator('.mobile-nav').isVisible(),'phone keeps horizontal shortcuts alongside the navigation menu');
  await page.locator('#navToggle').click();assert(await drawer.evaluate(e=>e.matches(':modal')));await drawer.locator('#largeText').click();assert.equal(await drawer.locator('#largeText').getAttribute('aria-pressed'),'true');
  await page.screenshot({path:'output/playwright/sidebar-mobile-390.png'});
  await page.keyboard.press('Escape');assert.equal(await drawer.isVisible(),false);assert.equal(await page.locator('#navToggle').evaluate(e=>e===document.activeElement),true);await noOverflow();
- await page.locator('#navToggle').click();await feedback.click();await page.locator('#contentFeedbackForm').waitFor();assert.equal(await drawer.isVisible(),false);await noOverflow();
+ await page.locator('#navToggle').click();await feedback.click();await page.locator('[data-feedback-open]').waitFor();assert.equal(await drawer.isVisible(),false);await noOverflow();
  await page.locator('#navToggle').click();await page.mouse.click(360,400);assert.equal(await drawer.isVisible(),false);
  admin=true;await page.reload();await page.locator('#sessionButton.member-session').waitFor();await page.locator('#navToggle').click();assert(await drawer.locator('[data-admin-entry]').isVisible());
  await page.setViewportSize({width:1024,height:768});await rail();await noOverflow();

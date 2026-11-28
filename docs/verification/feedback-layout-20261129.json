@@ -1,0 +1,34 @@
+{
+  "verified_at": "2026-11-29T01:40:00+08:00",
+  "changes": [
+    "Removed the top directory button and the full FRIENDS ONLY / session-status strip",
+    "Retained the side navigation and a separate small-screen menu launcher",
+    "Moved the usage guide shortcut into the footer",
+    "Matched both feedback entry buttons in size and alignment",
+    "Moved the form and own receipts into a dialog with draft retention",
+    "Added balanced project-history and collaboration/contact columns"
+  ],
+  "checks": {
+    "local_browser_tests": ["site-support", "site-navigation", "admin-console", "account-tools", "game-atlas", "item-history"],
+    "live_deployed_assets_with_synthetic_api": ["site-support", "site-navigation"],
+    "backend_http_tests": ["TestAdminConsoleHTTPAuthorizationAndReset", "TestFeedbackHTTPBoundaries", "TestProvisioningAdminAndFirstLoginGate"],
+    "ordinary_user_has_no_admin_entry_or_admin_reads": true,
+    "ordinary_user_admin_http_requests_denied": true,
+    "production_regular_account_available": false,
+    "production_role_check_limitation": "No ordinary user exists in the deployed database. Role denial was verified with isolated browser fixtures and backend HTTP tests, without provisioning or modifying production accounts.",
+    "feedback_retry_key_preserved": true,
+    "feedback_dialog_escape_focus_and_draft": true,
+    "email_link": "mailto:1258224776@qq.com",
+    "desktop_and_mobile_screenshots_reviewed": true,
+    "browser_errors": []
+  },
+  "deployment": {
+    "static_files": 5,
+    "hashes_verified": true,
+    "backup_saved": true,
+    "ready": 200,
+    "backend_not_restarted": true,
+    "database_untouched": true,
+    "asset_cache_version": "feedback-layout-1"
+  }
+}

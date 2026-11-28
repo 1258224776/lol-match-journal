@@ -4,3 +4,29 @@
 @media(max-width:480px){.support-hero{padding:26px 20px}.support-hero h2{font-size:48px}.support-hero-art>b{font-size:100px}.support-hero-art>span{font-size:18px}.support-hero .support-actions{align-items:flex-start;flex-direction:column}.support-start{padding:24px 18px}.support-start li{gap:18px}.support-start h3{font-size:17px}.support-project h2{font-size:29px}.feedback-routing{grid-template-columns:1fr;gap:18px}.feedback-routing>article{padding:22px}.feedback-routing h2{font-size:26px}.feedback-field-grid{grid-template-columns:1fr}.feedback-form{padding:24px 18px}.feedback-form [type=submit]{width:100%}.feedback-login{padding:24px 18px}.feedback-login h2{font-size:25px}.feedback-admin .feedback-record{padding:18px}}
 
 .site-support .btn-lime{color:#111}
+
+/* Two balanced entry cards; writing and receipts share one focused dialog. */
+.feedback-routing>article{display:flex;flex-direction:column;align-items:flex-start;border-width:2px;box-shadow:4px 4px 0 #111;padding:30px 34px}
+.feedback-routing h2{font-size:30px}.feedback-routing p{flex:1;margin-bottom:26px}
+.feedback-routing .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;min-width:228px;padding:12px 20px;font-size:14px;text-decoration:none;white-space:nowrap}
+.feedback-story{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:24px;background:#fff;border:2px solid #111;box-shadow:4px 4px 0 #111;padding:36px 34px}
+.feedback-story>article{min-width:0;display:flex;flex-direction:column;align-items:flex-start;padding-right:12px}
+.feedback-story>article+article{border-left:2px solid #111;padding:0 0 0 30px}
+.feedback-story .eyebrow{color:#666;font-size:10px}.feedback-story h2{font-size:29px;line-height:1.4;margin:18px 0 14px;font-weight:900;letter-spacing:-.5px}
+.feedback-story p{font-size:14px;line-height:1.95;color:#404040;margin:0 0 16px}
+.feedback-story .text-link,.feedback-email{margin-top:auto;display:inline-flex;align-items:center;gap:20px;font-size:14px;font-weight:850;color:#111;text-decoration:none;border-bottom:3px solid #ccff00;padding:8px 0}
+.feedback-email{overflow-wrap:anywhere;max-width:100%;font-size:20px}.feedback-email span{font-size:26px}
+.feedback-dialog{width:760px;max-width:calc(100vw - 32px);max-height:88dvh;border:2px solid #111;box-shadow:6px 6px 0 #111;padding:0;overscroll-behavior:contain}
+.feedback-dialog::backdrop{background:#1118}
+.feedback-dialog-heading{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:20px 28px;background:#111;color:#fff;border-bottom:3px solid #ccff00}
+.feedback-dialog-heading .eyebrow{color:#ccff00}.feedback-dialog-heading h2{font-size:27px;font-weight:900;margin:8px 0 0}.feedback-dialog-heading .close-button{color:#111;background:#fff;font-size:26px;flex:none}
+.feedback-dialog-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:2px solid #111;background:#f2f2ec}
+.feedback-dialog-tabs button{padding:15px;font-size:14px;font-weight:850}.feedback-dialog-tabs button+button{border-left:2px solid #111}.feedback-dialog-tabs .active{background:#ccff00}
+.feedback-dialog .feedback-form,.feedback-dialog .feedback-login,.feedback-dialog .feedback-history{border:0;box-shadow:none;margin:0}
+.feedback-dialog .feedback-form header h2{font-size:27px;margin-top:0}.feedback-dialog .feedback-form header h2 br{display:none}
+.feedback-dialog .feedback-form header .eyebrow{display:none}.feedback-dialog .feedback-form header h2 span{background:transparent;box-shadow:none;padding:0;transform:none}
+.feedback-dialog .feedback-field-grid{margin-top:22px}.feedback-dialog .feedback-history>header{background:#f2f2ec;color:#111}.feedback-dialog .feedback-history .eyebrow{color:#666}
+.support-footer-links .usage-entry{color:inherit;border:0;font-size:inherit;text-decoration:none}
+@media(max-width:1050px){.feedback-routing>article{padding:25px}.feedback-routing h2{font-size:26px}.feedback-story{padding:28px}.feedback-story h2{font-size:25px}.feedback-story>article+article{padding-left:22px}}
+@media(max-width:750px){.feedback-story{grid-template-columns:1fr;gap:24px}.feedback-story>article{padding:0}.feedback-story>article+article{padding:25px 0 0;border-left:0;border-top:2px solid #111}.feedback-routing .btn{min-width:0;width:100%;font-size:13px;padding-inline:10px}.feedback-routing>article{padding:22px}.feedback-dialog-heading{padding:18px 20px}}
+@media(max-width:480px){.feedback-routing{gap:20px}.feedback-routing .btn{font-size:14px}.feedback-story{padding:24px 22px}.feedback-story h2{font-size:25px}.feedback-dialog{max-height:90dvh}.feedback-dialog .feedback-form{padding:24px 18px}.feedback-email{font-size:18px}}

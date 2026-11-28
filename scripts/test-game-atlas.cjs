@@ -58,7 +58,7 @@ const mime = {'.js':'application/javascript','.css':'text/css','.json':'applicat
     await page.locator('[data-atlas-hero="103"]').click();
     await page.locator('.atlas-hero-heading').waitFor();
     finishSessionCheck();
-    await page.waitForFunction(()=>document.querySelector('#connectionLabel').textContent.includes('登录后'));
+    await page.waitForFunction(()=>document.querySelector('#sessionButton').textContent==='账号登录');
     assert(await page.locator('.atlas-hero-heading').isVisible());
     assert.equal(await page.locator('.atlas-ability').count(),5);
     assert.match(await page.locator('.atlas-story').innerText(),/瓦斯塔亚/);
