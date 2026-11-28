@@ -1,5 +1,5 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
-const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.resolve(__dirname,'..'),base='http://localhost:5182';
+const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.resolve(__dirname,'..'),base=process.env.NAVIGATION_ORIGIN||'http://localhost:5182';
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:'C:/Users/admin/AppData/Local/ms-playwright/chromium-1217/chrome-win64/chrome.exe'});
  try{
@@ -9,10 +9,16 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
   const u=new URL(r.request().url()),n=u.pathname;
   if(n.startsWith('/api/v2/')){
    if(n.endsWith('/auth/me'))return r.fulfill({json:{user:{id:'nav-fixture',username:'fixture',nickname:'导航测试员',is_admin:admin},csrf:'fixture'}});
-   if(n.endsWith('/accounts'))return r.fulfill({json:{items:[]}});
+   if(n.endsWith('/accounts'))return r.fulfill({json:{items:[{id:'nav-game-account',platform_id:'HN1',puuid:'nav-player',game_name:'布局测试玩家',tag_line:'TEST'}]}});
+   if(n.endsWith('/patches'))return r.fulfill({json:{items:['16.23','15.24']}});
+   if(n.endsWith('/profile'))return r.fulfill({json:{games:961,wins:456,complete_games:961,champions:[{champion_id:136,games:28,wins:14,decided_games:28}],favorite_champion:{champion_id:136,games:28,wins:14,decided_games:28}}});
+   if(n.endsWith('/matches'))return r.fulfill({json:{items:[{game_id:'FIXTURE:1',champion_id:136,patch:'16.23',game_created_at:'2026-11-28T15:11:00Z',duration_seconds:1200,queue_id:2400,is_win:true,kills:12,deaths:4,assists:25,items:[3006,3031,0,0,0,0,0],payload:{augments:[]},damage_to_champions:12345,data_complete:true}],next_cursor:''}});
+   if(n.endsWith('/insights'))return r.fulfill({json:{games:961,companions:[],highlights:{},records:{longest:[],damage:[],taken:[]},heroes:[]}});
    if(n.endsWith('/feedback'))return r.fulfill({json:{items:[],total:0,page:1,page_size:20}});
    return r.fulfill({status:404,json:{error:'fixture'}});
   }
+  // A live-origin run loads deployed assets while keeping all account APIs synthetic.
+  if(process.env.NAVIGATION_ORIGIN)return r.continue();
   const f=path.resolve(root,'web',n==='/'?'index.html':decodeURIComponent(n).slice(1));
   if(!f.startsWith(path.join(root,'web')+path.sep)||!fs.existsSync(f))return r.fulfill({status:404,body:''});
   return r.fulfill({body:fs.readFileSync(f),contentType:({'.js':'text/javascript','.css':'text/css','.html':'text/html','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2','.webp':'image/webp'})[path.extname(f)]||'application/octet-stream'});
@@ -21,11 +27,28 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  const railNav=page.locator('#navRail'),openMenu=railNav.locator('[data-open-navigation]'),railFeedback=railNav.locator('[data-view=feedback]');
  const noOverflow=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'page width overflow');
  const contentRect=()=>page.locator('#content').boundingBox();
- const rail=async()=>{assert(await railNav.isVisible());assert((await railNav.boundingBox()).width<80);assert.equal(await drawer.isVisible(),false);};
+ const rail=async()=>{
+  assert(await railNav.isVisible());assert((await railNav.boundingBox()).width<80);assert.equal(await drawer.isVisible(),false);
+  const layout=await railNav.evaluate(el=>{
+   const rect=e=>{const r=e.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom}};
+   return {outer:rect(el),sections:[...el.children].map(rect),buttons:[...el.querySelectorAll('button')].filter(b=>b.getClientRects().length).map(rect)};
+  });
+  for(const b of [...layout.sections,...layout.buttons])assert(b.left>=layout.outer.left&&b.right<=layout.outer.right,'rail contents must stay inside its horizontal edges');
+  for(let i=1;i<layout.sections.length;i++)assert(layout.sections[i].top>=layout.sections[i-1].bottom,'rail sections must stack vertically');
+  for(const b of layout.buttons)assert(b.top>=layout.outer.top&&b.bottom<=layout.outer.bottom,'rail buttons must stay within the viewport rail');
+ };
  fs.mkdirSync('output/playwright',{recursive:true});
  await page.goto(base+'/#/about');await page.locator('.support-hero').waitFor();await page.locator('#sessionButton.member-session').waitFor();
  await rail();assert.equal(await railNav.getAttribute('aria-label'),'快捷导航');assert.equal(await drawer.locator('[data-admin-entry]').isVisible(),false);
  assert(await railFeedback.isVisible());await noOverflow();assert((await contentRect()).width>1320,'content should keep almost the full viewport');
+ await railNav.locator('[data-nav-rail][data-view=dashboard]').click();await page.locator('.overview-panel').waitFor();
+ await page.evaluate(()=>window.HextechAssets.ready());await page.waitForFunction(()=>!document.querySelector('.overview-panel').textContent.includes('未知英雄'));
+ for(const width of [1536,1440,1366,1024]){
+  await page.setViewportSize({width,height:900});await rail();await noOverflow();
+  const bounds=await page.locator('.overview-panel').boundingBox();assert(bounds.x>=88&&bounds.x<160&&bounds.x+bounds.width<=width,'signed-in dashboard must fit next to the slim rail');
+ }
+ await page.setViewportSize({width:1440,height:900});await page.screenshot({path:'output/playwright/sidebar-dashboard-1440.png'});
+ await page.goto(base+'/#/about');await page.locator('.support-hero').waitFor();
  await page.screenshot({path:'output/playwright/sidebar-rail-1440.png'});
  const before=await contentRect();await openMenu.click();assert(await drawer.evaluate(e=>e.matches(':modal')));
  const after=await contentRect();assert.equal(after.x,before.x);assert.equal(after.width,before.width,'opening menu must not squeeze content');
@@ -51,6 +74,6 @@ const {chromium}=require('../tmp/browser/node_modules/playwright'),root=path.res
  await page.setViewportSize({width:1440,height:900});await rail();assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('nav-modal-open')),false);
  await page.setViewportSize({width:390,height:844});await page.locator('.usage-entry').click();await page.setViewportSize({width:1440,height:900});await page.keyboard.press('Escape');await page.waitForFunction(()=>!document.querySelector('#usageDialog').open);
  assert.deepEqual(errors,[]);
- console.log('PASS: visible slim rail, menu never squeezes content, route highlighting, fixed feedback, equipment width, modal/Escape/backdrop/focus, resize, other dialogs, permissions, text size and no browser errors');
+ console.log('PASS: rail children contained and vertically stacked, signed-in dashboard fits at 1024/1366/1440/1536, menu never squeezes content, route highlighting, fixed feedback, equipment width, modal/Escape/backdrop/focus, resize, other dialogs, permissions, text size and no browser errors');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

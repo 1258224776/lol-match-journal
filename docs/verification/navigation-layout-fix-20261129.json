@@ -1,0 +1,28 @@
+{
+  "verified_at": "2026-11-29T01:16:00+08:00",
+  "regression": "The persistent rail changed from an open dialog to an aside, but column layout remained conditional on the open attribute. Its children consequently flowed horizontally outside the rail.",
+  "fix": "Set flex-direction: column explicitly on the desktop nav-rail; update the stylesheet cache version to sidebar-4.",
+  "previous_coverage_gap": "The original navigation check measured only the outer rail. It did not check child containment or a populated signed-in dashboard.",
+  "browser_regressions": ["site-navigation", "account-tools", "champion-history"],
+  "new_checks": [
+    "Rail masthead, navigation and footer stack vertically",
+    "All visible buttons and sections stay within rail edges",
+    "Signed-in dashboard fits at 1024, 1366, 1440 and 1536 pixels",
+    "Expanded menu preserves content position and width"
+  ],
+  "live_validation": {
+    "deployed_assets_with_synthetic_account_api": true,
+    "actual_backend_guest_navigation": true,
+    "screenshots_visually_reviewed": true,
+    "browser_errors": []
+  },
+  "deployment": {
+    "static_files": 2,
+    "hashes_verified": true,
+    "backup_saved": true,
+    "backend_not_restarted": true,
+    "ready": 200,
+    "database_untouched": true,
+    "css_cache_version": "sidebar-4"
+  }
+}

@@ -78,7 +78,7 @@ const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(
   await page.selectOption('#majorVersionSelect','all');await page.waitForFunction(()=>document.querySelector('[data-champion-games]')&&!document.querySelector('.champion-game-row'));
   await page.selectOption('#accountSelect',accounts[1].id);await page.waitForFunction(()=>document.querySelector('.champion-history-stats')?.textContent.includes('0'));
   resolve({status:401,json:{error:'old request'}});await page.waitForTimeout(80);
-  assert.equal(await page.locator('#sessionButton').innerText(),'账号设置');
+  assert(await page.locator('#sessionButton.member-session').isVisible(),'stale 401 must preserve the signed-in account entry');
   assert.equal(await page.locator('.champion-game-row').count(),0);
   await page.selectOption('[data-champion-select]','136');await page.locator('.champion-game-row').waitFor();
   assert.equal(queries.at(-1).account_id,accounts[1].id);assert.equal(queries.at(-1).champion_id,'136');
