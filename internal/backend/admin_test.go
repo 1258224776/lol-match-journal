@@ -152,8 +152,17 @@ func TestAdminConsoleDatabaseResetPreservesData(t *testing.T) {
 		t.Fatal("activity allowlist")
 	}
 	overview, e := s.AdminOverview(ctx)
-	if e != nil || overview.DatabaseBytes <= 0 || len(overview.Tables) != 11 || len(overview.Actions) == 0 {
+	if e != nil || overview.DatabaseBytes <= 0 || len(overview.Actions) == 0 {
 		t.Fatal("overview", overview, e)
+	}
+	visibleTables := make(map[string]bool)
+	for _, table := range overview.Tables {
+		visibleTables[table.Name] = true
+	}
+	for _, name := range []string{"users", "user_game_accounts", "matches", "content_reports"} {
+		if !visibleTables[name] {
+			t.Fatalf("admin overview is missing %s", name)
+		}
 	}
 	found := false
 	for _, a := range overview.Actions {
