@@ -1,0 +1,57 @@
+{
+  "deployment": {
+    "installed": 7,
+    "file_hashes_verified": true,
+    "backend_image": "lol-backend:0.16",
+    "checks": {
+      "ready": 200,
+      "private_site": 200,
+      "auth_required": 401,
+      "public_site_closed": 503,
+      "public_api_closed": 426
+    },
+    "database_tests": {
+      "provisioned_account_lifecycle": true,
+      "first_login_gate": true,
+      "database_isolated": true,
+      "admin_reset_preserves_data": true,
+      "admin_no_email_required": true,
+      "admin_authorization": true,
+      "pass": 141,
+      "skipped": 0,
+      "email_atomicity_guess_limit_revocation": true,
+      "remembered_redis_ttl": true
+    },
+    "owner_admin_enabled": true,
+    "owner_password_and_bindings_unchanged": true,
+    "smtp_config_unchanged": true
+  },
+  "owner_reset": {
+    "admin": true,
+    "must_change_password": true,
+    "mandatory_email": false,
+    "game_accounts": 1,
+    "matches": 949,
+    "collections": 1,
+    "data_preserved": true
+  },
+  "owner_login": {
+    "temporary_owner_login": true,
+    "admin_role": true,
+    "password_setup_required": true,
+    "business_apis_gated_until_change": {
+      "admin/overview": 428,
+      "admin/usage": 428,
+      "accounts": 428,
+      "auth/email": 428
+    },
+    "verification_session_logged_out": true
+  },
+  "local_go_test_and_vet": true,
+  "frontend_regressions": [
+    "admin-console",
+    "account-onboarding",
+    "auth-recovery",
+    "account-tools"
+  ]
+}

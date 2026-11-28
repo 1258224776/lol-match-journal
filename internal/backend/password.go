@@ -38,7 +38,7 @@ func VerifyPassword(hash, password string) bool {
 	return verifyPassword(hash, password)
 }
 func verifyUserPassword(user User, password string) bool {
-	if user.MustChangePassword && password == user.Username {
+	if user.MustChangePassword && (user.IsAdmin || password == user.Username) {
 		return verifyPassword(user.PasswordHash, password)
 	}
 	return VerifyPassword(user.PasswordHash, password)

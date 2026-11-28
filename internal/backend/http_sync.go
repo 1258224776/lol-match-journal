@@ -175,6 +175,9 @@ func (h *httpHandler) updateAndRespond(w http.ResponseWriter, r *http.Request, j
 		return
 	}
 	current, e := h.sessions.Job(r.Context(), j.UserID, j.ID)
+	if e == nil && current.State == "completed" {
+		h.recordActivity(r.Context(), j.UserID, j.AuthVersion, "sync")
+	}
 	httpRespond(w, current, e)
 }
 func (h *httpHandler) diff(w http.ResponseWriter, r *http.Request, j SyncJob) {

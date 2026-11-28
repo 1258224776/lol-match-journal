@@ -1,0 +1,7 @@
+{
+  "live_browser_admin_temporary_login": true,
+  "forced_password_step": true,
+  "email_step_absent": true,
+  "logged_out": true,
+  "browser_errors": []
+}

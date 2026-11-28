@@ -47,7 +47,7 @@ func (r *httpRepo) ChangePassword(_ context.Context, id, expected, next string) 
 			u.PasswordHash = next
 			u.AuthVersion++
 			u.MustChangePassword = false
-			u.SetupRequired = u.OnboardingRequired && !u.EmailVerified
+			u.SetupRequired = u.OnboardingRequired && !u.IsAdmin && !u.EmailVerified
 			r.users[name] = u
 			return nil
 		}

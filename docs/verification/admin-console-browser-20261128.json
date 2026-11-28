@@ -1,0 +1,14 @@
+{
+  "synthetic_accounts_only": true,
+  "admin_one_step_no_email": true,
+  "short_initial_password_change": true,
+  "search_and_pagination": true,
+  "reset_current_password_validation": true,
+  "reset_result_and_audit": true,
+  "verified_email_and_matches_retained_in_display": true,
+  "database_rows_and_size": true,
+  "provisioning_from_console": true,
+  "nonadmin_and_guest_no_admin_reads": true,
+  "mobile_no_overflow": true,
+  "browser_errors": []
+}

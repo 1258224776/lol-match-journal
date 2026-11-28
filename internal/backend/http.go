@@ -49,6 +49,9 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	h.registerExtras(mux)
 	mux.HandleFunc("POST /api/v2/admin/invites", func(w http.ResponseWriter, r *http.Request) { httpFail(w, 410, "accounts are issued by administrator") })
 	mux.HandleFunc("GET /api/v2/admin/users", h.browser(false, h.websiteUsers))
+	mux.HandleFunc("GET /api/v2/admin/overview", h.browser(false, h.adminOverview))
+	mux.HandleFunc("GET /api/v2/admin/usage", h.browser(false, h.adminUsage))
+	mux.HandleFunc("POST /api/v2/admin/users/{id}/reset-password", h.browser(true, h.adminResetPassword))
 	mux.HandleFunc("POST /api/v2/admin/users", h.browser(true, h.websiteUsers))
 	mux.HandleFunc("POST /api/v2/auth/register", func(w http.ResponseWriter, r *http.Request) { httpFail(w, 410, "accounts are issued by administrator") })
 	mux.HandleFunc("POST /api/v2/auth/login", h.login)
@@ -423,6 +426,7 @@ func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user
 		_ = h.sessions.DeleteBrowserSession(r.Context(), old.Value)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/api/v2", HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
+	h.recordActivity(r.Context(), user.ID, user.AuthVersion, "login")
 	httpJSON(w, status, map[string]any{"user": user, "csrf": s.CSRF})
 }
 func (h *httpHandler) logout(w http.ResponseWriter, r *http.Request, _ BrowserSession) {

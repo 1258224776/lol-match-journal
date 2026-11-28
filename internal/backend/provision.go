@@ -12,7 +12,7 @@ const userSelect = `SELECT u.id,u.username,u.password_hash,u.auth_version,u.is_a
 func scanUser(row interface{ Scan(...any) error }) (User, error) {
 	var u User
 	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.AuthVersion, &u.IsAdmin, &u.MustChangePassword, &u.OnboardingRequired, &u.EmailVerified)
-	u.SetupRequired = u.MustChangePassword || (u.OnboardingRequired && !u.EmailVerified)
+	u.SetupRequired = u.MustChangePassword || (u.OnboardingRequired && !u.IsAdmin && !u.EmailVerified)
 	return u, dbError(err)
 }
 
