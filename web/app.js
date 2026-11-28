@@ -21,6 +21,15 @@
     $('#versionSelect').disabled=state.loading||major==='unknown';
   }
   const icons = {trophy:'<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v3a4 4 0 0 0 5 4M17 5h4v3a4 4 0 0 1-5 4M12 14v6M7 21h10"/>',sync:'<path d="M20 7v5h-5"/><path d="M19.1 12a7.5 7.5 0 1 1-2.2-5.3L20 10"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',hex:'<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m12 7 4 2v6l-4 2-4-2V9z"/>',book:'<path d="M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3zM12 6v16"/>',user:'<circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',shield:'<path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6z"/><path d="m8 12 3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>'};
+  Object.assign(icons,{
+    chart:'<path d="M4 20V4M4 20h17M8 16v-4M13 16V8M18 16V3"/>',
+    wardrobe:'<path d="m8 3-5 4 3 5 2-2v11h8V10l2 2 3-5-5-4M8 3q4 5 8 0"/>',
+    map:'<path d="m3 5 6-3 6 3 6-3v17l-6 3-6-3-6 3zM9 2v17M15 5v17"/>',
+    swords:'<path d="m4 3 5 2 11 13-2 2L5 9zM3 18l4 4M5 20l3-3M15 7l4-4 2 1-1 4-3 3M13 15l-5 5M15 18l4-4"/>',
+    notice:'<path d="M5 3h14v18H5zM8 7h8M8 11h8M8 15h5M8 18h8"/>',
+    info:'<path d="m7 3 10 0 4 4v10l-4 4H7l-4-4V7zM12 10v7M12 6v1"/>',
+    feedback:'<path d="M3 3h18v14H11l-6 5v-5H3zM7 8h10M7 12h7"/>'
+  });
   const icon = (name, size = 18) => `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">${icons[name] || icons.hex}</svg>`;
   const state = {view:'dashboard', auth:'checking', user:null, csrf:'', accounts:[], account:'', version:'all', patches:[], matches:[], profile:null, insights:null, insightError:'', cursor:'', loading:false, moreBusy:false, allLoading:false, moreError:'', history:'all', error:'', profileError:'', matchError:'', authBusy:false, sync:null, syncError:'', syncCreating:false};
   const expandedMatches=new Set();
@@ -136,34 +145,14 @@
     const hash='#/'+view+(state.tab?'/'+state.tab:'');
     if(location.hash!==hash)history.pushState(null,'',hash);
     lastRouteHash=location.hash;
-    if($('#navDrawer').open&&!document.body.classList.contains('nav-pinned'))$('#navDrawer').close();
+    navigation.closeMenu();
     render();restoreRouteScroll();
   }
   Object.assign(state,readRoute());
   function routeChanged(){if(location.hash===lastRouteHash)return;lastRouteHash=location.hash;const next=readRoute();routeScroll.set(routeKey(),scrollY);rememberHistoryScroll();Object.assign(state,next);render();restoreRouteScroll();}
   window.addEventListener('popstate',routeChanged);
   window.addEventListener('hashchange',routeChanged);
-  const drawer=$('#navDrawer'),toggle=$('#navToggle'),largeText=$('#largeText');
-  const pin=$('#pinNavigation'),wide=window.matchMedia('(min-width:1250px)');
-  function setPinned(value){
-    pin.checked=value;
-    document.body.classList.toggle('nav-pinned',value);
-    try{localStorage.setItem('haidou.pinNavigation',value?'1':'0');}catch{}
-    if(drawer.open)drawer.close();
-    if(value){drawer.show();toggle.setAttribute('aria-expanded','true');}
-  }
-  toggle.onclick=()=>{
-    if(pin.checked){setPinned(false);return;}
-    drawer.showModal();toggle.setAttribute('aria-expanded','true');
-  };
-  drawer.addEventListener('click',e=>{if(e.target.closest('[data-close-drawer]')||e.target===drawer&&e.clientX>drawer.getBoundingClientRect().right){if(pin.checked)setPinned(false);else drawer.close();}});
-  drawer.addEventListener('close',()=>{if(!drawer.open){toggle.setAttribute('aria-expanded','false');toggle.focus({preventScroll:true});}});
-  pin.onchange=()=>setPinned(pin.checked&&wide.matches);
-  try{if(wide.matches&&localStorage.getItem('haidou.pinNavigation')==='1')setPinned(true);}catch{}
-  wide.addEventListener('change',()=>{if(!wide.matches&&pin.checked)setPinned(false);});
-  try{largeText.checked=localStorage.getItem('haidou.largeText')==='1';}catch{}
-  function applyTextSize(){document.body.classList.toggle('library-large-text',largeText.checked);}
-  applyTextSize();largeText.onchange=()=>{applyTextSize();try{localStorage.setItem('haidou.largeText',largeText.checked?'1':'0');}catch{}};
+  const navigation=SiteNavigation.create();
   let mountedPublicScope='', publicTab='';
   function render() {
     if(!['about','feedback','admin'].includes(state.view)||state.user?.setup_required)siteSupport.invalidate();
@@ -182,6 +171,7 @@
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();
     const h=headings[state.view],publicView=Object.hasOwn(tabsByView,state.view), wardrobe=state.view==='skins',championView=state.view==='champions';
     const membersView=state.view==='rankings',personalCenter=state.view==='settings';
+    navigation.updateRoute(state.view,state.tab||tabsByView[state.view]?.[0]||'',h[1]);
     $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${membersView?'MEMBER RANKINGS':personalCenter?'MY ACCOUNT':state.view==='admin'?'SITE MANAGEMENT':publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${membersView?'FRIENDS / 本站成员':publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${membersView?'同步战绩，自动入榜':personalCenter?'名片与账号管理':publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
     $('#sessionButton').classList.toggle('member-session',state.auth==='signed-in');
     $('#sessionButton').innerHTML=state.auth==='signed-in'?MemberUI.avatar(state.user)+'<span><strong>'+esc(MemberUI.name(state.user))+'</strong><small>我的账号 ↗</small></span>':'账号登录';
@@ -197,7 +187,6 @@
     if(state.auth==='signed-in'&&state.user?.setup_required){mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;$('#pageHeading').innerHTML='<div><div class="eyebrow">FIRST LOGIN / ACCOUNT SETUP</div><h1>启用你的账号<span>↗</span></h1></div>';$('#viewContent').innerHTML=onboarding.screen(state.user);$('#viewContent').setAttribute('aria-busy','false');return;}
     if(state.view==='about'||state.view==='feedback'){
       mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
-      document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
       $('#pageHeading .eyebrow').textContent=state.view==='about'?'ABOUT HEXTECH DATA / FRIENDS ONLY':'MAKE IT BETTER / REPORT CENTER';
       $('#pageHeading .heading-right').innerHTML='<span class="tag">'+(state.view==='about'?'PLAY. SYNC. REPEAT.':'一起把它变好')+'</span>';
       const scope=state.view+':'+state.auth+':'+(state.user?.id||'');
@@ -206,7 +195,6 @@
     }
     if(state.view==='admin'){
       mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
-      document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='admin'));
       $('#pageHeading .heading-right').innerHTML='<span class="tag">OWNER / 站长专用</span>';
       if(state.auth==='checking')$('#viewContent').innerHTML='<div class="panel loading-state">正在检查登录状态…</div>';
       else if(state.auth!=='signed-in')$('#viewContent').innerHTML=infoBox('登录站长账号','站长后台需要管理员权限。','login');
@@ -216,7 +204,6 @@
     }
     if(state.view==='settings'||state.view==='rankings'){
       mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
-      document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
       const isRank=state.view==='rankings',module=isRank?memberRanks:memberCenter,id=isRank?'memberRanks':'memberCenter';
       $('#pageHeading .heading-right').innerHTML=isRank?'<span class="tag">FRIENDS / 本站成员</span>':'<span class="tag">MY ACCOUNT / 我的账号</span>';
       if(state.auth==='checking')$('#viewContent').innerHTML='<div class="panel loading-state">正在检查登录状态…</div>';
@@ -236,7 +223,6 @@
       if(publicView)PublicDataViews.mount({section:state.view,tab:state.tab,api,account:state.account,patch:state.version,patches:state.patches,navigate,onTab(tab){publicTab=tab;$('#filterBar').hidden=tab!=='personal'||state.auth!=='signed-in'||!state.accounts.length;}});
     }
     setCompanionBusy(companionUpdateBusy);ComicUI.frame($('#viewContent'));const list=$('#matchList');if(list)list.scrollTop=historyScroll.get(historyScope())||0;if(state.view==='dashboard')drawRadar();mountBriefs();
-    document.querySelectorAll('[data-view]').forEach(b=>{const current=b.dataset.view===state.view&&(!b.dataset.sectionTab||b.dataset.sectionTab===(state.tab||tabsByView[state.view]?.[0]));b.classList.toggle('active',current);if(b.closest('nav')) { if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current'); }});
   }
   function guestPanel() { return EntryComic.screen(); }
   function dashboard() {
@@ -478,7 +464,7 @@
     switch(button.dataset.action){
       case 'login':openAuth();break;
       case 'account-settings':navigate('settings');break;
-      case 'change-password':if($('#navDrawer').open&&!document.body.classList.contains('nav-pinned'))$('#navDrawer').close();accountTools.openPassword();break;
+      case 'change-password':navigation.closeMenu();accountTools.openPassword();break;
       case 'close-auth':$('#authDialog').close();break;
       case 'close-detail':detailEpoch++;$('#detailDialog').close();break;
       case 'close-sync':stopPolling();clearLaunchTicket();$('#syncDialog').close();if(state.sync?.state==='completed')navigate('dashboard');break;

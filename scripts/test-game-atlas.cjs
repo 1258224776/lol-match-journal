@@ -45,7 +45,7 @@ const mime = {'.js':'application/javascript','.css':'text/css','.json':'applicat
     });
     const page=await context.newPage();page.on('pageerror',e=>errors.push(String(e)));
     await page.goto(origin,{waitUntil:'domcontentloaded'});
-    await page.locator('.desktop-nav [data-view="library"]').click();
+    await page.locator('#navRail [data-nav-rail][data-view="library"]').click();
     const tab=name=>page.locator('[data-public-tab="'+name+'"]').first().click();
     await tab('heroes');
     await page.locator('.bp-hero').first().waitFor();
@@ -80,7 +80,7 @@ const mime = {'.js':'application/javascript','.css':'text/css','.json':'applicat
     await page.getByLabel('公告分类').selectOption('patch');await page.getByLabel('发布年份').selectOption('2017');
     await page.locator('[data-article]').first().click();await page.locator('[data-article-body] section').first().waitFor();
     denyStats=true;
-    await page.locator('#navToggle').click();
+    await page.locator('#navRail [data-open-navigation]').click();
     await page.locator('#navDrawer [data-section-tab="catalog"]').click();
     await page.locator('.era-cards').waitFor();
     assert.equal(await page.locator('.era-band').count(),0);
@@ -91,7 +91,7 @@ const mime = {'.js':'application/javascript','.css':'text/css','.json':'applicat
     await page.locator('.era-cards').waitFor();
     await page.setViewportSize({width:390,height:844});
     await page.locator('#navToggle').click();
-    await page.locator('#largeText').check();
+    await page.locator('#largeText').click();
     await page.locator('#navDrawer [data-view="library"][data-section-tab="heroes"]').click();
     assert(await page.locator('body').evaluate(el=>el.classList.contains('library-large-text')));
     await page.locator('.bp-hero').first().waitFor();

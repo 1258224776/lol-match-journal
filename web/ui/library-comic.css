@@ -1,14 +1,5 @@
 /* Shared library finish follows docs/frontend-preview-spec.md. */
 :root{--library-lime:#ccff00;--library-ink:#111111;--library-paper:#f2f2ec}
-.nav-toggle,.nav-drawer header{background:var(--library-lime);color:var(--library-ink)}
-.nav-toggle{box-shadow:3px 3px 0 var(--library-ink)}
-.nav-drawer{background-color:var(--library-paper);background-image:radial-gradient(#1111 1px,transparent 1px);background-size:16px 16px}
-.nav-drawer header{border-bottom:4px solid #111}
-.nav-drawer h2{font-weight:900;letter-spacing:-1px}
-.nav-drawer nav h3{margin-top:24px;border-bottom:0;border-left:5px solid #ccff00;background:#111;color:#fff;padding:6px 9px;clip-path:polygon(0 0,100% 0,calc(100% - 8px) 100%,0 100%)}
-.nav-drawer nav button{position:relative;min-height:38px}
-.nav-drawer nav button.active{color:#ccff00;box-shadow:3px 3px 0 #ccff00}
-.nav-drawer nav button.active:after{content:'↗';position:absolute;right:10px}
 .public-lab>.public-tabs.library-tabs{padding:0 10px;gap:3px;overflow:visible}
 .public-lab>.public-tabs.library-tabs button{transform:skewX(-8deg);border:0;border-bottom:3px solid transparent;min-height:47px;white-space:normal}
 .public-lab>.public-tabs.library-tabs button b{display:inline-block;transform:skewX(8deg)}
@@ -44,7 +35,6 @@
  .era-hex:hover{transform:scale(1.12)}
 }
 .wd-card-frame:active{transform:translate(2px,2px);filter:drop-shadow(1px 1px 0 #111)}
-.nav-toggle:active,.ib-action:active,.ib-filter button:active,.era-nav button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 #111}
 @media(max-width:540px){.public-lab>.public-tabs.library-tabs{padding-inline:5px}.public-lab>.public-tabs.library-tabs button{padding-inline:6px;font-size:12px}}
 @container mayhem (max-width:610px){.era-band-meta{margin:8px 0 0 10px;padding:3px;font-size:10px}.era-band-icon{width:24px;height:24px}}
 @container(max-width:530px){.wd-card-copy{border-left:0}.wd-card-frame .wd-card{min-height:104px}}

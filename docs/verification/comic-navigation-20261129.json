@@ -1,0 +1,42 @@
+{
+  "verified_at": "2026-11-29T01:08:22+08:00",
+  "design": "64px visible rail; modal menu preserves content width",
+  "responsive_widths": [
+    390,
+    1024,
+    1366,
+    1440
+  ],
+  "browser_regressions": [
+    "site-navigation",
+    "site-support",
+    "members",
+    "account-tools",
+    "game-atlas",
+    "item-history"
+  ],
+  "desktop_rail_discoverable": true,
+  "expanded_menu_does_not_resize_content": true,
+  "visible_feedback_entry": true,
+  "route_highlight": true,
+  "mobile_modal_focus_escape_and_backdrop": true,
+  "other_modals_survive_breakpoint_changes": true,
+  "role_based_admin_entry": true,
+  "live": {
+    "live_rail": true,
+    "live_menu": true,
+    "content_width_unchanged": true,
+    "library_and_feedback_links": true,
+    "mobile_navigation": true,
+    "browser_errors": []
+  },
+  "deployment": {
+    "static_files": 6,
+    "hashes_verified": true,
+    "backup_saved": true,
+    "backend_not_restarted": true,
+    "ready": 200,
+    "database_untouched": true,
+    "temporary_upload_key_removed": true
+  }
+}

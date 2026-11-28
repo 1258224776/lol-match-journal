@@ -105,7 +105,7 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
       return route.fulfill({body:fs.readFileSync(file),contentType:mime[path.extname(file)]||'application/octet-stream'});
     });
     await page.goto(origin,{waitUntil:'domcontentloaded'});
-    await page.locator('.desktop-nav [data-view="library"]').click();
+    await page.locator('#navRail [data-nav-rail][data-view="library"]').click();
     await page.locator('[data-public-tab="items"]').click();
     const book=page.locator('.items-book');
     await book.locator('.ib-grid').waitFor();
@@ -274,7 +274,7 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     await search.fill('终极级');await pick(226668);await chosen(226668);
     assert(await tree.locator('[data-ib-open="3074"]').isVisible());
     await book.locator('[data-ib-list]').click();await search.fill('');
-    await page.locator('#navToggle').click();await page.locator('#largeText').check();await page.locator('[data-close-drawer]').click();
+    await page.locator('#navToggle').click();await page.locator('#largeText').click();await page.locator('[data-close-drawer]').click();
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator('[data-public-tab="heroes"]').click();await page.locator('.bp-hero').first().waitFor();
     assert.equal(await page.locator('body').evaluate(el=>el.classList.contains('item-workspace')),false);
