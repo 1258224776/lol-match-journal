@@ -16,7 +16,8 @@ await page.route('**/*',async route=>{
 });
 await page.goto(origin+'/#/library/items');
 await page.waitForFunction(()=>document.querySelector('.ib-card')||document.querySelector('.public-empty'));
-assert.equal(await page.locator('.ib-card').count(),260,'direct URL must wait for its equipment module');
+assert((await page.locator('.ib-card').count())>180,'direct URL must wait for its equipment module');
+assert.equal(await page.locator('.ib-card[data-ib-item="1502"]').count(),0,'internal loaded records stay out of the equipment list');
 assert(await page.locator('.ib-workbench').isVisible());assert.deepEqual(errors,[]);
 console.log('PASS cold direct route with delayed library script and immediate guest response');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

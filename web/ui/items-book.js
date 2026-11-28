@@ -8,7 +8,7 @@
   const tags = {damage:'攻击力',spelldamage:'法术强度',criticalstrike:'暴击',attackspeed:'攻速',onhit:'攻击特效',abilityhaste:'技能急速',cooldownreduction:'冷却缩减',armor:'护甲',spellblock:'魔法抗性',magicresist:'魔法抗性',health:'生命值',healthregen:'生命回复',mana:'法力',manaregen:'法力回复',armorpenetration:'护甲穿透',magicpenetration:'法术穿透',lifesteal:'生命偷取',spellvamp:'法术吸血',vision:'视野',jungle:'野区',lane:'对线',boots:'鞋子',goldper:'金币收入',consumable:'消耗品',trinket:'饰品',active:'主动效果',stealth:'潜行',aura:'光环',tenacity:'韧性',slow:'减速',movement:'移速',nonbootsmovement:'额外移速',bilgewater:'比尔吉沃特'};
   const modes = {all:'全部资料',sr:'峡谷',arena:'斗魂',mayhem:'海斗',classic:'经典海斗'};
   const modeNames = {...modes,aram:'普通大乱斗'};
-  const stages = {all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始与特殊'};
+  const stages = {all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始与消耗'};
   const rarities = {epic:'史诗',legendary:'传说',mythic:'神话'};
   const requests = new Map();
   let indexPromise, savedVersion = '';
@@ -95,12 +95,16 @@
     for (const i of items.values()) {
       i.modes=sets.filter(([,ids])=>ids.has(i.id)).map(([mode])=>mode);
       i.exclusivityKnown=!!data?.modes.aram;
+      i.catalogue=i.buyable===true&&!i.hidden;
+      const grant=data?.grants?.[i.id];
+      if(grant){i.grant=grant;i.acquisition=grant.text;if(!i.catalogue){i.modes=i.modes.filter(m=>grant.modes.includes(m));i.catalogue=i.modes.length>0;}}
       // These five national-server task records have explicit SR patch notes.
-      if (i.reference?.url==='https://lol.qq.com/gicp/news/410/37074870.html' && i.id>=1090 && i.id<=1094) i.modes=['sr'];
+      if (i.reference?.url==='https://lol.qq.com/gicp/news/410/37074870.html' && i.id>=1090 && i.id<=1094){i.modes=['sr'];i.catalogue=true;}
     }
     for (const [id,reward] of Object.entries(data?.rewards || {})) {
       const i=items.get(Number(id));if(!i?.modes.includes('mayhem')) continue;
-      i.acquisition=reward.text;i.questFrom=reward.requires || [];i.reward=true;
+      i.acquisition=reward.text;i.questFrom=reward.requires || [];i.reward=true;i.catalogue=true;
+      i.rewardName=reward.name;
       i.buyable=false;
       i.keywords=(i.keywords || '')+' 海克斯升级 '+reward.name+(i.id===226668?' 终极级九头蛇':'');
       if (i.id===226668) {
@@ -111,15 +115,19 @@
         i.text=repeat>=0 && text.slice(start,repeat).trim()===text.slice(repeat).trim()?text.slice(0,repeat).trim():text;
       }
     }
+    // Transformations remain equipment even when absent from the shop. A recipe
+    // on a retired shop record alone is not evidence that it is still obtainable.
+    let changed=true;while(changed){changed=false;for(const i of items.values())if(!i.catalogue&&i.special&&items.get(i.special)?.catalogue){i.catalogue=true;changed=true;}}
+    for(const i of items.values())if(!i.catalogue)i.modes=[];
     for (const upgrade of data?.upgrades || []) for (const baseID of upgrade.bases) {
-      const base=items.get(baseID);if(!base?.modes.includes('mayhem')) continue;
+      const base=items.get(baseID);if(!base?.catalogue||!base.modes.includes('mayhem')) continue;
       if (upgrade.augment===1996 && !/咒刃/.test((base.text || '')+' '+(base.summary || ''))) continue;
       // Runtime augment effects keep the base item ID in game. A stable string
       // key models this view without inventing an official numeric item ID.
       const id='mayhem-'+upgrade.augment+'-'+baseID;
       items.set(id,{...base,id,variantOf:baseID,name:displayName(base)+'（升级）',
         iconFile:base.iconFile ?? baseID+'.png',
-        modes:['mayhem'],exclusivityKnown:true,upgradeName:upgrade.name,upgradeText:upgrade.text,
+        modes:['mayhem'],exclusivityKnown:true,upgradeName:upgrade.name,upgradeText:upgrade.text,catalogue:true,
         from:[],into:[],special:baseID,questFrom:[],reward:false,acquisition:'',
         buyable:false,price:null,sell:null,base:null,hidden:false,
         keywords:(base.keywords || '')+' '+upgrade.name+' 升级'+displayName(base)});
@@ -150,10 +158,11 @@
   function prepare(items,v) {
     for (const i of items.values()) {
       i.tags ||= [];
-      i.upgrades=new Set(i.into || []);
+      i.upgrades=new Set((i.into || []).filter(id=>items.get(id)?.catalogue));
       i.extraParts=new Set();
     }
     for (const i of items.values()) {
+      if(!i.catalogue)continue;
       for (const n of [...(i.from || []),...(i.questFrom || []),i.special].filter(Boolean)) items.get(n)?.upgrades.add(i.id);
       for (const n of i.into || []) {
         const target=items.get(n);
@@ -171,7 +180,8 @@
       if (i.variantOf) i.stage=items.get(i.variantOf)?.stage || 'special';
       else if (i.reward || i.rarity==='mythic' || i.rarity==='legendary') i.stage='final';
       else if (i.rarity==='epic') i.stage='middle';
-      else if (i.tags.includes('consumable') || i.tags.includes('trinket') || i.rank===1 || i.rank===7) i.stage='special';
+      else if (i.tags.includes('consumable') || i.tags.includes('trinket') || i.rank===1 || i.grant?.kind==='consumable') i.stage='special';
+      else if (i.rank===7) i.stage='final';
       else if (hasParts && shopUpgrades) i.stage='middle';
       else if (hasParts || i.special) i.stage='final';
       else if (shopUpgrades) i.stage='basic';
@@ -184,9 +194,9 @@
   const attributeTags={attack:['damage','attackspeed','criticalstrike','onhit','armorpenetration','lifesteal'],magic:['spelldamage','magicpenetration','spellvamp'],health:['health','healthregen'],defense:['armor','spellblock','magicresist','tenacity'],utility:['movement','nonbootsmovement','boots','abilityhaste','cooldownreduction','mana','manaregen','vision','goldper','active','consumable','trinket','jungle']};
   function badges(i) {
     return '<span class="ib-tier">'+esc(stages[i.stage])+'</span>'+(i.rarity?'<span class="ib-rank ib-'+i.rarity+'">'+rarities[i.rarity]+'</span>':'')+
-      (i.variantOf || i.reward?'<span class="ib-rank ib-upgraded">'+(i.variantOf?'海克斯升级':'任务奖励')+'</span>':'');
+      (i.variantOf || i.reward?'<span class="ib-rank ib-upgraded">'+(i.variantOf?'海克斯升级':'任务奖励')+'</span>':i.grant?'<span class="ib-rank">'+(i.grant.kind==='rune'?'符文赠予':'特殊道具')+'</span>':'');
   }
-  const price=i=>Number.isFinite(i.price)?i.price+' G':i.variantOf?'海克斯升级':'特殊获取';
+  const price=i=>i.grant&&i.buyable===false?(i.grant.kind==='rune'?'符文赠予':'特殊获取'):Number.isFinite(i.price)?i.price+' G':i.variantOf?'海克斯升级':'特殊获取';
   const quality=i=>i.variantOf || i.reward?'mayhem':i.rarity || 'normal';
   function coreStats(i) {
     const lines=(i.text || i.summary || '').split('\n').map(s=>s.trim()).filter(Boolean);
@@ -200,6 +210,7 @@
   function node(id,items,v,qty=1,target=false) {
     const i=items.get(id);
     if(!i)return '<span class="ib-node ib-missing">#'+esc(id)+'<small>本版未收录</small></span>';
+    if(!i.catalogue)return '<span class="ib-node ib-missing">'+esc(displayName(i))+'<small>本版不可用</small></span>';
     return '<button type="button" class="ib-node'+(target?' ib-target':'')+'" data-ib-open="'+esc(id)+'" title="'+esc(displayName(i)+' · '+price(i))+'" aria-label="查看'+esc(displayName(i))+(qty>1?'，需要'+qty+'件':'')+'">'+image(i,v)+
       (qty>1?'<b class="ib-quantity">×'+qty+'</b>':'')+'<span>'+esc(displayName(i))+'</span><small>'+esc(price(i))+'</small></button>';
   }
@@ -237,7 +248,7 @@
       '<div class="ib-money"><strong>'+esc(price(i))+'</strong><span>'+(i.reward?'装备价值 · 任务奖励':i.variantOf?'不可直接购买':i.buyable===false?'不可直接购买':'总价格')+'</span>'+
       (i.from?.length && Number.isFinite(i.base)?'<b>合成费用 <em>'+esc(i.base)+' G</em></b>':'')+'</div>'+modeBadge(i)+
       (i.upgradeText?'<div class="ib-upgrade-effect"><b>'+esc(i.upgradeName)+'</b>'+effect(i.upgradeText)+'</div>':'')+
-      (i.acquisition?'<div class="ib-upgrade-effect"><b>获取方式</b>'+effect(i.acquisition)+'</div>':'')+
+      (i.acquisition?'<div class="ib-upgrade-effect"><b>获取方式'+(i.rewardName?' · '+esc(i.rewardName):'')+'</b>'+effect(i.acquisition)+'</div>':'')+
       '<div class="ib-body">'+fullEffect(i.text || i.summary)+
       (i.brawl_text && ['all','mayhem','aram'].includes(mode)?'<h6>大乱斗效果</h6>'+effect(i.brawl_text):'')+
       (Number.isFinite(i.sell)?'<small>出售价格 '+esc(i.sell)+' G</small>':'')+
@@ -264,10 +275,10 @@
     function controls() {
       const available=index.modeIndex.patches[patch(version)]?.modes || [];
       const offered=Object.fromEntries(Object.entries(modes).filter(([id])=>id!=='classic' || available.includes(id)));
-      return '<header class="ib-controls"><div class="ib-toolbar"><div class="ib-identity"><h3>装备图鉴</h3><span class="ib-total" title="本版装备与升级形态总数">'+items.size+'</span></div>'+
+      return '<header class="ib-controls"><div class="ib-toolbar"><div class="ib-identity"><h3>装备图鉴</h3><span class="ib-total" title="本版全部模式的玩家装备、道具与升级形态">'+[...items.values()].filter(i=>i.catalogue).length+'</span></div>'+
         '<label class="ib-search"><span class="sr-only">搜索装备</span><input type="search" data-ib-search placeholder="搜索装备、属性、效果…" value="'+esc(filters.query)+'"></label>'+
         '<label class="ib-version"><span class="sr-only">资料版本</span><select data-ib-version>'+versionSelect()+'</select></label>'+filterRow('游戏模式','mode',offered,filters.mode,available)+'</div>'+
-        '<div class="ib-refine">'+filterRow('合成阶段','stage',{all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始 / 特殊',exclusive:'模式专属'},filters.stage)+
+        '<div class="ib-refine">'+filterRow('合成阶段','stage',{all:'全部',basic:'小件',middle:'中件',final:'成装',special:'起始 / 消耗',exclusive:'模式专属'},filters.stage)+
         filterRow('属性','attribute',attributes,filters.attribute)+'</div></header>'+
         '<div class="ib-split"><section class="ib-browser" aria-label="装备列表"><div class="ib-count"><span data-ib-count role="status"></span><span data-ib-hint></span><button type="button" data-ib-show class="ib-mobile-open">查看合成 →</button></div><div class="ib-grid-scroll" tabindex="0" aria-label="全部匹配装备，可滚动浏览"><div class="ib-grid" data-ib-results></div></div></section>'+
         '<aside id="ibWorkbench" class="ib-workbench" aria-label="合成工作台"></aside></div><span class="sr-only" role="status" data-ib-announcement></span>'+
@@ -282,13 +293,13 @@
       const show=book.querySelector('[data-ib-show]');show.disabled=!i;
     }
     function showDetail(id,push=true) {
-      if(!items.has(id))return;
+      if(!items.get(id)?.catalogue)return;
       if(push && selected!==null && selected!==id)selectionHistory.push(selected);
       selected=id;updateSelection();
       if(matchMedia('(max-width:899px)').matches){book.classList.add('ib-detail-active');book.querySelector('.ib-detail h4')?.focus({preventScroll:true});}
     }
     function results() {
-      const q=normalize(filters.query),filtered=[...items.values()].filter(i=>(!q || i.search.includes(q))&&
+      const q=normalize(filters.query),filtered=[...items.values()].filter(i=>i.catalogue&&(!q || i.search.includes(q))&&
         (filters.mode==='all' || i.modes.includes(filters.mode))&&
         (filters.stage==='all' || (filters.stage==='exclusive'?exclusive(i,filters.mode==='all'?undefined:filters.mode):i.stage===filters.stage))&&
         (filters.attribute==='all' || attributeTags[filters.attribute].some(t=>i.tags.includes(t))));

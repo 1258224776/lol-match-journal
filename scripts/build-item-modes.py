@@ -48,10 +48,55 @@ UPGRADES = {
     2143: [6610], 2157: [6333], 3150: [4646],
 }
 REWARDS = {
+    1111: {'augment': 1343, 'requires': [3006, 3009, 3158, 3111, 3047, 3020]},
+    223069: {'augment': 1361, 'requires': [3068, 6664]},
     226668: {'augment': 2141, 'requires': [3074, 6698, 3748]},
     228002: {'augment': 1156, 'requires': [3089, 3157]},
     994403: {'augment': 1154},
 }
+
+
+def granted_items(version, rows, sets, offline):
+    """Positive evidence for non-shop inventory, separate from force-load lists.
+
+    Read the selectable rune tree, not the perks archive (which retains removed
+    runes). Matching the localized granted item also handles Perfect Timing's
+    reused rune ID when it became Triple Tonic.
+    """
+    dest = CACHE / (version + '-runesReforged.json')
+    url = f'{history.CDN}/cdn/{version}/data/zh_CN/runesReforged.json'
+    if not dest.exists():
+        if offline:
+            raise FileNotFoundError(dest)
+        history.save(dest, history.read(url))
+    raw = dest.read_bytes()
+    styles = json.loads(raw)
+    if not isinstance(styles, list) or not styles:
+        raise ValueError(f'{version}: selectable runes missing')
+    grants = {}
+    candidates = [2010, 2011, 2150, 2151, 2152, 2403, 2419, 2422]
+    for style in styles:
+        for slot in style['slots']:
+            for rune in slot['runes']:
+                description = history.clean(rune.get('longDesc'))
+                for item_id in candidates:
+                    item = rows.get(str(item_id))
+                    if not item or not item.get('name') or history.clean(item['name']) not in description:
+                        continue
+                    available = [mode for mode in ['sr', 'aram', 'mayhem'] if item_id in sets.get(mode, [])]
+                    if available:
+                        grants[str(item_id)] = {'modes': available, 'kind': 'rune', 'name': rune['name'],
+                                                'text': '符文：' + rune['name'] + '。\n' + description}
+    # Genuine inventory consumables. Skill buttons such as Recall and Gangplank
+    # R upgrades are deliberately not granted equipment, even if force-loaded.
+    for item_id, modes, name, text in [
+        (2052, ['aram', 'mayhem'], '魄罗佳肴', '由模式提供，用于喂食魄罗的消耗品。'),
+        (3400, list(sets), '你也有份', '派克终极技能结算时提供的金币道具。'),
+    ]:
+        available = [m for m in modes if item_id in sets.get(m, [])]
+        if available and str(item_id) in rows:
+            grants[str(item_id)] = {'modes': available, 'kind': 'consumable', 'name': name, 'text': text}
+    return grants, {'url': url, 'sha256': hashlib.sha256(raw).hexdigest()}
 
 
 def mode_source(patch, map_id, offline):
@@ -218,18 +263,21 @@ def build(offline=False, jobs=8):
             output['unverified'].append(patch)
             continue
         upgrades, rewards = load_upgrades(patch, archive, offline) if 'mayhem' in sets else ([], {})
+        latest = next(b for b in index['builds'] if history.patch_of(b['v']) == patch)
+        snapshot, digest = history.snapshot(latest['v'], offline)
+        if digest != latest['sha256']:
+            raise ValueError(f"{latest['v']}: item snapshot sha256 does not match pinned index")
+        rows = snapshot['data']
+        grants, rune_source = granted_items(latest['v'], rows, sets, offline)
         if upgrades:
-            latest = next(b for b in index['builds'] if history.patch_of(b['v']) == patch)
-            snapshot, digest = history.snapshot(latest['v'], offline)
-            if digest != latest['sha256']:
-                raise ValueError(f"{latest['v']}: item snapshot sha256 does not match pinned index")
-            rows = snapshot['data']
             for upgrade in upgrades:
                 upgrade['bases'] = [n for n in upgrade['bases'] if n in sets['mayhem'] and str(n) in rows
                                     and (upgrade['augment'] != 1996 or '咒刃' in rows[str(n)].get('description', ''))]
             upgrades = [x for x in upgrades if x['bases']]
         payload = {'patch': patch, 'modes': sets, 'sources': sources,
-                   'upgrades': upgrades, 'rewards': rewards}
+                   'upgrades': upgrades, 'rewards': rewards, 'grants': grants,
+                   'inventorySource': {'url': history.item_url(latest['v']), 'sha256': digest},
+                   'grantSource': rune_source}
         if upgrades or rewards:
             payload['augmentSources'] = [archive['sources'][k] for k in archive['patches'][patch]['sources']]
         raw = history.encode(payload)

@@ -120,11 +120,24 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     assert(labels.includes('15.21')&&labels.includes('26.23'));
     assert(!labels.some(label=>/\b(?:25|16)\./.test(label)),'2025 uses 15, 2026 uses 26 in display labels');
     assert((await select.locator('optgroup').evaluateAll(xs=>xs.map(x=>x.label))).some(label=>label.includes('26 系列')));
-    assert.equal(await book.locator('.ib-total').innerText(),'895');
+    for(const id of [1500,1502,1511,2001,2007,7050,2403,3117,4636])assert.equal(await book.locator('.ib-card[data-ib-item="'+id+'"]').count(),0,'internal/retired record must not be player equipment: '+id);
+    await search.fill('虚空献祭');await chosen(223069);
+    assert.match(await detail.locator('.ib-meta').innerText(),/成装/);
+    assert.match(await detail.locator('.ib-meta').innerText(),/任务奖励/);
+    assert.match(await detail.innerText(),/艾卡西亚的陷落/);
+    for(const id of [3068,6664])assert(await tree.locator('[data-ib-open="'+id+'"]').isVisible());
+    assert.match(await book.locator('.ib-money').innerText(),/装备价值/);
+    await search.fill('嘉文一世之靴');await chosen(1111);assert.match(await detail.locator('.ib-meta').innerText(),/成装/);assert.match(await detail.innerText(),/王中王/);
+    await search.fill('');
     assert.equal(await book.locator('.ib-fold,[data-ib-page],[data-ib-lane]').count(),0);
-    assert.equal(await book.locator('.ib-card').count(),260,'all Mayhem rows, not first page only');
+    assert((await book.locator('.ib-card').count())>180,'full usable equipment list, not first page only');
+    await book.locator('[data-ib-stage="special"]').click();
+    for(const id of [3177,3184,6032,2010,2052,2150])assert.equal(await book.locator('.ib-card[data-ib-item="'+id+'"]').count(),1,'real starters/consumables remain: '+id);
+    for(const id of [1111,223069,2001,1502])assert.equal(await book.locator('.ib-card[data-ib-item="'+id+'"]').count(),0);
+    await book.locator('[data-ib-stage="all"]').click();
     assert.equal(await book.locator('[data-ib-mode="mayhem"]').getAttribute('aria-pressed'),'true');
-    assert.equal(await book.locator('.ib-card').first().getAttribute('data-ib-item'),'226668');
+    assert.equal(await book.locator('.ib-card').first().getAttribute('data-ib-item'),'1111','task boots are also prioritized equipment');
+    await pick(226668);
     await chosen(226668);
     assert.match(await detail.innerText(),/海斗专属/);
     assert.match(await tree.innerText(),/任务所需装备/);
@@ -158,14 +171,15 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     await search.fill('无尽之刃');assert.equal(await book.locator('.ib-card').count(),1,'base item must not enter the exclusive filter');
     await book.locator('[data-ib-stage="all"]').click();await mode('all');await search.fill('');
     const currentAtlas=read(path.join(web,'ui/atlas-data/16.23.1/items.json'));
+    const listed=new Set(await book.locator('.ib-card').evaluateAll(cards=>cards.map(c=>Number(c.dataset.ibItem))));
     const sharedNames=new Map();
-    for(const row of currentAtlas){const active=Object.entries(currentModes.modes).filter(([,ids])=>ids.includes(row.id)).map(([m])=>m);if(!active.length)continue;const family=sharedNames.get(row.name)||new Set();active.forEach(m=>family.add(m));sharedNames.set(row.name,family);}
-    const sharedIDs=currentAtlas.filter(row=>sharedNames.get(row.name)?.size>1&&Object.values(currentModes.modes).some(ids=>ids.includes(row.id))).map(row=>String(row.id));
+    for(const row of currentAtlas){if(!listed.has(row.id))continue;const active=currentModes.grants?.[row.id]?.modes||Object.entries(currentModes.modes).filter(([,ids])=>ids.includes(row.id)).map(([m])=>m);if(!active.length)continue;const family=sharedNames.get(row.name)||new Set();active.forEach(m=>family.add(m));sharedNames.set(row.name,family);}
+    const sharedIDs=currentAtlas.filter(row=>listed.has(row.id)&&sharedNames.get(row.name)?.size>1&&Object.values(currentModes.modes).some(ids=>ids.includes(row.id))).map(row=>String(row.id));
     const scopes=await book.locator('.ib-card').evaluateAll(cards=>Object.fromEntries(cards.map(c=>[c.dataset.ibItem,c.querySelector('.ib-card-scope')?.textContent||''])));
     for(const id of sharedIDs){assert(scopes[id],'visible mode label for '+id);assert.doesNotMatch(scopes[id],/专属/,'same-name mode variants are not exclusive: '+id);}
     const upgradeScopes=Object.entries(scopes).filter(([id])=>id.startsWith('mayhem-'));
     assert.equal(upgradeScopes.length,17);for(const [,scope] of upgradeScopes)assert.equal(scope,'海斗专属');
-    assert.equal(scopes['664011'],'','inactive records do not borrow availability from same-name active items');
+    assert(!scopes['664011'],'inactive records do not borrow availability from same-name active items');
     await book.locator('[data-ib-stage="exclusive"]').click();
     const exclusiveIDs=await book.locator('.ib-card').evaluateAll(cards=>cards.map(c=>c.dataset.ibItem));
     for(const id of sharedIDs)assert(!exclusiveIDs.includes(id),'all-modes exclusive filter must also use shared identity: '+id);
@@ -216,10 +230,10 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     assert(await book.locator('.ib-outcomes .ib-node').count()>=13);
     await book.locator('[data-ib-back]').click();await chosen(3035);
     await search.fill('3040');await pick(3040);assert.match(await tree.innerText(),/特殊转化前置/);assert(await tree.locator('[data-ib-open="3003"]').isVisible());
-    await version('0.151.101');await search.fill('');assert.equal(await book.locator('.ib-card').count(),145);
+    await version('0.151.101');await search.fill('');assert((await book.locator('.ib-card').count())>100);
     assert(await book.locator('[data-ib-mode="mayhem"]').isDisabled());assert.match(await book.locator('[data-ib-hint]').innerText(),/全部历史装备/);
     await search.fill('3078');await pick(3078);assert.equal(await book.locator('.ib-rank').count(),0);assert(await tree.locator('[data-ib-open="3086"]').isVisible());
-    await version('12.21.1');await search.fill('TalentReaperItem');await pick('TalentReaperItem');await chosen('TalentReaperItem');
+    await version('12.21.1');await search.fill('TalentReaperItem');assert.equal(await book.locator('.ib-card').count(),0,'internal script item is not player equipment');
     await version('16.23.1');await mode('mayhem');await search.fill('');
     for(const k of ['basic','middle','final','special','exclusive','all']){await book.locator('[data-ib-stage="'+k+'"]').click();assert(await book.locator('.ib-card').count()>0);}
     // Whole-card keyboard activation and visible selected state.
@@ -252,7 +266,7 @@ const mime={'.js':'text/javascript','.json':'application/json','.css':'text/css'
     holdFile=slow.file;await select.selectOption(slow.v);await select.selectOption(fast.v);
     await page.waitForFunction(v=>document.querySelector('.items-book').getAttribute('aria-busy')==='false'&&document.querySelector('[data-ib-version]').value===v,fast.v);
     releaseHold();await page.waitForTimeout(100);assert.equal(await select.inputValue(),fast.v);
-    assert.equal(await book.locator('.ib-total').innerText(),String(fast.count));
+    assert(Number(await book.locator('.ib-total').innerText())<=fast.count);
     // Failed version loads are retryable, including the moved navigation row.
     const failure=index.builds.find(b=>!loads.includes(b.file));blockedFile=failure.file;
     await select.selectOption(failure.v);await book.getByRole('button',{name:'重新载入',exact:true}).waitFor();

@@ -95,6 +95,7 @@ class ModeCacheTests(unittest.TestCase):
                     'modes': {name: {'ids': [3031], 'key': name, 'lists': []}}}
         snapshot = {'data': {'3031': {'description': 'Infinity Edge'}}}
         with patch.object(modes, 'mode_source', side_effect=mode_source), \
+             patch.object(modes, 'granted_items', return_value=({}, {})), \
              patch.object(modes.history, 'read', side_effect=self.source), \
              patch.object(modes.history, 'snapshot', return_value=(snapshot, 'abc')) as fetch_snapshot:
             modes.build(offline=False, jobs=1)
@@ -102,6 +103,20 @@ class ModeCacheTests(unittest.TestCase):
         index = json.loads((modes.OUT / 'index.json').read_bytes())
         payload = json.loads((modes.OUT / index['patches']['16.23']['file']).read_bytes())
         self.assertEqual([x['augment'] for x in payload['upgrades']], [1336])
+
+    def test_grants_use_selectable_runes_and_actual_item_description(self):
+        styles = [{'slots': [{'runes': [{'id': 8313, 'name': '三重补药', 'longDesc': '获得技能合剂。'},
+                                        {'id': 8345, 'name': '饼干配送', 'longDesc': '获得永续意志夹心饼干。'}]}]}]
+        rows = {'2150': {'name': '技能合剂'}, '2010': {'name': '永续意志夹心饼干'},
+                '2403': {'name': '小兵去质器'}, '2419': {'name': '始动的秒表'}}
+        sets = {'sr': [2150, 2010, 2403, 2419], 'mayhem': [2150, 2010, 2403, 2419], 'arena': [2150, 2010]}
+        with patch.object(modes.history, 'read', return_value=json.dumps(styles).encode()):
+            grants, source = modes.granted_items('16.23.1', rows, sets, False)
+        self.assertEqual(set(grants), {'2150', '2010'})
+        self.assertEqual(grants['2150']['modes'], ['sr', 'mayhem'])
+        self.assertIn('runesReforged.json', source['url'])
+        with patch.object(modes.history, 'read', side_effect=AssertionError('offline download')):
+            self.assertEqual(modes.granted_items('16.23.1', rows, sets, True), (grants, source))
 
 
 if __name__ == '__main__':
