@@ -33,7 +33,7 @@ services:
     logging: *logging
 
   backend:
-    image: lol-backend:0.17
+    image: lol-backend:0.18
     restart: unless-stopped
     mem_limit: 128m
     memswap_limit: 192m
@@ -48,6 +48,7 @@ services:
       DATABASE_NAME: lol
       # The API is reachable only through the loopback SSH tunnel. Set true with HTTPS.
       COOKIE_SECURE: "false"
+      FEEDBACK_EMAIL_TO: ${FEEDBACK_EMAIL_TO:-}
     secrets: [postgres_app, redis_password, api_token]
     volumes:
       - /etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro

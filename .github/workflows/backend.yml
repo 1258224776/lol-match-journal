@@ -1,0 +1,55 @@
+name: Backend verification
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-postgres-fixture-only
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7.4-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Prepare isolated fixtures
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
+        run: |
+          printf '127.0.0.1 postgres redis\n' | sudo tee -a /etc/hosts >/dev/null
+          sudo mkdir -p /run/secrets
+          printf 'ci-app-fixture-password-not-production' | sudo tee /run/secrets/postgres_app >/dev/null
+          printf 'ci-redis-fixture-password-not-production' | sudo tee /run/secrets/redis_password >/dev/null
+          docker exec "$PG_CONTAINER" psql -U postgres -c "CREATE ROLE lol_app LOGIN PASSWORD 'ci-app-fixture-password-not-production';"
+          docker exec "$PG_CONTAINER" createdb -U postgres -O lol_app lol_verify_ci
+          docker exec "$REDIS_CONTAINER" redis-cli CONFIG SET requirepass ci-redis-fixture-password-not-production
+      - name: Backend tests with PostgreSQL and Redis
+        env:
+          TEST_DATABASE: lol_verify_ci
+          TEST_REDIS_PREFIX: lol_verify_ci
+        run: go test -count=1 -timeout=5m -v ./internal/backend
+      - name: Vet
+        run: go vet ./internal/backend ./cmd/server

@@ -113,6 +113,11 @@ func run() error {
 		return e
 	}
 	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: backend.NewHandler(repo, sessions, token, ready, secureCookies, mailer), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	feedback, e := backend.ConfigureFeedbackMailer(mailer, env("FEEDBACK_EMAIL_TO", ""))
+	if e != nil {
+		return e
+	}
+	go repo.RunFeedbackWorker(ctx, feedback)
 	errors := make(chan error, 1)
 	go func() { slog.Info("server listening", "address", srv.Addr); errors <- srv.ListenAndServe() }()
 	select {

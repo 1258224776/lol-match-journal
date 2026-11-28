@@ -74,7 +74,7 @@
     } finally { clearTimeout(timeout); }
   }
   function expireSession() {
-    accountTools.reset();authAssist.reset();emailBinding.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();
+    accountTools.reset();authAssist.reset();emailBinding.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();siteSupport.invalidate();
     state.insights=null;
     stopHistoryLoading();stopPolling(); epoch++; detailEpoch++; state.csrf=''; state.user=null; state.auth='guest'; state.accounts=[]; state.account=''; state.matches=[]; state.profile=null; state.sync=null;state.patches=[];state.version='all';state.cursor='';state.error='';state.profileError='';state.matchError='';state.loading=false;
     $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。');
@@ -105,6 +105,8 @@
   }
   const infoBox = (title, message, action='refresh') => `<div class="empty-state"><span class="empty-symbol" aria-hidden="true">${icon('hex',38)}</span><h3>${esc(title)}</h3><p>${esc(message)}</p>${action ? `<button class="btn btn-lime" data-action="${action}">${action==='login'?'账号登录':action==='sync'?'同步我的战绩':'重试读取'} ${icon('arrow',15)}</button>` : ''}</div>`;
   const headings = {
+    about:['ABOUT HEXTECH DATA','系统介绍','为一起开黑的朋友，留下一本战绩册。'],
+    feedback:['MAKE IT BETTER','问题反馈','程序问题去 GitHub，纠错与建议在这里。'],
     admin:['OWNER CONTROL','站长后台','管理账号、查看使用情况与数据库概况。'],
     champions:['CHAMPION RECORDS','我的英雄战绩','一位英雄，一本自己的战绩簿。'],
     dashboard:['PLAYER DASHBOARD','个人看板','把每一场海斗，变成下一场的底气。'],
@@ -128,6 +130,7 @@
   }
   function navigate(view,tab=''){
     if(!Object.hasOwn(headings,view))return;
+    if(view==='feedback'&&state.view!=='feedback')siteSupport.capture(location.hash);
     routeScroll.set(routeKey(),scrollY);rememberHistoryScroll();
     state.view=view;state.tab=routeTab(view,tab);
     const hash='#/'+view+(state.tab?'/'+state.tab:'');
@@ -163,6 +166,7 @@
   applyTextSize();largeText.onchange=()=>{applyTextSize();try{localStorage.setItem('haidou.largeText',largeText.checked?'1':'0');}catch{}};
   let mountedPublicScope='', publicTab='';
   function render() {
+    if(!['about','feedback','admin'].includes(state.view)||state.user?.setup_required)siteSupport.invalidate();
     if(state.view!=='settings'||state.user?.setup_required)memberCenter.invalidate();
     if(state.view!=='rankings'||state.user?.setup_required)memberRanks.invalidate();
     if(state.view!=='admin'||state.auth!=='signed-in'||state.user?.setup_required||!state.user?.is_admin)adminConsole.invalidate();
@@ -191,6 +195,15 @@
     renderVersions();
     $('#viewContent').setAttribute('aria-busy',String(state.loading||state.auth==='checking'));
     if(state.auth==='signed-in'&&state.user?.setup_required){mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;$('#pageHeading').innerHTML='<div><div class="eyebrow">FIRST LOGIN / ACCOUNT SETUP</div><h1>启用你的账号<span>↗</span></h1></div>';$('#viewContent').innerHTML=onboarding.screen(state.user);$('#viewContent').setAttribute('aria-busy','false');return;}
+    if(state.view==='about'||state.view==='feedback'){
+      mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
+      document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
+      $('#pageHeading .eyebrow').textContent=state.view==='about'?'ABOUT HEXTECH DATA / FRIENDS ONLY':'MAKE IT BETTER / REPORT CENTER';
+      $('#pageHeading .heading-right').innerHTML='<span class="tag">'+(state.view==='about'?'PLAY. SYNC. REPEAT.':'一起把它变好')+'</span>';
+      const scope=state.view+':'+state.auth+':'+(state.user?.id||'');
+      if(!$('#siteSupport')||$('#siteSupport').dataset.scope!==scope){$('#viewContent').innerHTML=siteSupport.shell();const el=$('#siteSupport');el.dataset.scope=scope;siteSupport.mount(el,state.view);}
+      $('#viewContent').setAttribute('aria-busy','false');return;
+    }
     if(state.view==='admin'){
       mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
       document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view==='admin'));
@@ -446,6 +459,8 @@
     finally{confirmBusy=false;if($('#syncDialog').open)drawSync();}
   }
   document.addEventListener('click',event=>{
+    const supportLink=event.target.closest('a[data-view]');
+    if(supportLink&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey&&event.button===0){event.preventDefault();navigate(supportLink.dataset.view);return;}
     const heroLink=event.target.closest('a[data-champion-history],a[data-champion-back]');
     if(heroLink&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&!event.altKey&&event.button===0){event.preventDefault();saveNavigation();navigate(heroLink.hasAttribute('data-champion-back')?'dashboard':'champions',heroLink.dataset.championHistory||'');return;}
     const destination=event.target.closest('a.match-open,a[data-record-link]');if(destination)saveNavigation();
@@ -534,7 +549,8 @@
   const authAssist=AuthAssist.create({requestReset:body=>api('auth/recovery/confirm',{method:'POST',body,auth:false}),requestCode:body=>api('auth/recovery/request',{method:'POST',body,auth:false}),sessionGeneration:()=>accountSessionVersion,onReset:()=>passwordReauthenticate('密码已重置，请使用新密码登录。'),onUncertain:message=>passwordReauthenticate(message)});
   const emailBinding=EmailBinding.create({request:api,isAuthenticated:()=>state.auth==='signed-in',sessionGeneration:()=>accountSessionVersion,onLogin:openAuth,onBound:async()=>{if(state.user?.setup_required){emailBinding.reset();navigate('dashboard');await initSession();}else{const generation=accountSessionVersion;const r=await api('auth/me');if(generation===accountSessionVersion){state.user=r.user||state.user;render();memberCenter.render();}}}});
   const onboarding=AccountOnboarding.create({request:api,getUser:()=>state.user,onPassword:()=>accountTools.openPassword(),onEmail:()=>emailBinding.open(),onRefresh:initSession,onLogout:logout,isCurrent:()=>accountSessionVersion,onProvisioned:()=>adminConsole.refresh()});
-  const adminConsole=AdminConsole.create({request:api,getUser:()=>state.user,isCurrent:()=>accountSessionVersion,onProvision:()=>onboarding.open()});
+  const siteSupport=SiteSupport.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,sessionGeneration:()=>accountSessionVersion,onLogin:openAuth});
+  const adminConsole=AdminConsole.create({request:api,getUser:()=>state.user,isCurrent:()=>accountSessionVersion,onProvision:()=>onboarding.open(),feedback:siteSupport});
   const accountTools=AccountTools.create({
     request:body=>api('auth/password',{method:'POST',body}),
     isAuthenticated:()=>state.auth==='signed-in',

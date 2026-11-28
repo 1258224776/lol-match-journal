@@ -1,0 +1,43 @@
+name: 程序 BUG / 性能问题
+description: 同步失败、页面异常、崩溃、内存占用等程序问题
+title: "[BUG] "
+body:
+  - type: markdown
+    attributes:
+      value: "资料纠错和优化建议也可以从网站「反馈与建议」直接提交。程序问题请使用本表单；不要附上密码、票据或客户端凭据。"
+  - type: dropdown
+    id: component
+    attributes:
+      label: 出问题的模块
+      options:
+        - Windows 同步器
+        - 网页交互或显示
+        - 卡顿 / 内存 / CPU
+        - 登录与账号
+        - 后端 / 部署
+        - 其他程序问题
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何复现
+      description: 按顺序写出做了什么、预期结果和实际结果。
+      placeholder: "1. 打开……\n2. 点击……\n3. 出现……"
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 程序版本 / 游戏版本
+      placeholder: 例如：网站版本 0.18，游戏 26.23
+  - type: input
+    id: environment
+    attributes:
+      label: 系统与浏览器
+      placeholder: 例如：Windows 11，Edge
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 错误提示或截图
+      description: 性能问题可附任务管理器的内存、CPU 数值；请遮住个人资料和凭据。

@@ -114,7 +114,7 @@ func (s *Store) AdminOverview(ctx context.Context) (AdminOverview, error) {
 		return out, err
 	}
 	// Identifiers are a fixed allowlist, never user-supplied SQL.
-	for _, name := range []string{"users", "user_game_accounts", "matches", "match_participants", "match_augments", "account_collections", "account_friend_relationships", "patch_versions", "guides", "sync_tasks", "admin_actions"} {
+	for _, name := range []string{"users", "user_game_accounts", "matches", "match_participants", "match_augments", "account_collections", "account_friend_relationships", "patch_versions", "guides", "sync_tasks", "admin_actions", "content_reports"} {
 		table := AdminTable{Name: name}
 		if err = s.Pool.QueryRow(ctx, `SELECT count(*),pg_total_relation_size($1::regclass) FROM `+name, name).Scan(&table.Rows, &table.Bytes); err != nil {
 			return out, err
