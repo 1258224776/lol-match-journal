@@ -20,7 +20,7 @@
     $('#majorVersionSelect').disabled=state.loading;
     $('#versionSelect').disabled=state.loading||major==='unknown';
   }
-  const icons = {sync:'<path d="M20 7v5h-5"/><path d="M19.1 12a7.5 7.5 0 1 1-2.2-5.3L20 10"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',hex:'<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m12 7 4 2v6l-4 2-4-2V9z"/>',book:'<path d="M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3zM12 6v16"/>',user:'<circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',shield:'<path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6z"/><path d="m8 12 3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>'};
+  const icons = {trophy:'<path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3v3a4 4 0 0 0 5 4M17 5h4v3a4 4 0 0 1-5 4M12 14v6M7 21h10"/>',sync:'<path d="M20 7v5h-5"/><path d="M19.1 12a7.5 7.5 0 1 1-2.2-5.3L20 10"/>',close:'<path d="m6 6 12 12M6 18 18 6"/>',arrow:'<path d="M5 12h14M13 6l6 6-6 6"/>',grid:'<path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/>',hex:'<path d="m12 2 9 5v10l-9 5-9-5V7z"/><path d="m12 7 4 2v6l-4 2-4-2V9z"/>',book:'<path d="M3 4h7l2 2 2-2h7v16h-7l-2 2-2-2H3zM12 6v16"/>',user:'<circle cx="12" cy="7" r="4"/><path d="M4 22v-4a8 8 0 0 1 16 0v4"/>',download:'<path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/>',shield:'<path d="m12 2 8 4v6c0 5-8 10-8 10S4 17 4 12V6z"/><path d="m8 12 3 3 5-6"/>',clock:'<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>'};
   const icon = (name, size = 18) => `<svg class="ui-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="square" aria-hidden="true">${icons[name] || icons.hex}</svg>`;
   const state = {view:'dashboard', auth:'checking', user:null, csrf:'', accounts:[], account:'', version:'all', patches:[], matches:[], profile:null, insights:null, insightError:'', cursor:'', loading:false, moreBusy:false, allLoading:false, moreError:'', history:'all', error:'', profileError:'', matchError:'', authBusy:false, sync:null, syncError:'', syncCreating:false};
   const expandedMatches=new Set();
@@ -74,7 +74,7 @@
     } finally { clearTimeout(timeout); }
   }
   function expireSession() {
-    accountTools.reset();authAssist.reset();emailBinding.reset();onboarding.reset();adminConsole.invalidate();
+    accountTools.reset();authAssist.reset();emailBinding.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();
     state.insights=null;
     stopHistoryLoading();stopPolling(); epoch++; detailEpoch++; state.csrf=''; state.user=null; state.auth='guest'; state.accounts=[]; state.account=''; state.matches=[]; state.profile=null; state.sync=null;state.patches=[];state.version='all';state.cursor='';state.error='';state.profileError='';state.matchError='';state.loading=false;
     $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。');
@@ -112,7 +112,8 @@
     guides:['ARAM MAYHEM','海斗资料库','海克斯强化、活动阶段与地图规则。'],
     library:['GAME LIBRARY','游戏资料库','按分路选英雄，按版本查装备。'],
     skins:['COLLECTION','我的皮肤','当前游戏账号的皮肤与炫彩藏品。'],
-    settings:['PLAYER SETTINGS','账号与同步','管理绑定账号、同步和登录密码。']
+    settings:['PLAYER CENTER','个人中心','你的名片、游戏账号与安全设置。'],
+    rankings:['FRIENDS LEAGUE','好友荣誉榜','一起开黑，让每一种高光都有名字。']
   };
   const tabsByView={guides:['catalog','rules','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
   const routeScroll=new Map();
@@ -162,6 +163,8 @@
   applyTextSize();largeText.onchange=()=>{applyTextSize();try{localStorage.setItem('haidou.largeText',largeText.checked?'1':'0');}catch{}};
   let mountedPublicScope='', publicTab='';
   function render() {
+    if(state.view!=='settings'||state.user?.setup_required)memberCenter.invalidate();
+    if(state.view!=='rankings'||state.user?.setup_required)memberRanks.invalidate();
     if(state.view!=='admin'||state.auth!=='signed-in'||state.user?.setup_required||!state.user?.is_admin)adminConsole.invalidate();
     document.querySelectorAll('[data-admin-entry]').forEach(el=>el.hidden=state.auth!=='signed-in'||!state.user?.is_admin||state.user?.setup_required);
     document.body.classList.toggle('setup-required',!!state.user?.setup_required);
@@ -174,8 +177,11 @@
     rememberHistoryScroll();
     profileChart?.dispose();profileChart=null;GameUI.hideTooltip();
     const h=headings[state.view],publicView=Object.hasOwn(tabsByView,state.view), wardrobe=state.view==='skins',championView=state.view==='champions';
-    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${state.view==='admin'?'SITE MANAGEMENT':publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
-    $('#sessionButton').textContent=state.auth==='signed-in' ? '账号设置' : '账号登录';
+    const membersView=state.view==='rankings',personalCenter=state.view==='settings';
+    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${membersView?'MEMBER RANKINGS':personalCenter?'MY ACCOUNT':state.view==='admin'?'SITE MANAGEMENT':publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${membersView?'FRIENDS / 本站成员':publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${membersView?'同步战绩，自动入榜':personalCenter?'名片与账号管理':publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
+    $('#sessionButton').classList.toggle('member-session',state.auth==='signed-in');
+    $('#sessionButton').innerHTML=state.auth==='signed-in'?MemberUI.avatar(state.user)+'<span><strong>'+esc(MemberUI.name(state.user))+'</strong><small>我的账号 ↗</small></span>':'账号登录';
+    $('#sessionButton').setAttribute('aria-label',state.auth==='signed-in'?'我的账号，'+MemberUI.name(state.user):'账号登录');
     document.querySelectorAll('.password-shortcut').forEach(el=>el.hidden=state.auth!=='signed-in');
     $('#sessionButton').dataset.action=state.auth==='signed-in' ? 'account-settings' : 'login';
     $('#connectionLabel').textContent=state.auth==='checking'?'正在检查登录状态…':state.auth==='signed-in'?'已登录 · 真实战绩资料':state.auth==='error'?'暂时无法连接服务':'登录后查看你的战绩';
@@ -194,6 +200,18 @@
       else if(!state.user?.is_admin)$('#viewContent').innerHTML=infoBox('仅站长可进入','请使用个人看板查看你的战绩。','');
       else if(!$('#adminConsole')){$('#viewContent').innerHTML=adminConsole.shell();adminConsole.mount($('#adminConsole'));}
       return;
+    }
+    if(state.view==='settings'||state.view==='rankings'){
+      mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
+      document.querySelectorAll('[data-view]').forEach(el=>el.classList.toggle('active',el.dataset.view===state.view));
+      const isRank=state.view==='rankings',module=isRank?memberRanks:memberCenter,id=isRank?'memberRanks':'memberCenter';
+      $('#pageHeading .heading-right').innerHTML=isRank?'<span class="tag">FRIENDS / 本站成员</span>':'<span class="tag">MY ACCOUNT / 我的账号</span>';
+      if(state.auth==='checking')$('#viewContent').innerHTML='<div class="panel loading-state">正在检查登录状态…</div>';
+      else if(!$('#'+id)||$('#'+id).dataset.user!==(state.user?.id||'')){
+        $('#viewContent').innerHTML=module.shell();const el=$('#'+id);el.dataset.user=state.user?.id||'';module.mount(el);
+      }
+      if(!isRank)memberCenter.refreshGames();
+      $('#viewContent').setAttribute('aria-busy','false');return;
     }
     const scope=championView?JSON.stringify([state.view,state.tab,state.user?.id,state.auth,state.account,state.version,epoch,state.loading,state.profileError,state.error]):publicView||wardrobe?JSON.stringify([state.view,state.tab,location.hash.split('?')[1]||'',state.user?.id||'',wardrobe?state.auth:'',state.account,state.version,state.patches]):'';
     if(!scope||scope!==mountedPublicScope){
@@ -514,7 +532,7 @@
   $('#detailDialog').addEventListener('close',()=>{detailEpoch++;});
   $('#authDialog').addEventListener('close',()=>{$('#password').value='';});
   const authAssist=AuthAssist.create({requestReset:body=>api('auth/recovery/confirm',{method:'POST',body,auth:false}),requestCode:body=>api('auth/recovery/request',{method:'POST',body,auth:false}),sessionGeneration:()=>accountSessionVersion,onReset:()=>passwordReauthenticate('密码已重置，请使用新密码登录。'),onUncertain:message=>passwordReauthenticate(message)});
-  const emailBinding=EmailBinding.create({request:api,isAuthenticated:()=>state.auth==='signed-in',sessionGeneration:()=>accountSessionVersion,onLogin:openAuth,onBound:async()=>{if(state.user?.setup_required){emailBinding.reset();navigate('dashboard');await initSession();}}});
+  const emailBinding=EmailBinding.create({request:api,isAuthenticated:()=>state.auth==='signed-in',sessionGeneration:()=>accountSessionVersion,onLogin:openAuth,onBound:async()=>{if(state.user?.setup_required){emailBinding.reset();navigate('dashboard');await initSession();}else{const generation=accountSessionVersion;const r=await api('auth/me');if(generation===accountSessionVersion){state.user=r.user||state.user;render();memberCenter.render();}}}});
   const onboarding=AccountOnboarding.create({request:api,getUser:()=>state.user,onPassword:()=>accountTools.openPassword(),onEmail:()=>emailBinding.open(),onRefresh:initSession,onLogout:logout,isCurrent:()=>accountSessionVersion,onProvisioned:()=>adminConsole.refresh()});
   const adminConsole=AdminConsole.create({request:api,getUser:()=>state.user,isCurrent:()=>accountSessionVersion,onProvision:()=>onboarding.open()});
   const accountTools=AccountTools.create({
@@ -525,6 +543,11 @@
     onChanged(){passwordReauthenticate('密码已修改，请使用新密码重新登录。');},
     onReauthenticate:passwordReauthenticate
   });
+  const memberCenter=MemberCenter.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,legacySettings:settings,sessionGeneration:()=>accountSessionVersion,onLogin:openAuth,toast,
+    onSaved(user){state.user=user;render();memberCenter.render();},
+    onLogoutAll(){accountSessionVersion++;saveSync('');expireSession();$('#toasts').replaceChildren();toast('所有设备已退出，请重新登录。');openAuth();}
+  });
+  const memberRanks=MemberRanks.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,sessionGeneration:()=>accountSessionVersion,onLogin:openAuth});
   function passwordReauthenticate(message){const username=state.user?.username||$('#username').value;saveSync('');state.sync=null;expireSession();$('#username').value=username;$('#toasts').replaceChildren();toast(message);openAuth();$('#authHelp').textContent=message;}
   document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});
   initSession();

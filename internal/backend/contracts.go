@@ -17,6 +17,8 @@ var (
 )
 
 type User struct {
+	Nickname           string `json:"nickname"`
+	AvatarVersion      string `json:"avatar_version"`
 	ID                 string `json:"id"`
 	Username           string `json:"username"`
 	PasswordHash       string `json:"-"`

@@ -41,6 +41,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 		h.mailer = mailers[0]
 	}
 	mux := http.NewServeMux()
+	h.registerMembers(mux)
 	mux.HandleFunc("GET /api/v2/auth/email", h.browser(false, h.emailStatus))
 	mux.HandleFunc("POST /api/v2/auth/email/request", h.browser(true, h.emailRequest))
 	mux.HandleFunc("POST /api/v2/auth/email/verify", h.browser(true, h.emailVerify))

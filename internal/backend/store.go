@@ -99,9 +99,11 @@ func (s *Store) CreateUser(ctx context.Context, name, hash string) (User, error)
 	if err != nil {
 		return User{}, err
 	}
-	u := User{ID: id, Username: name, PasswordHash: hash, AuthVersion: 1}
 	_, err = s.Pool.Exec(ctx, "INSERT INTO users(id,username,password_hash) VALUES($1,$2,$3)", id, name, hash)
-	return u, dbError(err)
+	if err != nil {
+		return User{}, dbError(err)
+	}
+	return s.UserByID(ctx, id)
 }
 func (s *Store) UserByName(ctx context.Context, name string) (User, error) {
 	return scanUser(s.Pool.QueryRow(ctx, userSelect+`WHERE u.username=$1`, strings.ToLower(strings.TrimSpace(name))))
