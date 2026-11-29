@@ -1,0 +1,102 @@
+{
+  "verified_at": "2026-11-29T10:09:56+08:00",
+  "topology": {
+    "primary": "Tencent Singapore",
+    "standby": "Aliyun Shanghai",
+    "database": "PostgreSQL 17.12 physical asynchronous replication",
+    "failover": "manual; production standby not promoted"
+  },
+  "database": {
+    "state": "streaming",
+    "sync_state": "async",
+    "standby_read_only": true,
+    "same_cluster": true,
+    "primary_gap_bytes": 0,
+    "business_tables_fingerprints_and_sequences_match": true,
+    "table_counts": {
+      "account_collections": 1,
+      "account_companions": 3,
+      "account_emails": 0,
+      "account_friend_receipts": 4,
+      "account_friend_relationships": 22,
+      "account_friend_sync": 1,
+      "admin_actions": 0,
+      "backend_migrations": 12,
+      "content_reports": 1,
+      "email_challenges": 0,
+      "guides": 0,
+      "match_augments": 36353,
+      "match_participants": 9610,
+      "match_timelines": 0,
+      "matches": 961,
+      "patch_versions": 19,
+      "sync_tasks": 0,
+      "user_game_accounts": 1,
+      "users": 1
+    },
+    "base_backup_manifest_verified": true
+  },
+  "failure_exercises": {
+    "initial_insert_observed_within_seconds": 0.614,
+    "primary_write_during_tunnel_outage_seconds": 0.179,
+    "reconnect_and_catch_up_observed_within_seconds": 6.432,
+    "temporary_schema_removed": true,
+    "timing_note": "Single observations, not latency or zero-loss guarantees"
+  },
+  "runtime_files": {
+    "publisher_check_interval_seconds": 120,
+    "standby_check_interval_seconds": 120,
+    "checked_files": 13100,
+    "generation": "20261129T020458Z-0658a374",
+    "all_manifest_hashes_verified": true,
+    "file_update_and_removal_verified": true,
+    "historical_backup_archives_verified": 3,
+    "failover_directory_prepared_and_compose_validated": true,
+    "images_verified_by_id": 4
+  },
+  "security": {
+    "databases_bound_to_local_or_internal_network_only": true,
+    "restricted_ssh_shell_denied": true,
+    "unauthorized_ssh_forward_denied": true,
+    "private_keys_and_secrets_excluded_from_git": true
+  },
+  "services": {
+    "standby": {
+      "haidou-replication-tunnel.service": {
+        "enabled": "enabled",
+        "active": "active"
+      },
+      "haidou-standby.service": {
+        "enabled": "enabled",
+        "active": "active"
+      },
+      "haidou-standby-pull.timer": {
+        "enabled": "enabled",
+        "active": "active"
+      },
+      "haidou-standby-check.timer": {
+        "enabled": "enabled",
+        "active": "active"
+      }
+    },
+    "primary_proxy_and_publisher_timer": "enabled and active",
+    "old_aliyun_application": "disabled; original volume preserved",
+    "application_services": "all four healthy"
+  },
+  "tests": {
+    "snapshot_integrity_and_monitoring": 10,
+    "passed": true,
+    "python_compilation": "passed",
+    "git_diff_check": "passed",
+    "local_readyz_http_status": 200
+  },
+  "limits": {
+    "database_replication": "Asynchronous; unreplicated changes may be lost if primary fails",
+    "file_replication": "Periodic and bandwidth-dependent",
+    "replication_slot_max_retained_wal": "1GB; reinitialize standby if required logs are lost",
+    "redis_sessions": "Not replicated; log in again after failover",
+    "automatic_failover": false,
+    "live_production_promotion_tested": false,
+    "email_alerts_added": false
+  }
+}

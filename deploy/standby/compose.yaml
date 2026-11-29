@@ -1,0 +1,37 @@
+name: haidou-standby
+services:
+  postgres:
+    # Installed from the already verified image, avoiding registry dependency on boot.
+    image: haidou-pg-base:17
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: host
+    user: "70:70"
+    mem_limit: 384m
+    memswap_limit: 512m
+    cpus: 1.0
+    pids_limit: 96
+    shm_size: 64m
+    security_opt: [no-new-privileges:true]
+    environment:
+      PGDATA: /var/lib/postgresql/data
+      TZ: Asia/Shanghai
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./standby.conf:/etc/postgresql/standby.conf:ro
+      - /var/lib/haidou-standby/replication.pgpass:/run/secrets/replication.pgpass:ro
+    command: ["postgres", "-c", "config_file=/etc/postgresql/standby.conf"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 15433 -U postgres -d postgres"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+volumes:
+  postgres_data:
+    external: true
+    name: haidou_standby_pgdata

@@ -1,3 +1,5 @@
+> 阿里云现已增加独立 PostgreSQL 持续备用卷；原应用容器仍停止。主备同步及切换步骤见 [主备运维说明](../deploy/standby/README.md)。
+
 > 当前部署已于 2026-11-29 迁移到腾讯云新加坡（2 核 / 4GB / 60GB）。旧阿里云应用和定时任务已停用，数据与备份保留。见 [迁移记录](tencent-migration.md) 和 [验证结果](verification/tencent-migration-20261129.json)。下文是原阿里云环境的历史记录。
 
 # 云端环境与旧 bot 清理记录

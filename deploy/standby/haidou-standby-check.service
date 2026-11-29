@@ -1,0 +1,11 @@
+[Unit]
+Description=Check standby database replication and runtime freshness
+After=haidou-standby.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lol/standby/status.py
+TimeoutStartSec=30s
+MemoryMax=64M
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

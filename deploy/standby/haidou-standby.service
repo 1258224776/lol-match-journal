@@ -1,0 +1,15 @@
+[Unit]
+Description=Read-only Aliyun PostgreSQL standby
+Requires=docker.service
+Wants=network-online.target haidou-replication-tunnel.service
+After=docker.service network-online.target haidou-replication-tunnel.service
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/lol/standby
+ExecStart=/usr/bin/docker compose up -d --wait --wait-timeout 180
+ExecStop=/usr/bin/docker compose stop
+TimeoutStartSec=240
+TimeoutStopSec=90
+[Install]
+WantedBy=multi-user.target

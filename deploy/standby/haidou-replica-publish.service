@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish verified runtime and backup snapshots for standby
+Requires=docker.service
+After=docker.service
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lol/standby/publish.py
+TimeoutStartSec=15min
+MemoryMax=192M
+CPUQuota=30%
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077

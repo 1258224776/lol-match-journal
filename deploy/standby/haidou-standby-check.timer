@@ -1,0 +1,8 @@
+[Unit]
+Description=Check continuous standby health every minute
+[Timer]
+OnBootSec=3min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+[Install]
+WantedBy=timers.target

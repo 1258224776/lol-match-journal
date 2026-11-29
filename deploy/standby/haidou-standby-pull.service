@@ -1,0 +1,14 @@
+[Unit]
+Description=Pull and verify primary runtime and database backup files
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lol/standby/pull.py
+TimeoutStartSec=25min
+MemoryMax=192M
+CPUQuota=30%
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+UMask=0077
