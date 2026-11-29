@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-29",
+  "website_release": "0.22",
+  "hero_pool": 173,
+  "selection": "Four heroes per group; five irregularly timed groups per Shanghai calendar day; stable within the same period; no repeated hero across that day's groups.",
+  "copy": "Original homepage, ticker, sticker, footer and synchronization copy restored as requested. No community meme copy included.",
+  "checks": {
+    "365_day_selection_and_full_pool_coverage": "passed",
+    "catalog_images_validated_locally": 173,
+    "catalog_images_present_on_primary": 173,
+    "browser_rotation_boundary_and_interaction_pause": "passed",
+    "reduced_motion_and_missing_image_fallback": "passed",
+    "desktop_and_375_320_pixel_layouts": "passed",
+    "login_notice_logout_and_toast_regressions": "passed",
+    "sync_progress_and_account_isolation_regressions": "passed",
+    "restored_copy_assertions": "passed",
+    "javascript_python_syntax_and_diff_check": "passed"
+  },
+  "scope": "Frontend/static assets only. No real account login or game synchronization was submitted by browser tests. No new performance guarantee."
+}

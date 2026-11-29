@@ -350,6 +350,8 @@ def build(args):
             image.verify()
     report["validation"] = {"referencedImages": len(referenced), "validImages": len(referenced), "failedDownloads": failures, "imageBytes": sum((ROOT / "web" / name.lstrip("/")).stat().st_size for name in referenced)}
     (OUT / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    from build_entry_heroes import build_entry_heroes
+    build_entry_heroes(manifest)
     (OUT / "coverage.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     (OUT / "sources.json").write_text(json.dumps(sources, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print("coverage", json.dumps(report["coverage"], ensure_ascii=True), flush=True)

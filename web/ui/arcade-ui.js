@@ -50,7 +50,7 @@
   dialog.classList.toggle('sync-is-complete',complete);dialog.classList.toggle('sync-is-active',job?.state==='ready');dialog.dataset.phase=job?.phase||'';
   dialog.querySelector('.sync-flavor')?.remove();
   if(job?.state==='ready'&&['reading','uploading'].includes(job.phase)&&!dialog.querySelector('.sync-waiting')){
-   const copy=document.createElement('p');copy.className='sync-flavor';copy.textContent=['打完尽兴的一局，留下一页你的记录。','战绩在路上，保持客户端登录就好。','本次同步结束后，同步器会自动退出。'][Math.floor(Date.now()/8000)%3];dialog.querySelector('.sync-phase-note')?.after(copy);
+   const lines=['打完尽兴的一局，留下一页你的记录。','战绩在路上，保持客户端登录就好。','本次同步结束后，同步器会自动退出。'];const copy=document.createElement('p');copy.className='sync-flavor';copy.textContent=lines[Math.floor(Date.now()/8000)%lines.length];dialog.querySelector('.sync-phase-note')?.after(copy);
   }
   if(job&&['started','ready','needs_binding'].includes(job.state))activeSyncs.add(job.id);
   if(!complete){if(syncID!==job?.id||['failed','expired','unavailable'].includes(job?.state)){clearTimeout(syncTimer);syncID='';}return;}
