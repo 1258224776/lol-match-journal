@@ -114,12 +114,24 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 	if err != nil {
 		return nil, err
 	}
+	// Preserve account-first indexed lookups and stream matches in order; a
+	// flattened join can spill a whole-table peer sort during large imports.
 	rows, err := s.Pool.Query(ctx, `SELECT m.game_id,m.patch,m.game_created_at,m.duration_seconds,p.champion_id,p.is_win,p.puuid,p.team_id,p.player_name,p.player_tag,
  p.kills::float8,p.deaths::float8,p.assists::float8,p.damage_to_champions::float8,p.damage_taken::float8,p.gold_earned::float8,
  p.kill_participation,p.healing_to_teammates,p.shielding_to_teammates,p.crowd_control_seconds
- FROM matches m JOIN match_participants own ON own.game_id=m.game_id AND own.puuid=$2 JOIN match_participants p ON p.game_id=m.game_id
- WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
- ORDER BY m.game_id,p.puuid`, account.PlatformID, account.PUUID, f.QueueID, f.Patch)
+ FROM (SELECT game_id FROM match_participants WHERE puuid=$2 ORDER BY game_id) own
+ CROSS JOIN LATERAL (
+  SELECT game_id,patch,game_created_at,duration_seconds FROM matches
+  WHERE game_id=own.game_id AND schema_version=2 AND platform_id=$1 AND queue_id=$3
+   AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
+ ) m
+ CROSS JOIN LATERAL (
+  SELECT champion_id,is_win,puuid,team_id,player_name,player_tag,kills,deaths,assists,
+   damage_to_champions,damage_taken,gold_earned,kill_participation,
+   healing_to_teammates,shielding_to_teammates,crowd_control_seconds
+  FROM match_participants WHERE game_id=m.game_id ORDER BY puuid OFFSET 0
+ ) p
+ ORDER BY own.game_id`, account.PlatformID, account.PUUID, f.QueueID, f.Patch)
 	if err != nil {
 		return nil, err
 	}
@@ -328,15 +340,35 @@ func (s *Store) AugmentStats(ctx context.Context, f MatchFilter, champion int, s
 		return nil, ErrInvalid
 	}
 	if f.Patch == "" || strings.HasSuffix(f.Patch, ".*") {
-		e = s.Pool.QueryRow(ctx, `SELECT COALESCE((SELECT m.patch FROM matches m JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2 WHERE m.platform_id=$1 AND m.queue_id=$3 AND m.schema_version=2 AND m.patch<>'unknown' AND ($4='' OR m.patch LIKE replace($4,'*','%')) ORDER BY split_part(m.patch,'.',1)::int DESC,split_part(m.patch,'.',2)::int DESC LIMIT 1),CASE WHEN $4='' THEN 'unknown' ELSE $4 END)`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&f.Patch)
+		e = s.Pool.QueryRow(ctx, `SELECT COALESCE((
+ SELECT m.patch FROM match_participants own
+ CROSS JOIN LATERAL (
+  SELECT patch FROM matches WHERE game_id=own.game_id AND platform_id=$1
+   AND queue_id=$3 AND schema_version=2 AND patch<>'unknown'
+   AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
+ ) m WHERE own.puuid=$2
+ ORDER BY split_part(m.patch,'.',1)::int DESC,split_part(m.patch,'.',2)::int DESC LIMIT 1
+ ),CASE WHEN $4='' THEN 'unknown' ELSE $4 END)`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&f.Patch)
 		if e != nil {
 			return nil, e
 		}
 	}
-	rows, e := s.Pool.Query(ctx, `SELECT x.augment_id,count(*),count(*) FILTER(WHERE x.is_win) FROM (
- SELECT DISTINCT ag.game_id,ag.puuid,ag.augment_id,ag.is_win FROM match_augments ag JOIN matches m ON m.game_id=ag.game_id JOIN match_participants own ON own.game_id=m.game_id AND own.puuid=$2
- WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND m.patch=$4 AND ($5=0 OR ag.champion_id=$5) AND ($6='observed' OR ag.puuid=$2)
- ) x GROUP BY x.augment_id ORDER BY count(*) DESC,x.augment_id`, a.PlatformID, a.PUUID, f.QueueID, f.Patch, champion, scope)
+	// Keep both lookups tied to one owned game. Deduplicate and count within
+	// that game before combining totals, avoiding a full-table augment scan or
+	// a history-sized DISTINCT spill for the observed scope.
+	rows, e := s.Pool.Query(ctx, `SELECT ag.augment_id,sum(ag.games)::bigint,sum(ag.wins)::bigint
+ FROM match_participants own
+ CROSS JOIN LATERAL (
+  SELECT game_id FROM matches WHERE game_id=own.game_id AND schema_version=2
+   AND platform_id=$1 AND queue_id=$3 AND patch=$4 OFFSET 0
+ ) m
+ CROSS JOIN LATERAL (
+  SELECT augment_id,count(*) AS games,count(*) FILTER(WHERE is_win) AS wins FROM (
+   SELECT DISTINCT puuid,augment_id,is_win FROM match_augments
+   WHERE game_id=m.game_id AND ($5=0 OR champion_id=$5) AND ($6='observed' OR puuid=$2)
+  ) selections GROUP BY augment_id OFFSET 0
+ ) ag WHERE own.puuid=$2
+ GROUP BY ag.augment_id ORDER BY sum(ag.games) DESC,ag.augment_id`, a.PlatformID, a.PUUID, f.QueueID, f.Patch, champion, scope)
 	if e != nil {
 		return nil, e
 	}

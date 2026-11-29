@@ -217,6 +217,36 @@ func TestRedisTicketClaimIsAtomicAndScoped(t *testing.T) {
 	}
 }
 
+func TestRedisBackfillSessionHasBoundedFourHourLifetime(t *testing.T) {
+	s, client, ctx := integrationSessions(t)
+	ticket, err := s.CreateTicket(ctx, "user-a", "account-a", 2400, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ttl := client.PTTL(ctx, s.key("ticket", ticket.Ticket)).Val(); ttl <= 0 || ttl > time.Minute {
+		t.Fatal("launch ticket must still expire within one minute", ttl)
+	}
+	token, job, err := s.ClaimTicket(ctx, ticket.Ticket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	remaining := time.Until(job.ExpiresAt)
+	ttl := client.PTTL(ctx, s.key("sync", token)).Val()
+	if remaining < 4*time.Hour-5*time.Second || remaining > 4*time.Hour || ttl < 4*time.Hour-5*time.Second || ttl > 4*time.Hour {
+		t.Fatalf("large queued backfill has insufficient or unbounded lifetime: job=%v bearer=%v", remaining, ttl)
+	}
+	// The hard deadline remains immutable, and forced expiry still revokes access.
+	changed := job
+	changed.ExpiresAt = changed.ExpiresAt.Add(time.Hour)
+	if err := s.UpdateJob(ctx, changed, job.Version); err == nil {
+		t.Fatal("caller extended the hard deadline")
+	}
+	client.HSet(ctx, s.jobKey(job.ID), "expires_ms", time.Now().Add(-time.Second).UnixMilli())
+	if _, err := s.SyncSession(ctx, token); !errors.Is(err, ErrExpired) {
+		t.Fatal("expired backfill retained write access", err)
+	}
+}
+
 func TestRedisJobCASPreservesOwnershipScopeAndLifetime(t *testing.T) {
 	s, client, ctx := integrationSessions(t)
 	ticket, err := s.CreateTicket(ctx, "user-a", "account-a", 2400, 1)
@@ -231,6 +261,7 @@ func TestRedisJobCASPreservesOwnershipScopeAndLifetime(t *testing.T) {
 	for _, modify := range []func(*SyncJob){
 		func(j *SyncJob) { j.UserID = "user-b" }, func(j *SyncJob) { j.QueueID = 450 },
 		func(j *SyncJob) { j.ExpectedAccountID = "account-b" }, func(j *SyncJob) { j.ExpiresAt = j.ExpiresAt.Add(time.Hour) },
+		func(j *SyncJob) { j.StartedAt++ }, func(j *SyncJob) { j.Phase = "raw-secret-player-id" },
 	} {
 		changed := job
 		modify(&changed)
@@ -241,6 +272,7 @@ func TestRedisJobCASPreservesOwnershipScopeAndLifetime(t *testing.T) {
 	job.Identity = &Identity{PlatformID: "HN1", PUUID: "player-a"}
 	job.AccountID = "account-a"
 	job.State = "ready"
+	job.Phase, job.PhaseAt, job.ProgressAt = "reading", time.Now().UnixMilli(), time.Now().UnixMilli()
 	if err := s.UpdateJob(ctx, job, job.Version); err != nil {
 		t.Fatal(err)
 	}
@@ -253,6 +285,13 @@ func TestRedisJobCASPreservesOwnershipScopeAndLifetime(t *testing.T) {
 	}
 	if updated.Version != job.Version+1 || updated.UserID != "user-a" {
 		t.Fatal("CAS result scope/version wrong")
+	}
+	for _, modify := range []func(*SyncJob){func(j *SyncJob) { j.PhaseAt-- }, func(j *SyncJob) { j.ProgressAt-- }} {
+		changed := updated
+		modify(&changed)
+		if err := s.UpdateJob(ctx, changed, changed.Version); err == nil {
+			t.Fatal("receipt timestamp regressed")
+		}
 	}
 	updated.Identity = &Identity{PlatformID: "HN1", PUUID: "other-player"}
 	if err := s.UpdateJob(ctx, updated, updated.Version); err == nil {
@@ -359,5 +398,103 @@ func TestRedisAccountSwitchRequiresPendingConfirmation(t *testing.T) {
 	j.Scanned = 2
 	if err = s.UpdateJob(ctx, j, j.Version); err != nil {
 		t.Fatal("confirmed sync progress rejected", err)
+	}
+}
+
+func TestRedisWorkProgressCASCorrectionsOwnershipAndTerminalState(t *testing.T) {
+	s, client, ctx := integrationSessions(t)
+	ticket, err := s.CreateTicket(ctx, "user-a", "account-a", 2400, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, job, err := s.ClaimTicket(ctx, ticket.Ticket)
+	if err != nil || job.Work != nil || job.WorkAt != 0 {
+		t.Fatal("legacy absent work is not compatible", err)
+	}
+	job.Identity = &Identity{PlatformID: "HN1", PUUID: "player-a"}
+	job.AccountID, job.State = "account-a", "ready"
+	if err = s.UpdateJob(ctx, job, job.Version); err != nil {
+		t.Fatal(err)
+	}
+	// Coordinate both writers on the same version; the loser must retry from
+	// the latest job so estimates and acknowledged facts cannot erase each other.
+	ready := make(chan struct{}, 2)
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for writer := 0; writer < 2; writer++ {
+		go func(writer int) {
+			current, e := s.SyncSession(ctx, token)
+			ready <- struct{}{}
+			<-start
+			for attempt := 0; e == nil && attempt < 3; attempt++ {
+				if writer == 0 {
+					current.Uploaded, current.Scanned, current.Pages, current.Skipped = 30, 100, 1, 20
+					current.ProgressAt = time.Now().UnixMilli()
+				} else {
+					current.Work = &SyncWorkProgress{EstimatedTotal: 2000, Covered: 100, PageTotal: 100, PageDone: 50, Rate: 40.5, ETASeconds: 47, EstimateKind: "source_boundary"}
+					current.WorkAt = time.Now().UnixMilli()
+					current.Phase, current.PhaseAt = "estimating", time.Now().UnixMilli()
+				}
+				e = s.UpdateJob(ctx, current, current.Version)
+				if !errors.Is(e, ErrConflict) || attempt == 2 {
+					break
+				}
+				current, e = s.SyncSession(ctx, token)
+			}
+			results <- e
+		}(writer)
+	}
+	<-ready
+	<-ready
+	close(start)
+	for range 2 {
+		if e := <-results; e != nil {
+			t.Fatal("concurrent work/count merge failed", e)
+		}
+	}
+	job, err = s.SyncSession(ctx, token)
+	if err != nil || job.Work == nil || job.Work.EstimatedTotal != 2000 || job.WorkAt <= 0 || job.Uploaded != 30 || job.Scanned != 100 || job.Pages != 1 || job.Skipped != 20 || job.Phase != "estimating" {
+		t.Fatal("concurrent work/count fields lost", err)
+	}
+	if _, err = s.Job(ctx, "user-b", job.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal("work telemetry leaked across users", err)
+	}
+	changed := job
+	changed.WorkAt--
+	if err = s.UpdateJob(ctx, changed, changed.Version); !errors.Is(err, ErrInvalid) {
+		t.Fatal("work receipt time regressed", err)
+	}
+	// Both total and covered can be revised; these are estimates, not commits.
+	job.Work = &SyncWorkProgress{EstimatedTotal: 1800, Covered: 50, PageTotal: 20, PageDone: 0, EstimateKind: "source_boundary"}
+	job.WorkAt = time.Now().UnixMilli()
+	if err = s.UpdateJob(ctx, job, job.Version); err != nil {
+		t.Fatal("estimate correction was forced to be monotonic", err)
+	}
+	job, err = s.SyncSession(ctx, token)
+	if err != nil || job.Work.Covered != 50 || job.Work.EstimatedTotal != 1800 || job.Uploaded != 30 || job.Scanned != 100 {
+		t.Fatal("estimate correction changed authoritative counts", err)
+	}
+	job.State = "completed"
+	if err = s.UpdateJob(ctx, job, job.Version); err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := s.SyncReceipt(ctx, token)
+	if err != nil || receipt.Work == nil || receipt.Work.EstimatedTotal != 1800 || receipt.State != "completed" {
+		t.Fatal("terminal work receipt unavailable", err)
+	}
+	receipt.Work = &SyncWorkProgress{EstimatedTotal: 999}
+	if err = s.UpdateJob(ctx, receipt, receipt.Version); !errors.Is(err, ErrInvalid) {
+		t.Fatal("terminal estimate was rewritten", err)
+	}
+	if _, err = s.SyncSession(ctx, token); !errors.Is(err, ErrExpired) {
+		t.Fatal("terminal job regained write access", err)
+	}
+	// Corrupt work must not be presented to the browser, even on read-only jobs.
+	corrupt := `{"id":"` + job.ID + `","work":{"page_total":201}}`
+	if err = client.HSet(ctx, s.jobKey(job.ID), "payload", corrupt).Err(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.Job(ctx, "user-a", job.ID); err == nil {
+		t.Fatal("invalid stored work accepted")
 	}
 }

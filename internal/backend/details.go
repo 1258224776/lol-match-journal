@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"math"
 	"math/big"
-	"regexp"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // SettlementDetailVersion is independent from the match identity/schema hash.
@@ -57,10 +57,34 @@ func projectDetails(source map[string]any, fields map[string]byte) (map[string]a
 	return normalizeDetails(SettlementDetailVersion, out, fields)
 }
 
-var detailKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,96}$`)
+func validDetailKey(key string) bool {
+	if len(key) < 1 || len(key) > 96 {
+		return false
+	}
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '_') {
+			return false
+		}
+	}
+	return true
+}
 
 func unsafeDetailKey(key string) bool {
-	lower := strings.ToLower(key)
+	// Callers check the ASCII key grammar first. A stack buffer avoids an
+	// allocation for every camelCase statistic on every normalization pass.
+	var lowerBytes [96]byte
+	if len(key) > len(lowerBytes) {
+		return true
+	}
+	for i := range key {
+		c := key[i]
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		lowerBytes[i] = c
+	}
+	lower := string(lowerBytes[:len(key)])
 	for _, blocked := range []string{"token", "password", "secret", "authorization", "encryption", "accountid", "summonerid", "puuid", "email", "ipaddress"} {
 		if strings.Contains(lower, blocked) {
 			return true
@@ -75,15 +99,31 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 	if version != SettlementDetailVersion || in == nil {
 		return nil, ErrInvalid
 	}
-	encoded, err := json.Marshal(in)
-	if err != nil || len(encoded) > maxDetailBytes {
-		return nil, ErrInvalid
+	// SGP and HTTP decode JSON with UseNumber. Clone and validate that native
+	// tree directly instead of serializing and reparsing every participant.
+	// Other Go representations retain the original JSON conversion semantics.
+	walk := detailTreeCopy{}
+	value, native, err := walk.copy(in, 0)
+	if err != nil {
+		return nil, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(encoded))
-	decoder.UseNumber()
 	var out map[string]any
-	if decoder.Decode(&out) != nil {
-		return nil, ErrInvalid
+	if native {
+		out = value.(map[string]any)
+	} else {
+		encoded, err := json.Marshal(in)
+		if err != nil || len(encoded) > maxDetailBytes {
+			return nil, ErrInvalid
+		}
+		decoder := json.NewDecoder(bytes.NewReader(encoded))
+		decoder.UseNumber()
+		if decoder.Decode(&out) != nil {
+			return nil, ErrInvalid
+		}
+		nodes := 0
+		if err := validateDetailTree(out, 0, &nodes); err != nil {
+			return nil, err
+		}
 	}
 	for key, value := range out {
 		kind, ok := fields[key]
@@ -134,16 +174,163 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 			}
 		}
 	}
-	nodes := 0
-	if err := validateDetailTree(out, 0, &nodes); err != nil {
-		return nil, err
-	}
 	for key := range fields {
 		if _, present := out[key]; !present {
 			out[key] = nil
 		}
 	}
 	return out, nil
+}
+
+// detailTreeCopy accounts for the exact json.Marshal size, including HTML
+// escapes, while bounding traversal before allocating children. It never
+// returns a map/slice owned by the caller. A non-native value uses the legacy
+// conversion path, preserving typed Go maps/slices and custom JSON marshalers.
+type detailTreeCopy struct {
+	nodes int
+	bytes int
+}
+
+func (w *detailTreeCopy) addBytes(n int) error {
+	w.bytes += n
+	if w.bytes > maxDetailBytes {
+		return ErrInvalid
+	}
+	return nil
+}
+
+func (w *detailTreeCopy) copy(value any, depth int) (any, bool, error) {
+	w.nodes++
+	if depth > 8 || w.nodes > 4096 {
+		return nil, true, ErrInvalid
+	}
+	switch v := value.(type) {
+	case nil:
+		return nil, true, w.addBytes(4)
+	case bool:
+		n := 5
+		if v {
+			n = 4
+		}
+		return value, true, w.addBytes(n)
+	case string:
+		// Marshal replaces invalid UTF-8. Preserve that behavior via fallback.
+		if !utf8.ValidString(v) {
+			return nil, false, nil
+		}
+		if len(v) > 1024 || strings.ContainsAny(v, "\x00\r\n") {
+			return nil, true, ErrInvalid
+		}
+		n := len(v) + 2
+		for i := 0; i < len(v); i++ {
+			switch c := v[i]; {
+			case c == '"' || c == '\\' || c == '\b' || c == '\f' || c == '\t':
+				n++
+			case c < 0x20 || c == '<' || c == '>' || c == '&':
+				n += 5
+			case c == 0xe2 && i+2 < len(v) && v[i+1] == 0x80 && (v[i+2] == 0xa8 || v[i+2] == 0xa9):
+				n += 3
+				i += 2
+			}
+		}
+		return value, true, w.addBytes(n)
+	case json.Number:
+		if v == "" {
+			v = "0" // encoding/json treats the Number zero value as zero.
+			value = v
+		}
+		if len(v) > maxDetailBytes || !validDetailNumber(string(v)) {
+			return nil, true, ErrInvalid
+		}
+		n, err := v.Float64()
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) || math.Abs(n) > 1e15 {
+			return nil, true, ErrInvalid
+		}
+		return value, true, w.addBytes(len(v))
+	case map[string]any:
+		if v == nil {
+			return nil, true, w.addBytes(4)
+		}
+		if len(v) > 512 || w.addBytes(2+max(0, len(v)-1)) != nil {
+			return nil, true, ErrInvalid
+		}
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			if !validDetailKey(key) || unsafeDetailKey(key) || w.addBytes(len(key)+3) != nil {
+				return nil, true, ErrInvalid
+			}
+			cloned, native, err := w.copy(item, depth+1)
+			if !native || err != nil {
+				return nil, native, err
+			}
+			out[key] = cloned
+		}
+		return out, true, nil
+	case []any:
+		if v == nil {
+			return nil, true, w.addBytes(4)
+		}
+		if len(v) > 256 || w.addBytes(2+max(0, len(v)-1)) != nil {
+			return nil, true, ErrInvalid
+		}
+		out := make([]any, len(v))
+		for i, item := range v {
+			cloned, native, err := w.copy(item, depth+1)
+			if !native || err != nil {
+				return nil, native, err
+			}
+			out[i] = cloned
+		}
+		return out, true, nil
+	default:
+		return nil, false, nil
+	}
+}
+
+func validDetailNumber(s string) bool {
+	// JSON's number grammar is stricter than ParseFloat (no NaN, leading +,
+	// whitespace, or leading zeroes). Retain the original spelling/precision.
+	i := 0
+	if len(s) > 0 && s[0] == '-' {
+		i++
+	}
+	if i == len(s) {
+		return false
+	}
+	if s[i] == '0' {
+		i++
+	} else {
+		if s[i] < '1' || s[i] > '9' {
+			return false
+		}
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+	}
+	if i < len(s) && s[i] == '.' {
+		i++
+		start := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == start {
+			return false
+		}
+	}
+	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
+		i++
+		if i < len(s) && (s[i] == '+' || s[i] == '-') {
+			i++
+		}
+		start := i
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			i++
+		}
+		if i == start {
+			return false
+		}
+	}
+	return i == len(s)
 }
 
 func numericDetailStat(value any) bool {
@@ -184,7 +371,7 @@ func validateDetailTree(value any, depth int, nodes *int) error {
 			return ErrInvalid
 		}
 		for key, item := range v {
-			if !detailKeyPattern.MatchString(key) || unsafeDetailKey(key) {
+			if !validDetailKey(key) || unsafeDetailKey(key) {
 				return ErrInvalid
 			}
 			if err := validateDetailTree(item, depth+1, nodes); err != nil {

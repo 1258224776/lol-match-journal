@@ -1,0 +1,20 @@
+[Unit]
+Description=Haidou isolated offline job (%i)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lol/offline/worker.py %i /opt/lol/offline/worker.json
+TimeoutStartSec=45min
+MemoryMax=256M
+MemorySwapMax=128M
+CPUQuota=50%
+Nice=15
+IOSchedulingClass=idle
+Environment=GOMEMLIMIT=128MiB
+Environment=GOGC=75
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true

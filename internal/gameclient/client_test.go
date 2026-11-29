@@ -238,7 +238,7 @@ func TestPageSuccessfulResponsePreservesPaginationAndQueueBoundary(t *testing.T)
 	if err != nil || p.RawCount != 2 || len(p.Games) != 1 || calls != 1 {
 		t.Fatalf("successful page failed: %v", err)
 	}
-	for _, args := range [][3]int{{0, 20, 450}, {-1, 20, 2400}, {0, 21, 2400}, {0, 0, 2400}} {
+	for _, args := range [][3]int{{0, 20, 450}, {-1, 20, 2400}, {0, 201, 2400}, {0, 0, 2400}} {
 		if _, err := c.Page(context.Background(), fixtureIdentity, args[0], args[1], args[2]); err == nil {
 			t.Fatal("invalid request reached SGP")
 		}

@@ -1,0 +1,5 @@
+{
+  "receive_root": "/var/lib/haidou-offline-receive",
+  "live_catalog": "/opt/lol/web/data-catalog",
+  "ssh_config": "/opt/lol/offline/ssh_config"
+}

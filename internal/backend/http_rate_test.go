@@ -47,7 +47,7 @@ func TestBrowserRateBudgetsSeparateUsersBehindSameProxy(t *testing.T) {
 }
 func TestSyncRateBudgetDoesNotExhaustBrowserPolling(t *testing.T) {
 	h, _ := newRateFixture()
-	for i := 0; i < 240; i++ {
+	for i := 0; i < 3600; i++ {
 		if w := httpRequest(h, "GET", "/api/v2/sync/status", "", "", "sync1", ""); w.Code != 200 {
 			t.Fatalf("sync %d: %d", i, w.Code)
 		}

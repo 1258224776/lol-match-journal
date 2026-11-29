@@ -130,3 +130,33 @@ func TestDecodePageAcceptsEmptyPageAndAbsentRawPlatform(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestDecodePageSettlementProjectionPrivacyAndValidation(t *testing.T) {
+	g := fixtureGame()
+	p := g["participants"].([]any)[0].(map[string]any)
+	p["accessToken"], p["summonerId"] = "private-fixture", json.Number("9007199254740993")
+	p["challenges"] = map[string]any{"counter": json.Number("1234.567890123"), "killParticipation": json.Number("0.75")}
+	p["missions"] = map[string]any{"progress": []any{json.Number("0"), nil}}
+	g["accessToken"] = "private-fixture"
+	page, err := DecodePage(fixturePage(t, g), fixtureIdentity, 2400)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := page.Games[0]
+	d := m.Participants[0].Details
+	if m.DetailVersion != backend.SettlementDetailVersion || m.Participants[0].DetailVersion != backend.SettlementDetailVersion ||
+		d["challenges"].(map[string]any)["counter"] != json.Number("1234.567890123") {
+		t.Fatal("source projection changed detail version or numeric precision")
+	}
+	if value, found := d["visionScore"]; !found || value != nil {
+		t.Fatal("missing field must remain unknown")
+	}
+	encoded, err := json.Marshal(m)
+	if err != nil || strings.Contains(string(encoded), "private-fixture") || strings.Contains(string(encoded), "summonerId") {
+		t.Fatal("source secrets or unrelated identifiers entered the upload")
+	}
+	p["challenges"].(map[string]any)["accessToken"] = "private-fixture"
+	if _, err = DecodePage(fixturePage(t, g), fixtureIdentity, 2400); err == nil || strings.Contains(err.Error(), "private-fixture") {
+		t.Fatal("unsafe nested fields must still be rejected without leaking their content")
+	}
+}

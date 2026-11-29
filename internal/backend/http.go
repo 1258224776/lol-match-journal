@@ -22,14 +22,17 @@ import (
 const sessionCookie = "lol_session"
 
 type httpHandler struct {
-	repo         Repository
-	sessions     SessionStore
-	admin        [32]byte
-	secure       bool
-	hashSlots    chan struct{}
-	loginWaiters chan struct{}
-	mailer       MailSender
-	mailSlots    chan struct{}
+	repo          Repository
+	sessions      SessionStore
+	admin         [32]byte
+	secure        bool
+	hashSlots     chan struct{}
+	loginWaiters  chan struct{}
+	uploadSlots   chan struct{}
+	uploadWaiters chan struct{}
+	mailer        MailSender
+	mailSlots     chan struct{}
+	analysisCache *analysisCache
 }
 
 func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready func(context.Context) error, secureCookies bool, mailers ...MailSender) http.Handler {
@@ -38,7 +41,10 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	}
 	h := &httpHandler{repo: repo, sessions: sessions, admin: sha256.Sum256([]byte(adminToken)), secure: secureCookies, hashSlots: make(chan struct{}, 2)}
 	h.loginWaiters = make(chan struct{}, 20)
+	h.uploadSlots = make(chan struct{}, 4)
+	h.uploadWaiters = make(chan struct{}, 100)
 	h.mailSlots = make(chan struct{}, 4)
+	h.analysisCache = newAnalysisCache()
 	if len(mailers) > 0 {
 		h.mailer = mailers[0]
 	}
@@ -103,7 +109,17 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
+		budget := 12 * time.Second
+		if r.Method == http.MethodPost && r.URL.Path == "/api/v2/sync/batch" {
+			budget = 65 * time.Second
+			// Only settlement batches can wait in the bounded upload queue.
+			// Extend connection deadlines as well as context: waiting before body
+			// decoding must not consume the ordinary server's read deadline.
+			controller := http.NewResponseController(w)
+			_ = controller.SetReadDeadline(time.Now().Add(70 * time.Second))
+			_ = controller.SetWriteDeadline(time.Now().Add(70 * time.Second))
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), budget)
 		defer cancel()
 		r = r.WithContext(ctx)
 		if r.Method == "GET" && r.URL.Path == "/healthz" {
@@ -261,7 +277,10 @@ func (h *httpHandler) sync(ready bool, next func(http.ResponseWriter, *http.Requ
 			h.invalidCredential(w, r, "valid sync token required")
 			return
 		}
-		if !h.rate(w, r, "requests:sync:"+j.UserID, 240, time.Minute) {
+		// Full-history imports use diff, two batches and progress per page;
+		// the browser budget would throttle a correctly paced importer. Upload
+		// memory/concurrency remain bounded separately before body decoding.
+		if !h.rate(w, r, "requests:sync:"+j.UserID, 3600, time.Minute) {
 			return
 		}
 		if u, ok := h.authenticatedUser(w, r, j.UserID, j.AuthVersion); !ok || !h.setupAllowed(w, r, u) {

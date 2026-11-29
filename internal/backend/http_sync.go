@@ -1,6 +1,8 @@
 package backend
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -174,6 +176,9 @@ func (h *httpHandler) updateAndRespond(w http.ResponseWriter, r *http.Request, j
 		httpError(w, e)
 		return
 	}
+	if j.State == "completed" {
+		h.analysisCache.invalidate(j.UserID, j.AccountID)
+	}
 	current, e := h.sessions.Job(r.Context(), j.UserID, j.ID)
 	if e == nil && current.State == "completed" {
 		h.recordActivity(r.Context(), j.UserID, j.AuthVersion, "sync")
@@ -203,10 +208,16 @@ func (h *httpHandler) diff(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	httpRespond(w, map[string]any{"missing": items}, e)
 }
 func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
+	// Admit before decoding: dozens of full settlement batches otherwise keep
+	// large JSON graphs alive together and exhaust the small Go memory budget.
+	if !h.acquireUpload(w, r) {
+		return
+	}
+	defer func() { <-h.uploadSlots }()
 	var b struct {
 		Matches []MatchUpload `json:"matches"`
 	}
-	if !decodeHTTP(w, r, &b, 2*1024*1024) {
+	if !decodeSyncBatch(w, r, &b) {
 		return
 	}
 	if len(b.Matches) == 0 || len(b.Matches) > 10 {
@@ -237,7 +248,24 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	}
 	results := make([]item, 0, len(b.Matches))
 	uploaded := 0
-	for _, u := range b.Matches {
+	remaining := b.Matches
+	if bulk, ok := h.repo.(interface {
+		ingestFreshBatch(context.Context, string, string, []MatchUpload) ([]IngestResult, bool, error)
+	}); ok {
+		fresh, used, err := bulk.ingestFreshBatch(r.Context(), j.UserID, j.AccountID, b.Matches)
+		if err != nil {
+			httpError(w, err)
+			return
+		}
+		if used {
+			for i := range fresh {
+				results = append(results, item{GameID: fresh[i].GameID, Status: "stored", Result: &fresh[i]})
+			}
+			uploaded = len(fresh)
+			remaining = nil
+		}
+	}
+	for _, u := range remaining {
 		result, e := h.repo.Ingest(r.Context(), j.UserID, j.AccountID, u)
 		if errors.Is(e, ErrConflict) {
 			results = append(results, item{GameID: u.GameID(), Status: "conflict"})
@@ -267,6 +295,7 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 				return
 			}
 			current.Uploaded += uploaded
+			current.ProgressAt = time.Now().UnixMilli()
 			e = h.sessions.UpdateJob(r.Context(), current, current.Version)
 			if e == nil {
 				break
@@ -346,8 +375,9 @@ func (h *httpHandler) profile(w http.ResponseWriter, r *http.Request, s BrowserS
 	if !ok {
 		return
 	}
-	v, e := h.repo.Profile(r.Context(), f)
-	httpRespond(w, v, e)
+	h.analysis(w, r, analysisCacheKey{Filter: f, Endpoint: "profile"}, func(ctx context.Context) (json.RawMessage, error) {
+		return h.repo.Profile(ctx, f)
+	})
 }
 func (h *httpHandler) patches(w http.ResponseWriter, r *http.Request, s BrowserSession) {
 	f, ok := h.readFilter(w, r, s)

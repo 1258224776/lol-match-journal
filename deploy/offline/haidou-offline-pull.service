@@ -1,0 +1,16 @@
+[Unit]
+Description=Accept verified offline data generations
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /opt/lol/offline/exchange.py /opt/lol/offline/pull.json
+TimeoutStartSec=35min
+MemoryMax=192M
+CPUQuota=30%
+Nice=15
+IOSchedulingClass=idle
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

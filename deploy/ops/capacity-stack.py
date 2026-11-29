@@ -50,20 +50,28 @@ REVOKE ALL ON DATABASE lol_verify_capacity_http FROM PUBLIC;
 SQL
 ''');(root/'init.sh').chmod(0o755)
     (root/'nginx.conf').write_text('''worker_processes 1;
-events { worker_connections 1024; }
+pid /tmp/nginx.pid;
+error_log /dev/stderr warn;
+events { worker_connections 512; }
 http {
  access_log off; resolver 127.0.0.11 valid=10s; client_max_body_size 2m;
+ client_body_temp_path /tmp/client_temp;
+ proxy_temp_path /tmp/proxy_temp;
+ fastcgi_temp_path /tmp/fastcgi_temp;
+ uwsgi_temp_path /tmp/uwsgi_temp;
+ scgi_temp_path /tmp/scgi_temp;
+ proxy_http_version 1.1; proxy_request_buffering off;
  map $http_x_capacity_client $capacity_client {
   default $remote_addr;
   "~^198\\.18\\.0\\.[0-9]{1,3}$" $http_x_capacity_client;
  }
  server {
   listen 8081;
-  location / { set $api http://backend:8080; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $capacity_client; proxy_set_header X-Forwarded-For ""; proxy_set_header Forwarded ""; proxy_pass $api$request_uri; proxy_read_timeout 20s; }
+  location / { set $api http://backend:8080; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $capacity_client; proxy_set_header X-Forwarded-For ""; proxy_set_header Forwarded ""; proxy_pass $api$request_uri; proxy_read_timeout 75s; }
  }
  server {
   listen 8082;
-  location / { set $api http://backend:8080; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For ""; proxy_set_header Forwarded ""; proxy_pass $api$request_uri; proxy_read_timeout 20s; }
+  location / { set $api http://backend:8080; proxy_set_header Host $http_host; proxy_set_header X-Real-IP $remote_addr; proxy_set_header X-Forwarded-For ""; proxy_set_header Forwarded ""; proxy_pass $api$request_uri; proxy_read_timeout 75s; }
  }
 }
 ''')
@@ -72,22 +80,23 @@ http {
     def svc(**options):return {**base,**options}
     backend_env={'DATABASE_NAME':'lol_verify_capacity_http','COOKIE_SECURE':'false','GOMEMLIMIT':'96MiB','TRUSTED_PROXY_CIDRS':cidr}
     spec={'name':PROJECT,'services':{
-      'postgres':svc(image=images['postgres'],mem_limit='384m',memswap_limit='512m',cpus=1,pids_limit=96,environment={'POSTGRES_PASSWORD_FILE':'/run/secrets/postgres_admin'},volumes=secret_mounts+[str(root/'init.sh')+':/docker-entrypoint-initdb.d/capacity.sh:ro','testdata:/var/lib/postgresql/data'],command=['postgres','-c','shared_buffers=96MB','-c','work_mem=2MB','-c','max_connections=30','-c','effective_cache_size=256MB','-c','max_parallel_workers_per_gather=0','-c','maintenance_work_mem=32MB','-c','autovacuum_work_mem=16MB'],networks=['data'],healthcheck={'test':['CMD-SHELL','pg_isready -U postgres'],'interval':'2s','timeout':'3s','retries':40}),
-      'redis':svc(image=images['redis'],mem_limit='128m',cpus=.3,volumes=secret_mounts,command=['sh','-c','exec redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy noeviction --requirepass "$(cat /run/secrets/redis_password)"'],networks=['data']),
-      'backend':svc(image='lol-backend:capacity',mem_limit='128m',memswap_limit='192m',cpus=1,environment=backend_env,volumes=secret_mounts,networks=['edge','data'],depends_on={'postgres':{'condition':'service_healthy'},'redis':{'condition':'service_started'}},healthcheck={'test':['CMD','/server','-healthcheck'],'interval':'3s','timeout':'5s','retries':30}),
-      'nginx':svc(image=images['nginx'],mem_limit='64m',cpus=.5,volumes=[str(root/'nginx.conf')+':/etc/nginx/nginx.conf:ro'],networks=['edge'],depends_on={'backend':{'condition':'service_healthy'}}),
+      'postgres':svc(image=images['postgres'],mem_limit='384m',memswap_limit='512m',cpus=1,pids_limit=96,environment={'POSTGRES_PASSWORD_FILE':'/run/secrets/postgres_admin'},volumes=secret_mounts+[str(root/'init.sh')+':/docker-entrypoint-initdb.d/capacity.sh:ro','testdata:/var/lib/postgresql/data'],command=['postgres','-c','shared_buffers=96MB','-c','work_mem=2MB','-c','max_connections=30','-c','effective_cache_size=256MB','-c','max_parallel_workers_per_gather=0','-c','maintenance_work_mem=32MB','-c','autovacuum_work_mem=16MB','-c','autovacuum_max_workers=2','-c','max_worker_processes=4','-c','max_wal_size=256MB','-c','min_wal_size=64MB','-c','wal_compression=on','-c','idle_in_transaction_session_timeout=60s','-c','log_min_duration_statement=1000'],networks=['data'],healthcheck={'test':['CMD-SHELL','pg_isready -U postgres'],'interval':'2s','timeout':'3s','retries':40}),
+      'redis':svc(image=images['redis'],mem_limit='128m',memswap_limit='192m',cpus=.5,user='999:1000',read_only=True,cap_drop=['ALL'],security_opt=['no-new-privileges:true'],tmpfs=['/data:size=8m,mode=1777','/tmp:size=16m,mode=1777'],volumes=secret_mounts,entrypoint=['/bin/sh','-ec'],command=['exec redis-server --save "" --appendonly no --maxmemory 64mb --maxmemory-policy noeviction --timeout 300 --tcp-keepalive 60 --databases 1 --requirepass "$(cat /run/secrets/redis_password)"'],networks=['data']),
+      'backend':svc(image='lol-backend:capacity',mem_limit='128m',memswap_limit='192m',cpus=1,pids_limit=64,user='65532:65532',read_only=True,cap_drop=['ALL'],security_opt=['no-new-privileges:true'],tmpfs=['/tmp:size=8m,mode=1777'],environment=backend_env,volumes=secret_mounts,networks=['edge','data'],depends_on={'postgres':{'condition':'service_healthy'},'redis':{'condition':'service_started'}},healthcheck={'test':['CMD','/server','-healthcheck'],'interval':'3s','timeout':'5s','retries':30}),
+      'nginx':svc(image=images['nginx'],mem_limit='64m',memswap_limit='96m',cpus=.5,user='101:101',read_only=True,cap_drop=['ALL'],security_opt=['no-new-privileges:true'],entrypoint=['nginx','-g','daemon off;'],tmpfs=['/tmp:size=16m,mode=1777'],volumes=[str(root/'nginx.conf')+':/etc/nginx/nginx.conf:ro'],networks=['edge'],depends_on={'backend':{'condition':'service_healthy'}}),
       'tester':svc(image='lol-backend:capacity',user='0:0',tmpfs=['/tmp:size=32m,mode=1777'],mem_limit='256m',cpus=1,profiles=['test'],environment={'CAPACITY_TEST':'yes','TEST_DATABASE':'lol_verify_capacity_http','CAPACITY_BASE_URL':'http://nginx:8081'},entrypoint=['/backend.test'],volumes=secret_mounts+[str(root/'backend.test')+':/backend.test:ro',str(root/'results')+':/results'],networks=['edge','data'])
     },'networks':{'edge':{'external':True,'name':NETWORK},'data':{'internal':True}},'volumes':{'testdata':{'labels':{'haidou.capacity':'disposable'}}}}
     (root/'compose.json').write_text(json.dumps(spec,indent=2));compose(root,'up','-d','--wait','--wait-timeout','180',timeout=240)
     print(json.dumps({'prepared':True,'production_database_access':False,'database':'lol_verify_capacity_http'}))
-def test_round(root,test,settings,label):
+def test_round(root,test,settings,label,max_seconds=1500):
     existing(root)
     if not label.replace('-','').replace('_','').isalnum():raise ValueError('Invalid label')
+    if not 60<=max_seconds<=14400:raise ValueError('Test deadline must be 60..14400 seconds')
     args=['docker','compose','-p',PROJECT,'-f',str(root/'compose.json'),'run','--rm','-T','--name',PROJECT+'-runner']
     for setting in settings:
         if not setting.startswith('CAPACITY_') or '=' not in setting:raise ValueError('Only capacity test settings are accepted')
         args+=['-e',setting]
-    args+=['-e','CAPACITY_LABEL='+label,'tester','-test.run','^'+test+'$','-test.v','-test.timeout=25m']
+    args+=['-e','CAPACITY_LABEL='+label,'tester','-test.run','^'+test+'$','-test.v','-test.timeout='+str(max_seconds)+'s']
     log=root/'results'/(label+'.log');metrics=[];stop=threading.Event()
     def monitor():
         failures=0
@@ -106,7 +115,7 @@ def test_round(root,test,settings,label):
             stop.wait(3)
     watcher=threading.Thread(target=monitor,daemon=True);watcher.start()
     try:
-        with log.open('w') as output:result=subprocess.run(args,text=True,stdout=output,stderr=subprocess.STDOUT,timeout=1550)
+        with log.open('w') as output:result=subprocess.run(args,text=True,stdout=output,stderr=subprocess.STDOUT,timeout=max_seconds+50)
     except subprocess.TimeoutExpired:
         # Killing the compose CLI alone does not stop its container.
         subprocess.run(['docker','stop','-t','5',PROJECT+'-runner'],capture_output=True,timeout=20)
@@ -130,7 +139,8 @@ def cleanup(root):
 if __name__=='__main__':
     os.umask(0o077)
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('action',choices=['prepare','round','cleanup']);parser.add_argument('--work-root',type=pathlib.Path,required=True);parser.add_argument('--source',type=pathlib.Path);parser.add_argument('--runtime-project',default='lol');parser.add_argument('--test',default='TestCapacitySmoke');parser.add_argument('--label',default='smoke');parser.add_argument('--setting',action='append',default=[])
+    parser.add_argument('--max-seconds',type=int,default=1500)
     a=parser.parse_args()
     if a.action=='prepare':prepare(a.work_root,a.source,a.runtime_project)
     elif a.action=='cleanup':cleanup(a.work_root)
-    else:raise SystemExit(test_round(a.work_root,a.test,a.setting,a.label))
+    else:raise SystemExit(test_round(a.work_root,a.test,a.setting,a.label,a.max_seconds))

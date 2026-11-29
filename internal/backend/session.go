@@ -25,6 +25,10 @@ var redisPrefixRE = regexp.MustCompile(`^[A-Za-z0-9:_.-]{1,160}$`)
 var sessionIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 var bearerRE = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
 
+// Full first-time backfills can queue behind other users. This is a fixed hard
+// deadline, never refreshed by progress or polling; launch tickets remain 60s.
+const syncSessionLifetime = 4 * time.Hour
+
 // NewSessions isolates keys by deployment/database; the prefix is not user input.
 func NewSessions(client *redis.Client, prefix string) SessionStore {
 	if client == nil || !redisPrefixRE.MatchString(prefix) {
@@ -155,7 +159,7 @@ func (s *redisSessions) CreateTicket(ctx context.Context, userID, expectedAccoun
 	if err != nil {
 		return Ticket{}, err
 	}
-	job := SyncJob{ID: id, UserID: userID, AuthVersion: authVersion, ExpectedAccountID: expectedAccount, QueueID: queue, State: "started", ExpiresAt: time.Now().UTC().Add(time.Minute)}
+	job := SyncJob{ID: id, UserID: userID, AuthVersion: authVersion, ExpectedAccountID: expectedAccount, QueueID: queue, State: "started", StartedAt: time.Now().UnixMilli(), ExpiresAt: time.Now().UTC().Add(time.Minute)}
 	payload, err := json.Marshal(job)
 	if err != nil {
 		return Ticket{}, err
@@ -178,8 +182,9 @@ if redis.call('EXISTS',KEYS[2])==1 then return -1 end
 local now=redis.call('TIME');local at=tonumber(now[1])*1000+math.floor(tonumber(now[2])/1000)
 if tonumber(redis.call('HGET',jobkey,'expires_ms'))<=at then return 0 end
 local payload=cjson.decode(redis.call('HGET',jobkey,'payload'));payload.version=1;payload.state='started'
-redis.call('HSET',jobkey,'claimed','1','expires_ms',at+600000,'version','1','payload',cjson.encode(payload))
-redis.call('SET',KEYS[2],id,'PX',600000)
+local lifetime=tonumber(ARGV[2])
+redis.call('HSET',jobkey,'claimed','1','expires_ms',at+lifetime,'version','1','payload',cjson.encode(payload))
+redis.call('SET',KEYS[2],id,'PX',lifetime)
 redis.call('DEL',KEYS[1])
 return id`)
 
@@ -191,7 +196,7 @@ func (s *redisSessions) ClaimTicket(ctx context.Context, ticket string) (string,
 	if err != nil {
 		return "", SyncJob{}, err
 	}
-	value, err := claimTicketScript.Run(ctx, s.client, []string{s.key("ticket", ticket), s.key("sync", token)}, s.prefix+"job:").Result()
+	value, err := claimTicketScript.Run(ctx, s.client, []string{s.key("ticket", ticket), s.key("sync", token)}, s.prefix+"job:", syncSessionLifetime.Milliseconds()).Result()
 	if err != nil {
 		return "", SyncJob{}, err
 	}
@@ -263,6 +268,9 @@ func (s *redisSessions) readJob(ctx context.Context, id, owner string, active bo
 	if err = json.Unmarshal([]byte(payload), &job); err != nil {
 		return SyncJob{}, errors.New("invalid Redis sync payload")
 	}
+	if !validSyncWork(job.Work) || job.WorkAt < 0 {
+		return SyncJob{}, errors.New("invalid Redis work progress")
+	}
 	job.UserID = ownerValue
 	version, ok := values[3].(string)
 	if !ok {
@@ -325,6 +333,7 @@ if old.account_change_confirmed==true and new.account_change_confirmed~=true the
 if new.account_change_confirmed==true and old.account_change_confirmed~=true and not (old.state=='needs_binding' and new.state=='ready' and old.account_mismatch==true) then return -3 end
 if (old.expected_account_id or '')~='' and (new.account_id or '')~='' and old.expected_account_id~=new.account_id and new.account_change_confirmed~=true then return -3 end
 if new.uploaded<old.uploaded then return -3 end
+if (new.started_at_ms or 0)~=(old.started_at_ms or 0) or (new.progress_at_ms or 0)<(old.progress_at_ms or 0) or (new.phase_at_ms or 0)<(old.phase_at_ms or 0) or (new.work_at_ms or 0)<(old.work_at_ms or 0) then return -3 end
 if (new.scanned or 0)<(old.scanned or 0) or (new.pages or 0)<(old.pages or 0) or (new.skipped or 0)<(old.skipped or 0) then return -3 end
 local transitions={started={needs_binding=true,ready=true,failed=true},needs_binding={ready=true,failed=true},ready={ready=true,completed=true,failed=true}}
 if not transitions[old.state] or not transitions[old.state][new.state] then return -3 end
@@ -335,6 +344,9 @@ redis.call('HSET',KEYS[1],'payload',cjson.encode(new),'version',new.version)
 return 1`)
 
 func (s *redisSessions) UpdateJob(ctx context.Context, job SyncJob, expectedVersion int) error {
+	if !validSyncPhase(job.Phase) || !validSyncWork(job.Work) || job.WorkAt < 0 || job.PhaseAt < 0 || job.ProgressAt < 0 || job.StartedAt < 0 {
+		return ErrInvalid
+	}
 	if job.Scanned < 0 || job.Scanned > 100000 || job.Pages < 0 || job.Pages > 10000 || job.Skipped < 0 || job.Skipped > job.Scanned || !validStopReason(job.StopReason) || (job.Message != "" && !validFailureCode(job.Message)) {
 		return ErrInvalid
 	}

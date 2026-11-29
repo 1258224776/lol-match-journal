@@ -25,8 +25,9 @@ func (h *httpHandler) registerExtras(mux *http.ServeMux) {
 			httpFail(w, 503, "unavailable")
 			return
 		}
-		v, e := repo.Insights(r.Context(), f)
-		httpRespond(w, v, e)
+		h.analysis(w, r, analysisCacheKey{Filter: f, Endpoint: "insights"}, func(ctx context.Context) (json.RawMessage, error) {
+			return repo.Insights(ctx, f)
+		})
 	}))
 	mux.HandleFunc("GET /api/v2/stranger-honor", h.browser(false, func(w http.ResponseWriter, r *http.Request, session BrowserSession) {
 		f, ok := h.readFilter(w, r, session)
@@ -59,13 +60,18 @@ func (h *httpHandler) registerExtras(mux *http.ServeMux) {
 		if scope == "" {
 			scope = "personal"
 		}
+		if c < 0 || c > 10000 || (scope != "personal" && scope != "observed") {
+			httpError(w, ErrInvalid)
+			return
+		}
 		repo, ok := h.repo.(insightsRepository)
 		if !ok {
 			httpFail(w, 503, "unavailable")
 			return
 		}
-		v, e := repo.AugmentStats(r.Context(), f, c, scope)
-		httpRespond(w, v, e)
+		h.analysis(w, r, analysisCacheKey{Filter: f, Endpoint: "augments", Champion: c, Scope: scope}, func(ctx context.Context) (json.RawMessage, error) {
+			return repo.AugmentStats(ctx, f, c, scope)
+		})
 	}))
 	mux.HandleFunc("POST /api/v2/companions", h.browser(true, func(w http.ResponseWriter, r *http.Request, session BrowserSession) {
 		var b struct {
@@ -82,6 +88,9 @@ func (h *httpHandler) registerExtras(mux *http.ServeMux) {
 			return
 		}
 		e := repo.MarkCompanion(r.Context(), session.UserID, b.AccountID, b.PUUID, b.Friend)
+		if e == nil {
+			h.analysisCache.invalidate(session.UserID, b.AccountID)
+		}
 		httpRespond(w, map[string]bool{"saved": e == nil}, e)
 	}))
 }

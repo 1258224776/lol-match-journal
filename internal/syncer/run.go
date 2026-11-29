@@ -17,9 +17,13 @@ type SyncCloud interface {
 type PageFetch func(context.Context, int, int) ([]backend.MatchUpload, int, error)
 type Options struct {
 	MaxPages  int
+	PageSize  int  // Zero keeps the legacy 20-record default; native imports use 200.
+	Prefetch  bool // At most one future page; cloud writes and checkpoints stay serial.
 	FinishBy  time.Time
 	Resume    *ResumeStore
 	ForceFull bool
+	// Optional best-effort estimate, never used for pagination or completion.
+	EstimateTotal func(context.Context) (int, bool, error)
 }
 type Result struct {
 	Scanned, Pages, Skipped, Stored int
@@ -30,10 +34,87 @@ type Result struct {
 
 // Run walks newest to oldest until it reaches an acknowledged complete range.
 // Incomplete imports and periodic deep checks also verify the tail anchor.
-func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(context.Context) error, opt Options) (Result, error) {
-	r := Result{StopReason: "page_limit"}
+func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(context.Context) error, opt Options) (r Result, runErr error) {
+	r = Result{StopReason: "page_limit"}
+	work := newWorkTracker(time.Now())
+	reportWork := func(offset, total, done int) {
+		if observer, ok := cloud.(interface {
+			Work(context.Context, backend.SyncWorkProgress)
+		}); ok {
+			observer.Work(ctx, work.observe(time.Now(), offset, total, done))
+		}
+	}
+	estimated := false
+	phase := func(value string) {
+		if observer, ok := cloud.(interface{ Phase(context.Context, string) }); ok {
+			observer.Phase(ctx, value)
+		}
+	}
 	if opt.MaxPages < 1 || opt.MaxPages > 5000 {
 		return r, errors.New("历史扫描预算无效")
+	}
+	if opt.PageSize == 0 {
+		opt.PageSize = 20
+	}
+	if opt.PageSize < 1 || opt.PageSize > 200 {
+		return r, errors.New("历史分页大小无效")
+	}
+	// Only reads overlap uploads. The caller's fetch/guard must support concurrent
+	// identity checks when Prefetch is enabled (the native game client does).
+	type pageResult struct {
+		games []backend.MatchUpload
+		count int
+		err   error
+	}
+	var pending chan pageResult
+	var pendingOffset, pendingSize int
+	var cancel context.CancelCauseFunc
+	if opt.Prefetch {
+		ctx, cancel = context.WithCancelCause(ctx)
+		defer func() {
+			cause := context.Cause(ctx)
+			cancel(nil)
+			if pending != nil {
+				<-pending
+			}
+			if runErr != nil && errors.Is(runErr, context.Canceled) && cause != nil {
+				runErr = cause
+			}
+		}()
+	}
+	originalGuard := guard
+	guard = func(ctx context.Context) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		return originalGuard(ctx)
+	}
+	readPage := func(offset, size int) ([]backend.MatchUpload, int, error) {
+		if pending == nil {
+			return fetch(ctx, offset, size)
+		}
+		if pendingOffset != offset || pendingSize != size {
+			return nil, 0, errors.New("历史预读位置不一致")
+		}
+		result := <-pending
+		pending = nil
+		return result.games, result.count, result.err
+	}
+	prefetch := func(offset, size int) {
+		pendingOffset, pendingSize = offset, size
+		pending = make(chan pageResult, 1)
+		result := pending
+		go func() {
+			page := pageResult{}
+			page.err = guard(ctx)
+			if page.err == nil {
+				page.games, page.count, page.err = fetch(ctx, offset, size)
+			}
+			if page.err != nil {
+				cancel(page.err)
+			}
+			result <- page
+		}()
 	}
 	seen := map[string]bool{}
 	offset := 0
@@ -48,6 +129,7 @@ func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(conte
 		}
 		latest = saved
 	}
+	skipEstimate := saved != nil && saved.Complete
 	save := func(cp *Checkpoint) error {
 		if cp == nil || opt.Resume == nil {
 			return nil
@@ -60,6 +142,7 @@ func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(conte
 	}
 scan:
 	for r.Pages < opt.MaxPages {
+		phase("reading")
 		if !opt.FinishBy.IsZero() && time.Now().After(opt.FinishBy) {
 			r.StopReason = "time_budget"
 			break
@@ -67,12 +150,18 @@ scan:
 		if e := guard(ctx); e != nil {
 			return r, e
 		}
-		games, count, e := fetch(ctx, offset, 20)
+		pageSize := opt.PageSize
+		// A completed history normally needs only its recent prefix. Keep the
+		// first request small even when backfills use larger source pages.
+		if offset == 0 && saved != nil && saved.Complete {
+			pageSize = min(pageSize, 20)
+		}
+		games, count, e := readPage(offset, pageSize)
 		if e != nil {
 			return r, e
 		}
 		r.Pages++
-		if count < 0 || count > 100 || len(games) > count {
+		if count < 0 || count > pageSize || len(games) > count {
 			return r, errors.New("游戏历史分页格式异常")
 		}
 		if offset == 0 && len(games) == count && count > 0 {
@@ -103,6 +192,22 @@ scan:
 			}
 			break
 		}
+		work.beginPage()
+		reportWork(offset, count, 0)
+		if !estimated && !skipEstimate && opt.EstimateTotal != nil {
+			estimated = true
+			phase("estimating")
+			total, known, err := opt.EstimateTotal(ctx)
+			if err != nil {
+				return r, err
+			}
+			if known && total >= offset+count && total <= 100000 {
+				work.total = total
+			}
+			// The optional boundary search is one-time setup, not upload speed.
+			work.started = time.Now()
+			reportWork(offset, count, 0)
+		}
 		unique := make(map[string]backend.MatchUpload)
 		ids := []string{}
 		for _, g := range games {
@@ -119,9 +224,17 @@ scan:
 			r.StopReason = "repeated_page"
 			break
 		}
+		// An unresolved checkpoint may jump to an old anchor or finish at the
+		// prior head. Only prefetch when the next sequential offset is certain.
+		if opt.Prefetch && saved == nil && pending == nil && r.Pages < opt.MaxPages &&
+			(opt.FinishBy.IsZero() || time.Now().Before(opt.FinishBy)) {
+			prefetch(offset+count, opt.PageSize)
+		}
 		r.Scanned += len(ids)
+		pageDone := count - len(ids)
 		oldHeadKnown := true
 		if len(ids) > 0 {
+			phase("uploading")
 			missing, e := cloud.Diff(ctx, ids)
 			if e != nil {
 				return r, e
@@ -140,6 +253,8 @@ scan:
 				batch = append(batch, g)
 			}
 			r.Skipped += len(ids) - len(missing)
+			pageDone += len(ids) - len(missing)
+			reportWork(offset, count, pageDone)
 			for start := 0; start < len(batch); start += 10 {
 				end := min(start+10, len(batch))
 				if e = guard(ctx); e != nil {
@@ -172,7 +287,13 @@ scan:
 						return r, errors.New("网站上传响应无效")
 					}
 				}
+				pageDone += len(chunk)
+				reportWork(offset, count, pageDone)
 			}
+		}
+		reportWork(offset, count, count)
+		if e = ctx.Err(); e != nil {
+			return r, e
 		}
 		if e = cloud.Progress(ctx, r.Scanned, r.Pages, r.Skipped); e != nil {
 			return r, e
@@ -226,6 +347,7 @@ scan:
 				if e = guard(ctx); e != nil {
 					return r, e
 				}
+				phase("reading")
 				anchor, anchorCount, anchorErr := fetch(ctx, old.AnchorOffset+shift, old.AnchorCount)
 				r.Pages++
 				if anchorErr != nil {
@@ -253,6 +375,7 @@ scan:
 	if e := guard(ctx); e != nil {
 		return r, e
 	}
+	phase("finalizing")
 	if e := cloud.Progress(ctx, r.Scanned, r.Pages, r.Skipped); e != nil {
 		return r, e
 	}

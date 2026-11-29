@@ -1,0 +1,13 @@
+{
+  "standby_compose": "/opt/lol/standby/compose.yaml",
+  "standby_port": 15433,
+  "postgres_image": "haidou-pg-base:17",
+  "backups": "/var/backups/lol/offline",
+  "backup_days": 14,
+  "work": "/var/lib/haidou-offline/work",
+  "export": "/var/lib/haidou-offline/export",
+  "data_binary": "/opt/lol/offline/bin/haidou-data",
+  "history_binary": "/opt/lol/offline/bin/haidou-history",
+  "test_binary": "/opt/lol/offline/bin/backend.test",
+  "redis_image": "redis:7-alpine"
+}

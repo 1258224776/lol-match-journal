@@ -1,0 +1,48 @@
+{
+  "date": "2026-11-29",
+  "online_requests": "primary_only",
+  "realtime_remote_reader_removed": true,
+  "replica": {
+    "read_only": true,
+    "streaming": true,
+    "observed_replay_gap_bytes": 0
+  },
+  "independent_backup": {
+    "verified_archive": true,
+    "source": "replica",
+    "retention_days": 14
+  },
+  "recovery_drill": {
+    "isolated_network": true,
+    "actual_restore_passed": true,
+    "orphan_participants": 0,
+    "temporary_container_removed": true
+  },
+  "offline_statistics": {
+    "generated": true,
+    "accepted_by_primary": true,
+    "scope": "uploaded_complete_matches",
+    "includes": [
+      "history",
+      "champions",
+      "augments",
+      "augment_pairs"
+    ]
+  },
+  "catalog": {
+    "announcement_update_passed": true,
+    "manifest_verified_on_primary": true,
+    "primary_scheduled_producers_disabled": true
+  },
+  "development_test": {
+    "fresh_synthetic_database": true,
+    "redis_isolated": true,
+    "migration_passed": true,
+    "full_integration_passed": true,
+    "temporary_containers_network_volume_removed": true,
+    "final_binary_sha256": "ca13741b6b8144e9e6dbea3f663f5365696ffe6e54e3f49bc52f1cce383d2989",
+    "seconds": 84
+  },
+  "data_acceptance_unit_tests": 11,
+  "note": "Point-in-time verification, not an uptime guarantee. Runtime addresses, credentials and private sample data are omitted. Capacity testing is reported separately."
+}

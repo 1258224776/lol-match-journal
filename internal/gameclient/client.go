@@ -35,6 +35,7 @@ type Client struct {
 	closed        bool
 	local, remote *http.Client
 	pageGate      chan struct{}
+	nextPageAt    time.Time // Protected by pageGate; remote request start spacing.
 	userAgent     string
 }
 
@@ -64,8 +65,8 @@ func (c *Client) Page(ctx context.Context, expected backend.Identity, start, cou
 	if err := ctx.Err(); err != nil {
 		return Page{}, err
 	}
-	if queue != 2400 || start < 0 || start > 1000000 || count < 1 || count > 20 {
-		return Page{}, errors.New("分页参数无效，当前版本只支持海斗（2400），每页最多 20 场")
+	if queue != 2400 || start < 0 || start > 1000000 || count < 1 || count > 200 {
+		return Page{}, errors.New("分页参数无效，当前版本只支持海斗（2400），每页最多 200 场")
 	}
 	if expected.Validate() != nil || !supportedPlatform(expected.PlatformID) {
 		return Page{}, ErrIdentity
@@ -77,15 +78,20 @@ func (c *Client) Page(ctx context.Context, expected backend.Identity, start, cou
 	case <-ctx.Done():
 		return Page{}, ctx.Err()
 	}
-	if err := waitContext(ctx, 500*time.Millisecond); err != nil {
-		return Page{}, err
-	}
 	if err := c.loadUserAgent(ctx); err != nil {
 		return Page{}, err
 	}
 	query := url.Values{"startIndex": {strconv.Itoa(start)}, "count": {strconv.Itoa(count)}, "tag": {"q_2400"}}
 	u := url.URL{Scheme: "https", Host: net.JoinHostPort(sgpHosts[expected.PlatformID], "21019"), Path: "/match-history-query/v1/products/lol/player/" + expected.PUUID + "/SUMMARY", RawQuery: query.Encode()}
 	for attempt := 0; attempt < 3; attempt++ {
+		// Time spent reading, decoding and uploading the previous page already
+		// counts toward the upstream pacing interval. Never add another fixed
+		// sleep after slow work; identity is still checked after any waiting.
+		if delay := time.Until(c.nextPageAt); delay > 0 {
+			if err := waitContext(ctx, delay); err != nil {
+				return Page{}, err
+			}
+		}
 		token, err := c.guard(ctx, expected)
 		if err != nil {
 			return Page{}, err
@@ -98,6 +104,7 @@ func (c *Client) Page(ctx context.Context, expected backend.Identity, start, cou
 		token = ""
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", c.userAgent)
+		c.nextPageAt = time.Now().Add(500 * time.Millisecond)
 		raw, requestErr := readResponse(ctx, c.remote, req, "战绩服务")
 		req.Header.Del("Authorization")
 		// Recheck even failed remote requests: retries must not cross an account,
@@ -373,7 +380,7 @@ func readResponse(ctx context.Context, client *http.Client, req *http.Request, s
 		return nil, fmt.Errorf("读取%s响应失败，请重试", source)
 	}
 	if len(raw) > maxResponseBytes {
-		return nil, errors.New("游戏服务响应超过 16 MiB 限制")
+		return nil, errors.New("游戏服务响应超过 32 MiB 限制")
 	}
 	return raw, nil
 }

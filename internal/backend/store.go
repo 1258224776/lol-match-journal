@@ -36,6 +36,12 @@ func (s *Store) Migrate(ctx context.Context) error {
 		return err
 	}
 	defer tx.Rollback(ctx)
+	// Building an index on retained history can exceed the normal API query
+	// deadline. This bound exists only inside this migration transaction; pooled
+	// request connections recover their original timeout on commit or rollback.
+	if _, err = tx.Exec(ctx, "SET LOCAL statement_timeout='5min'; SET LOCAL lock_timeout='5s'"); err != nil {
+		return err
+	}
 	if _, err = tx.Exec(ctx, "SELECT pg_advisory_xact_lock(782346129)"); err != nil {
 		return err
 	}

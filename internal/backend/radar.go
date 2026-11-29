@@ -119,47 +119,80 @@ func (a *radarAccumulator) result() RadarProfile {
 		Description: "本人每局与同局其余9人比较的中位百分位，再按对局等权平均；同值按半数计。仅该维度10人数据齐全的对局计入，不是官方评分或英雄强度排名。", Dimensions: dimensions}
 }
 
+// Each LATERAL aggregate reads just one game's participants through its primary
+// key and emits six midranks. The ten-row window locates the owner from those
+// peers, keeping the history entry scan index-only without duplicating a wide
+// owner index. The (game_id,puuid) key guarantees one owner. Subtracting one
+// from the equal count excludes that owner, matching addMatch's tie rule.
+// Only complete ten-player dimensions with finite values contribute; the final
+// sums/counts retain equal per-game weighting without returning every peer row.
+const radarAggregateSQL = `SELECT
+ COALESCE(sum(r.damage_score),0),
+ COALESCE(sum(r.damage_raw),0),
+ count(r.damage_score),
+ COALESCE(sum(r.taken_score),0),
+ COALESCE(sum(r.taken_raw),0),
+ count(r.taken_score),
+ COALESCE(sum(r.participation_score),0),
+ COALESCE(sum(r.participation_raw),0),
+ count(r.participation_score),
+ COALESCE(sum(r.gold_score),0),
+ COALESCE(sum(r.gold_raw),0),
+ count(r.gold_score),
+ COALESCE(sum(r.healing_score),0),
+ COALESCE(sum(r.healing_raw),0),
+ count(r.healing_score),
+ COALESCE(sum(r.control_score),0),
+ COALESCE(sum(r.control_raw),0),
+ count(r.control_score)
+ FROM (SELECT game_id FROM match_participants WHERE puuid=$2) own
+ CROSS JOIN LATERAL (
+  SELECT game_id,duration_seconds FROM matches
+  WHERE game_id=own.game_id AND schema_version=2 AND platform_id=$1 AND queue_id=$3
+   AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
+ ) m
+ CROSS JOIN LATERAL (
+ SELECT CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.damage > '-Infinity'::double precision AND p.damage < 'Infinity'::double precision)=10 THEN (count(*) FILTER (WHERE p.damage<p.own_damage)::double precision + (count(*) FILTER (WHERE p.damage=p.own_damage)::double precision-1)/2)*100/9 END AS damage_score,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.damage > '-Infinity'::double precision AND p.damage < 'Infinity'::double precision)=10 THEN max(p.own_damage) END AS damage_raw,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.taken > '-Infinity'::double precision AND p.taken < 'Infinity'::double precision)=10 THEN (count(*) FILTER (WHERE p.taken<p.own_taken)::double precision + (count(*) FILTER (WHERE p.taken=p.own_taken)::double precision-1)/2)*100/9 END AS taken_score,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.taken > '-Infinity'::double precision AND p.taken < 'Infinity'::double precision)=10 THEN max(p.own_taken) END AS taken_raw,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.participation > '-Infinity'::double precision AND p.participation < 'Infinity'::double precision)=10 THEN (count(*) FILTER (WHERE p.participation<p.own_participation)::double precision + (count(*) FILTER (WHERE p.participation=p.own_participation)::double precision-1)/2)*100/9 END AS participation_score,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.participation > '-Infinity'::double precision AND p.participation < 'Infinity'::double precision)=10 THEN max(p.own_participation) END AS participation_raw,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.gold > '-Infinity'::double precision AND p.gold < 'Infinity'::double precision)=10 THEN (count(*) FILTER (WHERE p.gold<p.own_gold)::double precision + (count(*) FILTER (WHERE p.gold=p.own_gold)::double precision-1)/2)*100/9 END AS gold_score,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.gold > '-Infinity'::double precision AND p.gold < 'Infinity'::double precision)=10 THEN max(p.own_gold) END AS gold_raw,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.healing > '-Infinity'::double precision AND p.healing < 'Infinity'::double precision)=10 THEN (count(*) FILTER (WHERE p.healing<p.own_healing)::double precision + (count(*) FILTER (WHERE p.healing=p.own_healing)::double precision-1)/2)*100/9 END AS healing_score,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.healing > '-Infinity'::double precision AND p.healing < 'Infinity'::double precision)=10 THEN max(p.own_healing) END AS healing_raw,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.control > '-Infinity'::double precision AND p.control < 'Infinity'::double precision)=10 THEN (count(*) FILTER (WHERE p.control<p.own_control)::double precision + (count(*) FILTER (WHERE p.control=p.own_control)::double precision-1)/2)*100/9 END AS control_score,
+  CASE WHEN count(*)=10 AND count(*) FILTER (WHERE p.control > '-Infinity'::double precision AND p.control < 'Infinity'::double precision)=10 THEN max(p.own_control) END AS control_raw
+ FROM (
+  SELECT v.*,
+   max(v.damage) FILTER (WHERE v.puuid=$2) OVER () AS own_damage,
+   max(v.taken) FILTER (WHERE v.puuid=$2) OVER () AS own_taken,
+   max(v.participation) FILTER (WHERE v.puuid=$2) OVER () AS own_participation,
+   max(v.gold) FILTER (WHERE v.puuid=$2) OVER () AS own_gold,
+   max(v.healing) FILTER (WHERE v.puuid=$2) OVER () AS own_healing,
+   max(v.control) FILTER (WHERE v.puuid=$2) OVER () AS own_control
+  FROM (
+  SELECT p.puuid,(p.damage_to_champions*60.0/m.duration_seconds)::double precision AS damage,
+   (p.damage_taken*60.0/m.duration_seconds)::double precision AS taken,
+   (p.kill_participation*100)::double precision AS participation,
+   (p.gold_earned*60.0/m.duration_seconds)::double precision AS gold,
+   ((p.healing_to_teammates+p.shielding_to_teammates)*60/m.duration_seconds)::double precision AS healing,
+   (p.crowd_control_seconds*60/m.duration_seconds)::double precision AS control
+  FROM match_participants p WHERE p.game_id=m.game_id OFFSET 0
+  ) v
+ ) p
+ ) r`
+
 func (s *Store) profileRadar(ctx context.Context, a Account, f MatchFilter) (RadarProfile, error) {
 	acc := newRadarAccumulator()
-	// Only six scalar values are fetched. Full settlement JSON is never loaded
-	// into the profile process; at most one match's ten rows are held in memory.
-	rows, err := s.Pool.Query(ctx, `SELECT m.game_id,p.puuid=$2,
- p.damage_to_champions*60.0/m.duration_seconds,
- p.damage_taken*60.0/m.duration_seconds,
- p.kill_participation*100,
- p.gold_earned*60.0/m.duration_seconds,
- (p.healing_to_teammates+p.shielding_to_teammates)*60/m.duration_seconds,
- p.crowd_control_seconds*60/m.duration_seconds
- FROM matches m JOIN match_participants own ON own.game_id=m.game_id AND own.puuid=$2
- JOIN match_participants p ON p.game_id=m.game_id
- WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
- ORDER BY m.game_id,p.puuid`, a.PlatformID, a.PUUID, f.QueueID, f.Patch)
-	if err != nil {
-		return acc.result(), err
+	// Keep the original numeric per-minute expression before converting to
+	// float64: ranking unscaled inputs could change floating-point ties. OFFSET 0
+	// preserves owner-driven match/participant PK lookups as other users import.
+	destinations := make([]any, 0, 18)
+	for i := range acc.samples {
+		destinations = append(destinations, &acc.scores[i], &acc.raw[i], &acc.samples[i])
 	}
-	defer rows.Close()
-	current := ""
-	group := make([]radarRow, 0, 10)
-	for rows.Next() {
-		var game string
-		var row radarRow
-		if err = rows.Scan(&game, &row.Owner, &row.Values[0], &row.Values[1], &row.Values[2], &row.Values[3], &row.Values[4], &row.Values[5]); err != nil {
-			return acc.result(), err
-		}
-		if game != current {
-			if current != "" {
-				acc.addMatch(group)
-			}
-			group = group[:0]
-			current = game
-		}
-		group = append(group, row)
-	}
-	if err = rows.Err(); err != nil {
-		return acc.result(), err
-	}
-	if current != "" {
-		acc.addMatch(group)
-	}
-	return acc.result(), nil
+	err := s.Pool.QueryRow(ctx, radarAggregateSQL, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(destinations...)
+	return acc.result(), err
 }

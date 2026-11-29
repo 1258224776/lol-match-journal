@@ -19,10 +19,11 @@ import (
 )
 
 type capacityResponse struct {
-	Code     int
-	Body     []byte
-	Duration time.Duration
-	Err      error
+	Code       int
+	Body       []byte
+	Duration   time.Duration
+	Err        error
+	RetryAfter time.Duration
 }
 
 func capacityRequest(base string, u *capacityUser, path string, body any, token, csrf string, client int) capacityResponse {
@@ -33,11 +34,22 @@ func capacityRequest(base string, u *capacityUser, path string, body any, token,
 		method = "POST"
 		data, _ = json.Marshal(body)
 	}
+	encoding := ""
+	if path == "/api/v2/sync/batch" && os.Getenv("CAPACITY_UPLOAD_GZIP") == "yes" {
+		var err error
+		data, encoding, err = EncodeSyncBatch(data)
+		if err != nil {
+			return capacityResponse{Err: err, Duration: time.Since(start)}
+		}
+	}
 	r, err := http.NewRequest(method, base+path, bytes.NewReader(data))
 	if err != nil {
 		return capacityResponse{Err: err}
 	}
 	r.Header.Set("Content-Type", "application/json")
+	if encoding != "" {
+		r.Header.Set("Content-Encoding", encoding)
+	}
 	r.Header.Set("Origin", base)
 	r.Header.Set("Sec-Fetch-Site", "same-origin")
 	// This header is consumed ONLY by the disposable test proxy, never production.
@@ -53,13 +65,22 @@ func capacityRequest(base string, u *capacityUser, path string, body any, token,
 	if token != "" {
 		r.Header.Set("Authorization", "Bearer "+token)
 	}
-	response, err := capacityHTTP.Do(r)
+	httpClient := capacityHTTP
+	if path == "/api/v2/sync/batch" {
+		batchClient := *httpClient
+		batchClient.Timeout = 80 * time.Second
+		httpClient = &batchClient
+	}
+	response, err := httpClient.Do(r)
 	result := capacityResponse{Err: err, Duration: time.Since(start)}
 	if err != nil {
 		return result
 	}
 	defer response.Body.Close()
 	result.Code = response.StatusCode
+	if seconds, _ := strconv.Atoi(response.Header.Get("Retry-After")); seconds > 0 && seconds <= 60 {
+		result.RetryAfter = time.Duration(seconds) * time.Second
+	}
 	result.Body, result.Err = io.ReadAll(io.LimitReader(response.Body, 4*1024*1024))
 	result.Duration = time.Since(start)
 	return result

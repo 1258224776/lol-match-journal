@@ -24,6 +24,8 @@ func (s *Store) Diff(ctx context.Context, user, account string, queue int, ids [
 	}
 	result := []DiffItem{}
 	seen := map[string]bool{}
+	unique := make([]string, 0, len(ids))
+	keys := make([]string, 0, len(ids))
 	for _, id := range ids {
 		if !rawGamePattern.MatchString(id) {
 			return nil, ErrInvalid
@@ -32,27 +34,49 @@ func (s *Store) Diff(ctx context.Context, user, account string, queue int, ids [
 			continue
 		}
 		seen[id] = true
-		var schema int
-		var detailVersion int
-		var detailComplete bool
-		var storedQueue *int
-		var complete, playerComplete bool
-		err = s.Pool.QueryRow(ctx, `SELECT m.schema_version,m.queue_id,m.data_complete,COALESCE(p.data_complete,false),m.detail_version,
+		unique = append(unique, id)
+		keys = append(keys, a.PlatformID+":"+id)
+	}
+	if len(keys) == 0 {
+		return result, nil
+	}
+	type knownMatch struct {
+		schema, detailVersion                    int
+		queue                                    *int
+		complete, playerComplete, detailComplete bool
+	}
+	known := make(map[string]knownMatch, len(keys))
+	rows, err := s.Pool.Query(ctx, `SELECT m.raw_game_id,m.schema_version,m.queue_id,m.data_complete,COALESCE(p.data_complete,false),m.detail_version,
    NOT EXISTS(SELECT 1 FROM match_participants other WHERE other.game_id=m.game_id AND other.detail_version<1)
    FROM matches m LEFT JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2
-   WHERE m.game_id=$1`, a.PlatformID+":"+id, a.PUUID).Scan(&schema, &storedQueue, &complete, &playerComplete, &detailVersion, &detailComplete)
-		reason := ""
-		if errors.Is(err, pgx.ErrNoRows) {
-			reason = "missing"
-		} else if err != nil {
+   WHERE m.game_id=ANY($1::text[])`, keys, a.PUUID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var v knownMatch
+		if err = rows.Scan(&id, &v.schema, &v.queue, &v.complete, &v.playerComplete, &v.detailVersion, &v.detailComplete); err != nil {
 			return nil, err
-		} else if schema < 2 {
+		}
+		known[id] = v
+	}
+	if err = rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, id := range unique {
+		v, exists := known[id]
+		reason := ""
+		if !exists {
+			reason = "missing"
+		} else if v.schema < 2 {
 			reason = "legacy_format"
-		} else if storedQueue == nil || *storedQueue != queue {
+		} else if v.queue == nil || *v.queue != queue {
 			return nil, ErrConflict
-		} else if !complete || !playerComplete {
+		} else if !v.complete || !v.playerComplete {
 			reason = "incomplete"
-		} else if detailVersion < SettlementDetailVersion || !detailComplete {
+		} else if v.detailVersion < SettlementDetailVersion || !v.detailComplete {
 			reason = "details_upgrade"
 		}
 		if reason != "" {
@@ -96,6 +120,15 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
  VALUES($1,$2,$3,$4,$5,$6,$7,$8,2,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING`, u.GameID(), u.PlatformID, u.RawGameID, u.StartedAt, u.DurationSeconds, u.ModeClass, u.Patch, u.MetadataHash(), u.QueueID, u.GameMode, u.MapID, u.GameType, u.GameVersionRaw, u.ClassifierVersion)
 	if err != nil {
 		return result, err
+	}
+	if inserted.RowsAffected() > 0 {
+		// A newly inserted match is locked by this transaction; no existing
+		// participant can need merging. COPY the bounded rows in two operations.
+		if err = ingestNewParticipants(ctx, tx, u); err != nil {
+			return result, err
+		}
+		result.Added = len(u.Participants)
+		return result, tx.Commit(ctx)
 	}
 	var oldVersion, duration, oldDetailVersion int
 	var oldDetailsJSON []byte

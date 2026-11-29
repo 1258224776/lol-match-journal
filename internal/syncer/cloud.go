@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"lol.local/arena/internal/backend"
@@ -39,17 +40,48 @@ func ParseURI(raw string) (string, error) {
 type APIError struct {
 	Status     int
 	RetryAfter time.Duration
+	code       string
+}
+
+func (e *APIError) FailureCode() string {
+	if e.code != "" {
+		return e.code
+	}
+	switch e.Status {
+	case 400, 413, 415, 422:
+		return "invalid_data"
+	case 401, 403, 410:
+		return "auth_expired"
+	case 409:
+		return "conflict"
+	case 429:
+		return "rate_limited"
+	case 500, 502, 503, 504:
+		return "server_busy"
+	default:
+		return "network_error"
+	}
 }
 
 func (e *APIError) Error() string {
-	return fmt.Sprintf("网站接口暂不可用（HTTP %d）", e.Status)
+	message := map[string]string{"invalid_data": "同步数据未通过校验，请更新同步器后重试", "identity_changed": "当前游戏账号与同步任务不一致，请核对账号后重新发起", "auth_expired": "同步授权已失效，请回网页重新登录并发起同步", "conflict": "同步状态或数据冲突，请回网页核对任务", "rate_limited": "网站要求降低请求频率，请稍后重试", "server_busy": "网站暂时无法处理请求，请稍后继续同步"}[e.FailureCode()]
+	if message == "" {
+		message = "无法完成网站请求，请检查网络后重试"
+	}
+	return fmt.Sprintf("%s（HTTP %d）", message, e.Status)
 }
 
 type Cloud struct {
-	base   string
-	client *http.Client
-	token  string
-	ready  bool
+	base            string
+	client          *http.Client
+	token           string
+	ready           bool
+	feedbackMu      sync.Mutex
+	feedbackPhase   string
+	feedbackWork    *backend.SyncWorkProgress
+	feedbackCancel  context.CancelFunc
+	feedbackDone    chan struct{}
+	feedbackStopped bool
 }
 
 func NewCloud(base string) (*Cloud, error) {
@@ -64,7 +96,100 @@ func NewCloud(base string) (*Cloud, error) {
 	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, TLSHandshakeTimeout: 5 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 2}
 	return &Cloud{base: strings.TrimRight(base, "/"), client: &http.Client{Transport: transport, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("网站接口不允许重定向") }}}, nil
 }
-func (c *Cloud) Close() { c.token = ""; c.ready = false; c.client.CloseIdleConnections() }
+func (c *Cloud) Close() {
+	c.stopFeedback()
+	c.token = ""
+	c.ready = false
+	c.client.CloseIdleConnections()
+}
+
+// Phase is optional observation: it must never block reading, uploads, or resume
+// checkpoints. Coalesce rapid transitions; send at most once per two seconds.
+func (c *Cloud) Phase(ctx context.Context, phase string) {
+	if !c.ready {
+		return
+	}
+	c.feedbackMu.Lock()
+	defer c.feedbackMu.Unlock()
+	if c.feedbackStopped {
+		return
+	}
+	c.feedbackPhase = phase
+	c.startFeedbackLocked(ctx)
+}
+
+// Work carries estimates separately from server-confirmed upload counters.
+// A slow telemetry endpoint never delays the actual synchronization pipeline.
+func (c *Cloud) Work(ctx context.Context, work backend.SyncWorkProgress) {
+	if !c.ready {
+		return
+	}
+	c.feedbackMu.Lock()
+	defer c.feedbackMu.Unlock()
+	if c.feedbackStopped {
+		return
+	}
+	c.feedbackWork = &work
+	c.startFeedbackLocked(ctx)
+}
+
+func (c *Cloud) startFeedbackLocked(ctx context.Context) {
+	if c.feedbackDone != nil {
+		return
+	}
+	reportCtx, cancel := context.WithCancel(ctx)
+	c.feedbackCancel, c.feedbackDone = cancel, make(chan struct{})
+	go func() {
+		defer close(c.feedbackDone)
+		ticker := time.NewTicker(2 * time.Second)
+		defer ticker.Stop()
+		last := ""
+		var lastWork *backend.SyncWorkProgress
+		lastAt := time.Time{}
+		for {
+			select {
+			case <-reportCtx.Done():
+				return
+			case <-ticker.C:
+			}
+			c.feedbackMu.Lock()
+			current := c.feedbackPhase
+			var work *backend.SyncWorkProgress
+			if c.feedbackWork != nil {
+				copy := *c.feedbackWork
+				work = &copy
+			}
+			c.feedbackMu.Unlock()
+			sameWork := work == nil && lastWork == nil || work != nil && lastWork != nil && *work == *lastWork
+			if current == last && sameWork && time.Since(lastAt) < 15*time.Second {
+				continue
+			}
+			requestCtx, stop := context.WithTimeout(reportCtx, 2*time.Second)
+			body := map[string]any{}
+			if current != "" {
+				body["phase"] = current
+			}
+			if work != nil {
+				body["work"] = work
+			}
+			_ = c.request(requestCtx, "POST", "/sync/progress", body, nil, false)
+			stop()
+			last, lastAt = current, time.Now()
+			lastWork = work
+		}
+	}()
+}
+
+func (c *Cloud) stopFeedback() {
+	c.feedbackMu.Lock()
+	c.feedbackStopped = true
+	cancel, done := c.feedbackCancel, c.feedbackDone
+	c.feedbackMu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
+}
 func wait(ctx context.Context, d time.Duration) error {
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -87,18 +212,55 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 	if len(data) > 2*1024*1024 {
 		return errors.New("同步批次过大")
 	}
+	encoding := ""
+	if path == "/sync/batch" {
+		data, encoding, e = backend.EncodeSyncBatch(data)
+		if e != nil {
+			return e
+		}
+	}
+	requestPhase := ""
+	if path == "/sync/batch" || path == "/sync/diff" {
+		requestPhase = "uploading"
+	} else if path == "/sync/progress" && retry {
+		// Counter receipts participate in bounded retries; optional phase-only
+		// telemetry always uses retry=false and must never observe itself.
+		c.feedbackMu.Lock()
+		requestPhase = c.feedbackPhase
+		c.feedbackMu.Unlock()
+		if requestPhase == "" || strings.HasPrefix(requestPhase, "retry_") {
+			requestPhase = "uploading"
+		}
+	}
 	for attempt := 0; attempt < 4; attempt++ {
+		if requestPhase != "" {
+			c.Phase(ctx, requestPhase)
+		}
 		r, e := http.NewRequestWithContext(ctx, method, c.base+"/api/v2"+path, bytes.NewReader(data))
 		if e != nil {
 			return errors.New("无法创建网站请求")
 		}
 		r.Header.Set("Content-Type", "application/json")
+		if encoding != "" {
+			r.Header.Set("Content-Encoding", encoding)
+		}
 		if c.token != "" {
 			r.Header.Set("Authorization", "Bearer "+c.token)
 		}
-		response, e := c.client.Do(r)
+		client := c.client
+		if path == "/sync/batch" {
+			// A full settlement batch may queue during evening import bursts.
+			// Keep ordinary API calls fast and preserve cancellation/attempt bounds.
+			batchClient := *c.client
+			batchClient.Timeout = 80 * time.Second
+			client = &batchClient
+		}
+		response, e := client.Do(r)
 		delay := time.Duration(1<<attempt) * time.Second
 		if e != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			e = errors.New("无法连接网站，请检查测试入口和网络")
 		} else {
 			limited, readErr := io.ReadAll(io.LimitReader(response.Body, 4*1024*1024+1))
@@ -117,13 +279,36 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 			if n, _ := strconv.Atoi(response.Header.Get("Retry-After")); n > 0 && n <= 60 {
 				delay = time.Duration(n) * time.Second
 			}
-			e = &APIError{Status: response.StatusCode, RetryAfter: delay}
+			apiError := &APIError{Status: response.StatusCode, RetryAfter: delay}
+			// Retain only exact, public validation reasons; never echo response text.
+			var failure struct {
+				Error string `json:"error"`
+			}
+			if len(limited) <= 4096 && json.Unmarshal(limited, &failure) == nil {
+				switch failure.Error {
+				case "match does not belong to sync identity and queue", "bound account does not match sync", "sync identity cannot change", "confirmed identity mismatch":
+					apiError.code = "identity_changed"
+				}
+			}
+			e = apiError
 			if response.StatusCode != 429 && response.StatusCode != 502 && response.StatusCode != 503 && response.StatusCode != 504 {
 				return e
 			}
 		}
 		if !retry || attempt == 3 {
 			return e
+		}
+		if requestPhase != "" {
+			phase := "retry_network"
+			var apiError *APIError
+			if errors.As(e, &apiError) {
+				if apiError.Status == 429 {
+					phase = "retry_rate"
+				} else {
+					phase = "retry_busy"
+				}
+			}
+			c.Phase(ctx, phase)
 		}
 		if e = wait(ctx, delay); e != nil {
 			return e
@@ -199,9 +384,16 @@ func (c *Cloud) Batch(ctx context.Context, matches []backend.MatchUpload) ([]Bat
 	return r.Results, e
 }
 func (c *Cloud) Progress(ctx context.Context, scanned, pages, skipped int) error {
-	return c.request(ctx, "POST", "/sync/progress", map[string]int{"scanned": scanned, "pages": pages, "skipped": skipped}, nil, true)
+	body := map[string]any{"scanned": scanned, "pages": pages, "skipped": skipped}
+	c.feedbackMu.Lock()
+	if c.feedbackWork != nil {
+		body["work"] = *c.feedbackWork
+	}
+	c.feedbackMu.Unlock()
+	return c.request(ctx, "POST", "/sync/progress", body, nil, true)
 }
 func (c *Cloud) Complete(ctx context.Context, reason string) error {
+	c.stopFeedback()
 	e := c.request(ctx, "POST", "/sync/complete", map[string]string{"stop_reason": reason}, nil, false)
 	if e == nil {
 		return nil
@@ -223,5 +415,6 @@ func (c *Cloud) Complete(ctx context.Context, reason string) error {
 	return e
 }
 func (c *Cloud) Fail(ctx context.Context, code string) error {
+	c.stopFeedback()
 	return c.request(ctx, "POST", "/sync/fail", map[string]string{"message": code}, nil, false)
 }

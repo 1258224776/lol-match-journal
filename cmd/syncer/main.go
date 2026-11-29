@@ -142,7 +142,7 @@ func run(args []string) error {
 	launchDiagnostic("verify_identity", nil)
 	job, e = cloud.Identity(ctx, identity)
 	if e != nil {
-		return fail("identity_changed", errors.New("当前游戏账号与网页选择不一致，或该游戏号已归属其他网站账号。请回网页确认后重试"))
+		return fail(failureCode(e), e)
 	}
 	if job.State == "needs_binding" {
 		launchDiagnostic("await_binding", nil)
@@ -161,7 +161,7 @@ func run(args []string) error {
 			}
 			job, e = cloud.Status(ctx)
 			if e != nil {
-				return fail("network_error", e)
+				return fail(failureCode(e), e)
 			}
 		}
 	}
@@ -169,6 +169,7 @@ func run(args []string) error {
 		return fail("conflict", errors.New("同步任务尚未就绪，请回网页查看状态"))
 	}
 	launchDiagnostic("sync_friends", nil)
+	cloud.Phase(ctx, "reading")
 	if e = syncer.SyncFriends(ctx, cloud, func(c context.Context) (backend.FriendSnapshot, error) {
 		return selected.Friends(c, identity)
 	}, func(c context.Context) error { return selected.Check(c, identity) }); e != nil {
@@ -195,7 +196,14 @@ func run(args []string) error {
 		return fail("internal_error", e)
 	}
 	launchDiagnostic("sync_history", nil)
-	result, e := syncer.Run(ctx, cloud, fetch, func(c context.Context) error { return selected.Check(c, identity) }, syncer.Options{MaxPages: 5000, FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume})
+	result, e := syncer.Run(ctx, cloud, fetch, func(c context.Context) error { return selected.Check(c, identity) }, syncer.Options{
+		MaxPages: 5000, PageSize: 200, Prefetch: true,
+		FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume,
+		EstimateTotal: func(c context.Context) (int, bool, error) {
+			estimate, err := selected.EstimateCount(c, identity)
+			return estimate.Total, estimate.Known, err
+		},
+	})
 	if e != nil {
 		return fail(failureCode(e), e)
 	}
@@ -217,10 +225,22 @@ func sleep(ctx context.Context, d time.Duration) error {
 	}
 }
 func failureCode(e error) string {
+	var apiError *syncer.APIError
+	if errors.As(e, &apiError) {
+		return apiError.FailureCode()
+	}
+	if errors.Is(e, context.Canceled) {
+		return "cancelled"
+	}
+	if errors.Is(e, context.DeadlineExceeded) {
+		return "auth_expired"
+	}
 	message := e.Error()
 	switch {
-	case errors.Is(e, gameclient.ErrIdentityChanged), errors.Is(e, gameclient.ErrIdentity):
+	case errors.Is(e, gameclient.ErrIdentityChanged):
 		return "identity_changed"
+	case errors.Is(e, gameclient.ErrIdentity):
+		return "game_unavailable"
 	case errors.Is(e, gameclient.ErrInGame):
 		return "game_in_progress"
 	case errors.Is(e, gameclient.ErrPlatform):
@@ -235,7 +255,9 @@ func failureCode(e error) string {
 		return "unsupported_platform"
 	case strings.Contains(message, "conflict"):
 		return "conflict"
-	case strings.Contains(message, "格式") || strings.Contains(message, "数据") || strings.Contains(message, "queue"):
+	case message == "网站差量响应与请求范围不一致", message == "网站上传响应重复", message == "网站上传响应无效", message == "网站差量响应缺少有效列表":
+		return "invalid_data"
+	case strings.Contains(message, "格式") || strings.Contains(message, "数据") || strings.Contains(message, "编号") || strings.Contains(message, "queue"):
 		return "invalid_data"
 	default:
 		return "network_error"

@@ -28,6 +28,38 @@ func (f *fakeCloud) Progress(_ context.Context, s, p, k int) error {
 	return nil
 }
 func (f *fakeCloud) Complete(_ context.Context, r string) error { f.reason = r; return nil }
+
+type observedCloud struct {
+	fakeCloud
+	phase string
+}
+
+func (f *observedCloud) Phase(_ context.Context, phase string) { f.phase = phase }
+func (f *observedCloud) Batch(ctx context.Context, m []backend.MatchUpload) ([]BatchItem, error) {
+	if f.phase != "uploading" {
+		return nil, errors.New("batch started before upload phase")
+	}
+	return f.fakeCloud.Batch(ctx, m)
+}
+func (f *observedCloud) Complete(ctx context.Context, reason string) error {
+	if f.phase != "finalizing" {
+		return errors.New("completion started before finalizing phase")
+	}
+	return f.fakeCloud.Complete(ctx, reason)
+}
+func TestRunReportsActualStageBeforeWork(t *testing.T) {
+	f := &observedCloud{fakeCloud: fakeCloud{diff: []backend.DiffItem{{RawGameID: "1", Reason: "missing"}}}}
+	fetch := func(context.Context, int, int) ([]backend.MatchUpload, int, error) {
+		if f.phase != "reading" {
+			t.Error("fetch started without reading phase")
+		}
+		return []backend.MatchUpload{{PlatformID: "HN1", RawGameID: "1"}}, 1, nil
+	}
+	result, err := Run(context.Background(), f, fetch, func(context.Context) error { return nil }, Options{MaxPages: 1})
+	if err != nil || result.Stored != 1 || f.phase != "finalizing" {
+		t.Fatal(result, err, f.phase)
+	}
+}
 func TestRunOnlyUploadsMissingAndVerifiesEnd(t *testing.T) {
 	f := &fakeCloud{diff: []backend.DiffItem{{RawGameID: "2", Reason: "missing"}}}
 	calls := 0

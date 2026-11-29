@@ -1,0 +1,203 @@
+{
+  "date": "2026-11-29",
+  "mode": "read_only_local_client",
+  "stored_private_payloads": false,
+  "uploaded_to_site": false,
+  "optimized_measurement": {
+    "status": "completed_read_only",
+    "samples": [
+      {
+        "requested_count": 20,
+        "start_index": 0,
+        "returned_count": 20,
+        "decoded_count": 20,
+        "full_settlement": true,
+        "no_duplicates": true,
+        "status": "ok",
+        "payload_bytes": 2259590,
+        "remote_ms": 549,
+        "decode_ms": 67,
+        "total_ms": 623,
+        "http_status": 200
+      },
+      {
+        "requested_count": 50,
+        "start_index": 0,
+        "returned_count": 50,
+        "decoded_count": 50,
+        "full_settlement": true,
+        "no_duplicates": true,
+        "prefix_matches_previous": true,
+        "status": "ok",
+        "payload_bytes": 5640823,
+        "remote_ms": 436,
+        "decode_ms": 174,
+        "total_ms": 617,
+        "http_status": 200
+      },
+      {
+        "requested_count": 100,
+        "start_index": 0,
+        "returned_count": 100,
+        "decoded_count": 100,
+        "full_settlement": true,
+        "no_duplicates": true,
+        "prefix_matches_previous": true,
+        "status": "ok",
+        "payload_bytes": 11272766,
+        "remote_ms": 921,
+        "decode_ms": 378,
+        "total_ms": 1306,
+        "http_status": 200
+      },
+      {
+        "requested_count": 100,
+        "start_index": 100,
+        "returned_count": 100,
+        "decoded_count": 100,
+        "full_settlement": true,
+        "no_duplicates": true,
+        "overlaps_previous": false,
+        "status": "ok",
+        "payload_bytes": 11260517,
+        "remote_ms": 752,
+        "decode_ms": 346,
+        "total_ms": 1105,
+        "http_status": 200
+      }
+    ]
+  },
+  "baseline_100_game_decode_ms": [
+    1262,
+    1148
+  ],
+  "baseline_100_game_remote_ms": [
+    538,
+    600
+  ],
+  "larger_page_measurements": {
+    "count_200": {
+      "requested_count": 200,
+      "returned_count": 200,
+      "decoded_count": 200,
+      "full_ten_player_count": 200,
+      "no_duplicates": true,
+      "payload_bytes": 22533272,
+      "remote_ms": 1135,
+      "decode_ms": 743,
+      "total_ms": 1885,
+      "http_status": 200,
+      "request_retries": 0,
+      "response_limit_mib": 32
+    },
+    "count_500": {
+      "requested_count": 500,
+      "returned_count": 200,
+      "decoded_count": 200,
+      "full_ten_player_count": 200,
+      "no_duplicates": true,
+      "payload_bytes": 22533272,
+      "remote_ms": 1085,
+      "decode_ms": 724,
+      "total_ms": 1817,
+      "http_status": 200,
+      "request_retries": 0,
+      "response_limit_mib": 64,
+      "boundary_request_sent": false,
+      "heap_after_decode_bytes": 210117112,
+      "process_peak_working_set_bytes": 306089984,
+      "process_peak_pagefile_bytes": 295165952
+    },
+    "observed_source_behavior": "The same authenticated endpoint returns exactly 200 complete games for count=200 and count=500; larger production requests remain prohibited."
+  },
+  "post_single_normalization_measurement": {
+    "status": "completed_read_only",
+    "implementation": "production gameclient.Client.Page and NormalizeSettlementSource, without Go overlay or product changes",
+    "timing_scope": "Entire Page call, including identity checks, network reading and decode; no separate network/decode instrumentation",
+    "response_limit_mib": 32,
+    "samples": [
+      {
+        "requested_count": 200,
+        "start_index": 0,
+        "returned_count": 200,
+        "decoded_count": 200,
+        "full_ten_player_count": 200,
+        "no_duplicates": true,
+        "overlaps_previous": false,
+        "total_ms": 1679
+      },
+      {
+        "requested_count": 20,
+        "start_index": 200,
+        "returned_count": 20,
+        "decoded_count": 20,
+        "full_ten_player_count": 20,
+        "no_duplicates": true,
+        "overlaps_previous": false,
+        "total_ms": 350
+      }
+    ],
+    "heap_after_200_bytes": 166991480,
+    "process_peak_working_set_bytes": 303230976,
+    "process_peak_pagefile_bytes": 293789696,
+    "memory_measured": true,
+    "raw_source_saved": false,
+    "cloud_sync_started": false,
+    "cloud_uploads": 0
+  },
+  "source_total_metadata_review": {
+    "source": "Existing private SGP SUMMARY response samples; no new game-service request",
+    "queue_filter": "q_2400; capture also validates each returned game's queueId equals 2400",
+    "sample_game_counts": [
+      20,
+      20,
+      13,
+      0
+    ],
+    "root_keys_on_all_four_pages": [
+      "games"
+    ],
+    "non_games_root_metadata": [],
+    "verified_total_field": null,
+    "capture_preserves_root_keys": true,
+    "capture_implementation": "tools/history_depth.py saves scrub(result); scrub replaces secret values and does not drop keys",
+    "conclusion": "No totalGames, totalCount, matchCount or other total metadata exists in these retained SGP pages. Their games array length is only the returned page count, not a complete-history total."
+  },
+  "native_page_configuration": {
+    "first_import_page_size": 200,
+    "completed_checkpoint_head_page_size": 20,
+    "maximum_response_mib": 32,
+    "maximum_future_pages": 1,
+    "maximum_upload_batch_matches": 10,
+    "checkpoint_version": 2,
+    "legacy_anchor_sizes_verified": [
+      20,
+      100
+    ],
+    "synthetic_20000_import": {
+      "source_pages": 102,
+      "diff_requests": 100,
+      "upload_batches": 2000,
+      "progress_receipts": 101,
+      "unique_saved": 20000,
+      "incremental_plus_0_source_pages": 1,
+      "incremental_plus_5_source_pages": 1,
+      "resume_after_12345_partial_commits_plus_5_source_pages": 43
+    }
+  },
+  "limitations": "Each exploratory larger-page measurement made one bounded read-only request with identity and game-state checks and no retries. Count=500 returned 200, so its conditional offset=500 boundary read was not sent. The final production-path probe then read offset=0/count=200 and offset=200/count=20, verifying complete ten-player data, uniqueness and no overlap across that boundary. No full 20,000-game source run was performed. Network latency varies, so timing differences are not a controlled speed comparison. Process memory includes decoding and runtime overhead; one future page can increase peak memory. These observations do not establish source retention. Scanning/response/server limits stop with an error or an incomplete stop reason, never an inferred lifetime-history completion.",
+  "count_estimator": {
+    "max_seconds": 20,
+    "max_calls": 32,
+    "synthetic_20000_calls": 27,
+    "used_for_scan_termination": false,
+    "skipped_with_complete_checkpoint": true,
+    "live_probe": {
+      "total": 0,
+      "known": false,
+      "calls": 0,
+      "duration_ms": 0,
+      "status": "blocked_discovery"
+    }
+  }
+}

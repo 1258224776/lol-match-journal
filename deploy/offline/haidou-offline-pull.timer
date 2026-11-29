@@ -1,0 +1,10 @@
+[Unit]
+Description=Check completed offline results
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+Unit=haidou-offline-pull.service
+
+[Install]
+WantedBy=timers.target

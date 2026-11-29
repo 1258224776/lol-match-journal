@@ -101,7 +101,7 @@ func (s *ResumeStore) Save(cp Checkpoint) error {
 
 func validCheckpoint(cp Checkpoint) bool {
 	_, hashErr := hex.DecodeString(cp.AnchorHash)
-	return cp.Version == resumeVersion && len(cp.Scope) == 64 && backend.ValidRawGameID(cp.HeadID) && backend.ValidRawGameID(cp.AnchorID) && cp.AnchorOffset >= 0 && cp.AnchorCount >= 1 && cp.AnchorCount <= 100 && cp.NextOffset == cp.AnchorOffset+cp.AnchorCount && cp.NextOffset <= 1_000_000_000 && len(cp.AnchorHash) == 64 && hashErr == nil
+	return cp.Version == resumeVersion && len(cp.Scope) == 64 && backend.ValidRawGameID(cp.HeadID) && backend.ValidRawGameID(cp.AnchorID) && cp.AnchorOffset >= 0 && cp.AnchorCount >= 1 && cp.AnchorCount <= 200 && cp.NextOffset == cp.AnchorOffset+cp.AnchorCount && cp.NextOffset <= 1_000_000_000 && len(cp.AnchorHash) == 64 && hashErr == nil
 }
 
 func anchorHash(games []backend.MatchUpload) string {

@@ -1,0 +1,68 @@
+{
+  "date": "2026-11-29",
+  "environment": "isolated_synthetic_capacity_database",
+  "radar": {
+    "baseline_ms": 4700,
+    "candidate_contended_ms": 3223,
+    "candidate_warm_ms": 139,
+    "candidate_temporary_blocks": 0,
+    "rows_compared": 43140,
+    "difference_rows": 0,
+    "change": "ordered owner match IDs and parameterized peer lookups"
+  },
+  "ranking_vacuum_comparison": {
+    "query_unchanged": true,
+    "before_ms": 5139,
+    "after_ms": 1063.765,
+    "shared_blocks_read_before": 49329,
+    "shared_blocks_read_after": 6349,
+    "participant_heap_fetches_after": 0,
+    "temporary_blocks_written_before_and_after": 7479
+  },
+  "note": "Diagnostic EXPLAIN ANALYZE samples with different cache/load conditions; not a controlled total-throughput benchmark. Mixed upload/browser acceptance is measured separately.",
+  "scalar_covering_indexes": {
+    "scope": "isolated synthetic capacity database; no account identifiers or payloads",
+    "radar": {
+      "saved_current_ms": 5693.519,
+      "saved_current_owner_heap_ms": 3464.594,
+      "saved_current_owner_read_blocks": 18854,
+      "window_ms": 1463.752,
+      "window_read_blocks": 1526,
+      "window_owner_heap_fetches": 2,
+      "window_peer_heap_fetches": 12,
+      "output_rows": 1,
+      "temp_blocks": 0,
+      "same_snapshot_all_18_aggregates_exactly_equal": true
+    },
+    "augments_before_maintenance": {
+      "visibility_percent": 87.34,
+      "inserts_since_vacuum": 636000,
+      "observed_ms": 4948.933,
+      "observed_heap_fetches": 486239,
+      "observed_read_blocks": 17643,
+      "personal_ms": 1395.818,
+      "personal_heap_fetches": 48616,
+      "personal_read_blocks": 8195
+    },
+    "augments_after_maintenance": {
+      "visibility_percent": 99.9,
+      "inserts_since_vacuum": 0,
+      "observed_ms": 1280.654,
+      "observed_heap_fetches": 38,
+      "observed_read_blocks": 75,
+      "personal_ms": 613.904,
+      "personal_heap_fetches": 4,
+      "personal_read_blocks": 0
+    },
+    "index_bytes": {
+      "participants": 157540352,
+      "augments": 346513408
+    },
+    "limitations": [
+      "Serial EXPLAINs on stopped synthetic workload; cache warmth differs.",
+      "Manual vacuum benefits do not establish freshly inserted-page latency.",
+      "Actual insertion throughput cost of the new indexes remains to be measured.",
+      "Go database integration tests skip locally without TEST_DATABASE."
+    ]
+  }
+}

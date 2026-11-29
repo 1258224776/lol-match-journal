@@ -6,7 +6,7 @@ EXPORT = pathlib.Path('/var/lib/haidou-replica/export')
 GROUP = grp.getgrnam('haidou-replica').gr_gid
 KEEP = 24
 PREPARED_DIRECTORIES = set()
-ALLOWED = ('compose.yaml', '.env', 'backend', 'nginx', 'postgres', 'redis', 'secrets', 'ops', 'tools', 'systemd', 'web')
+ALLOWED = ('compose.yaml', '.env', 'backend', 'nginx', 'postgres', 'redis', 'secrets', 'ops', 'tools', 'systemd', 'web', 'offline')
 
 def digest(path):
     h = hashlib.sha256()
@@ -101,7 +101,7 @@ def publish():
                 shutil.copyfile(source, destination)
                 protect(destination)
                 if digest(destination) != files[name]['sha256']:
-                    raise RuntimeError('Runtime changed while snapshot was being built; retry later')
+                    raise RuntimeError('Runtime changed while snapshot was being built; retry later: '+name)
         # A second inventory catches files replaced/added during snapshot construction.
         current = source_files()
         if set(current) != set(sources) or any(digest(current[n]) != files[n]['sha256'] for n in current):

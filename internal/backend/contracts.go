@@ -88,27 +88,46 @@ type BrowserSession struct {
 	AuthVersion int64  `json:"-"`
 	Username    string `json:"-"`
 }
+
+// SyncWorkProgress is bounded client telemetry, not an acknowledged ingest
+// count. Estimates may be corrected as the source boundary becomes clearer.
+type SyncWorkProgress struct {
+	EstimatedTotal int     `json:"estimated_total"`
+	Covered        int     `json:"covered"`
+	PageTotal      int     `json:"page_total"`
+	PageDone       int     `json:"page_done"`
+	Rate           float64 `json:"rate"`
+	ETASeconds     int     `json:"eta_seconds"`
+	EstimateKind   string  `json:"estimate_kind"`
+}
+
 type SyncJob struct {
-	ID                     string    `json:"id"`
-	UserID                 string    `json:"-"`
-	AuthVersion            int64     `json:"-"`
-	ExpectedAccountID      string    `json:"expected_account_id,omitempty"`
-	AccountID              string    `json:"account_id,omitempty"`
-	QueueID                int       `json:"queue_id"`
-	Identity               *Identity `json:"identity,omitempty"`
-	ExpectedIdentity       *Identity `json:"expected_identity,omitempty"`
-	BindingStatus          string    `json:"binding_status,omitempty"`
-	AccountMismatch        bool      `json:"account_mismatch,omitempty"`
-	AccountChangeConfirmed bool      `json:"account_change_confirmed,omitempty"`
-	State                  string    `json:"state"`
-	Version                int       `json:"version"`
-	Uploaded               int       `json:"uploaded"`
-	Scanned                int       `json:"scanned"`
-	Pages                  int       `json:"pages"`
-	Skipped                int       `json:"skipped"`
-	StopReason             string    `json:"stop_reason,omitempty"`
-	Message                string    `json:"message,omitempty"`
-	ExpiresAt              time.Time `json:"expires_at"`
+	ID                     string            `json:"id"`
+	UserID                 string            `json:"-"`
+	AuthVersion            int64             `json:"-"`
+	ExpectedAccountID      string            `json:"expected_account_id,omitempty"`
+	AccountID              string            `json:"account_id,omitempty"`
+	QueueID                int               `json:"queue_id"`
+	Identity               *Identity         `json:"identity,omitempty"`
+	ExpectedIdentity       *Identity         `json:"expected_identity,omitempty"`
+	BindingStatus          string            `json:"binding_status,omitempty"`
+	AccountMismatch        bool              `json:"account_mismatch,omitempty"`
+	AccountChangeConfirmed bool              `json:"account_change_confirmed,omitempty"`
+	State                  string            `json:"state"`
+	Version                int               `json:"version"`
+	Uploaded               int               `json:"uploaded"`
+	Scanned                int               `json:"scanned"`
+	Pages                  int               `json:"pages"`
+	Skipped                int               `json:"skipped"`
+	Phase                  string            `json:"phase,omitempty"`
+	PhaseAt                int64             `json:"phase_at_ms,omitempty"`
+	Work                   *SyncWorkProgress `json:"work,omitempty"`
+	WorkAt                 int64             `json:"work_at_ms,omitempty"`
+	ProgressAt             int64             `json:"progress_at_ms,omitempty"`
+	StartedAt              int64             `json:"started_at_ms,omitempty"`
+	StopReason             string            `json:"stop_reason,omitempty"`
+	Message                string            `json:"message,omitempty"`
+	ExpiresAt              time.Time         `json:"expires_at"`
 }
 type Ticket struct {
 	SyncID    string `json:"sync_id"`

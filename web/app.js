@@ -357,10 +357,57 @@
     catch(error){button.disabled=false;toast(error.message);}
   }
   const failures={account_bound_elsewhere:'当前游戏账号已绑定其他网站账号，本次同步已停止。请使用对应的网站账号登录，或联系站长处理绑定。',game_unavailable:'未读取到可用的游戏客户端。请先登录英雄联盟，停留在客户端首页后重试。',identity_changed:'客户端游戏身份发生变化。请核对网页选中账号，并重新发起同步。',game_in_progress:'检测到正在进行的对局。请结束对局、回到客户端首页后重试。',binding_timeout:'等待绑定确认超时。请重新发起同步，并在网页确认游戏身份。',network_error:'同步器未能完成网络请求。已入库的数据会保留，请检查网络后重试。',unsupported_platform:'当前客户端区服暂不支持，请联系管理员检查适配。',invalid_data:'客户端返回的数据未通过校验。已保存记录会保留，请联系管理员检查。',conflict:'检测到身份或结算数据冲突，本次同步已停止。请核对账号后重试。',cancelled:'同步器已结束本次任务。可以重新发起同步。',internal_error:'同步器出现内部错误，请重新发起；若重复出现请联系管理员。'};
+  Object.assign(failures,{
+    invalid_data:'游戏数据未通过校验。请先回到客户端首页，更新 Windows 同步器后重试；若仍失败，请将此错误类型和发生时间反馈给站长。已保存的战绩会保留。',
+    server_busy:'网站暂时无法处理这批记录，自动重试仍未成功。已保存的战绩会保留，请稍后重新发起同步，系统会识别已保存记录。',
+    rate_limited:'网站限制了本次请求频率，自动重试仍未成功。请稍后重新发起同步，避免连续点击；已保存的战绩会保留。',
+    auth_expired:'同步授权已失效。请重新登录网站，再发起同步；已保存的战绩会保留。'
+  });
   function failureText(job){return failures[job.message]||failures[job.reason]||failures[job.failure_reason]||'本次同步未完成。已保存数据会保留，请核对客户端状态后重试。';}
+  function syncDuration(ms){const seconds=Math.max(0,Math.floor(ms/1000)),minutes=Math.floor(seconds/60);return minutes>=60?`${Math.floor(minutes/60)} 小时 ${minutes%60} 分`:minutes?`${minutes} 分 ${seconds%60} 秒`:`${seconds} 秒`;}
+  function syncComplete(job){return effectiveSyncState(job)==='completed'&&['empty_page','caught_up'].includes(job.stop_reason);}
+  function syncWork(job,active=false){
+    // Render only this receipt. A changed account/task or a corrected boundary
+    // must never inherit a previous estimate, rate, or highest percentage.
+    const count=value=>typeof value==='number'&&Number.isFinite(value)&&value>=0?value:0;
+    const work=job.work||{},total=count(work.estimated_total),covered=count(work.covered),pageTotal=count(work.page_total),pageDone=Math.min(pageTotal,count(work.page_done));
+    const known=work.estimate_kind==='source_boundary'&&total>0,complete=syncComplete(job);
+    const percent=complete?100:Math.min(99,Math.floor((known?covered/total:pageTotal?pageDone/pageTotal:0)*100));
+    const label=complete?'本次可读取范围已处理':known?'预计整体进度':'本批进度';
+    const value=complete||known?`${percent}%`:pageTotal?`${fmt(pageDone,0)} / ${fmt(pageTotal,0)}`:'等待读取';
+    const scope=complete?'已确认本次读取终点，历史范围仍以客户端可返回的记录为准。':known?`已处理 ${fmt(covered,0)} / 预计 ${fmt(total,0)} 场 · 仅估计客户端可读取历史`:
+      active?'持续扫描 · 正在确认总量，尚无法估算剩余时间。':'本次已结束，尚未确认全部可读取范围。';
+    const bar=`<div class="sync-work"><div class="sync-work-heading"><strong>${label}</strong><b class="num">${value}</b></div><div class="sync-work-track" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100"${complete||known||pageTotal?` aria-valuenow="${percent}"`:''} aria-valuetext="${esc(value+'；'+scope)}"><span style="width:${percent}%"></span></div><p class="sync-work-scope">${scope}</p></div>`;
+    if(!active)return `<section class="sync-feedback sync-terminal" aria-label="本次同步处理范围">${bar}</section>`;
+    const now=Date.now(),start=count(job.started_at_ms)||syncStart,progress=count(job.progress_at_ms),workAt=count(job.work_at_ms);
+    const idle=now-(progress||start)>=45000,stale=!workAt||now-workAt>30000||workAt>now+5000,retrying=String(job.phase||'').startsWith('retry_');
+    const waiting=retrying||stale||idle||!!state.syncError,rate=count(work.rate),eta=count(work.eta_seconds);
+    let remaining='尚无法估算';
+    if(waiting&&known)remaining=retrying?'重试后重新估算':'等待新进度后重估';
+    else if(known&&covered>=total)remaining='等待读取终点确认';
+    else if(known&&rate>0&&eta>0){const low=Math.max(1,Math.floor(eta*.8/60)),high=Math.max(low,Math.ceil(eta*1.3/60));remaining=high===1?'约 1 分内':low===high?`约 ${low} 分`:`约 ${low}–${high} 分`;}
+    else if(known)remaining='积累进度后估算';
+    const speed=!waiting&&rate>0?`${rate<.1?'小于 0.1':fmt(rate)} 场/秒`:'待更新';
+    return `${bar}<div class="sync-timing"><span>预计剩余<strong class="sync-eta">${remaining}</strong></span><span>处理速率<strong>${speed}</strong></span><span>${job.started_at_ms?'已用时':'本次查看'}<strong>${syncDuration(now-start)}</strong></span></div>`;
+  }
+  function syncFeedback(job){
+    const phases={
+      estimating:['正在估算历史范围','正在确认客户端可读取的历史总量。确认前先展示本批进度，预计时间会随实际进度更新。'],
+      reading:['正在读取游戏数据','请保持英雄联盟客户端登录，等待本批战绩读取完成。'],
+      uploading:['正在上传，等待网站处理','本批请求尚在处理中。已确认保存的数量会在网站接收后更新，请保持同步器运行。'],
+      retry_busy:['网站暂时繁忙，正在自动重试','同步器收到网站暂不可用的响应，正在等待后重试。请勿重复发起，已保存的战绩会保留。'],
+      retry_rate:['网站限制请求频率，正在等待重试','同步器会自动降低请求频率后继续，请勿连续点击同步。'],
+      retry_network:['网络请求未完成，正在自动重试','请检查网络连接并保持同步器运行。已保存的战绩会保留。'],
+      finalizing:['正在确认同步结果','等待网站确认本次同步结果，已保存的战绩会保留。']
+    };
+    const phase=phases[job.phase]||['等待同步器进度回执','保持游戏客户端登录并让同步器继续运行。网页收到新的回执后会更新。'];
+    const start=Number(job.started_at_ms)||syncStart,progress=Number(job.progress_at_ms)||0,heartbeat=Number(job.phase_at_ms)||0;
+    const idle=Date.now()-(progress||start)>=45000,stale=heartbeat&&Date.now()-heartbeat>=45000;
+    return `<section class="sync-feedback${idle?' sync-waiting':''}" aria-label="同步进度反馈"><div class="sync-phase-label"><span class="sync-pulse" aria-hidden="true"></span>${stale?'最近一次同步器回执':'同步器进度'}</div><h3>${esc(phase[0])}</h3>${syncWork(job,true)}<p class="sync-phase-note">${esc(phase[1])}</p><p class="sync-receipt-age">最近确认进度：${progress?syncDuration(Date.now()-progress)+'前':'尚无时间回执'}</p>${idle?'<p class="sync-idle"><strong>暂未收到新的保存进度</strong>请检查同步器是否仍在运行、游戏客户端是否已登录。网页会继续查询；若同步器已退出，可关闭窗口后重新同步以续传。</p>':''}${stale?'<p class="sync-subnote">同步器最近没有新的阶段回执，当前阶段可能已经变化。</p>':''}</section>`;
+  }
   function stopText(reason){return ({caught_up:'已核对到上次同步的位置。',empty_page:'已读取到客户端本次返回的末页，客户端可访问的历史范围可能有限。',page_limit:'本次已达到分页上限。已读取的战绩已保存，不代表完整历史。',time_budget:'本次已达到运行时间上限。已读取的战绩已保存，可再次同步补齐。',repeated_page:'客户端返回了重复页面，本次读取已结束，已接收的战绩已保存。',partial:'本次只完成了部分记录。可重新同步，系统会识别已保存的对局。'})[reason]||'本次可读取的战绩已处理。可查看已入库记录，历史范围受客户端返回结果限制。';}
   function effectiveSyncState(job){if(!job)return 'loading';if(['completed','failed','expired','paused','unavailable'].includes(job.state))return job.state;if(job.expires_at&&Date.parse(job.expires_at)<=Date.now())return 'expired';return job.state;}
-  function syncStateLabel(job){const status=effectiveSyncState(job);return ({loading:'读取同步状态',started:Number(job?.version)===0?'等待同步器启动':'同步器已启动',needs_binding:job?.binding_status==='bound_here'?'确认切换同步账号':'请确认游戏身份',ready:'正在同步战绩',completed:'本次同步完成',failed:'本次同步失败',expired:'任务已过期',paused:'已暂停网页查询',unavailable:'任务已无法读取'})[status]||'等待同步器状态';}
+  function syncStateLabel(job){const status=effectiveSyncState(job);return ({loading:'读取同步状态',started:Number(job?.version)===0?'等待同步器启动':'同步器已启动',needs_binding:job?.binding_status==='bound_here'?'确认切换同步账号':'请确认游戏身份',ready:'正在同步战绩',completed:syncComplete(job)?'本次同步完成':'尚未全部完成',failed:'本次同步失败',expired:'任务已过期',paused:'已暂停网页查询',unavailable:'任务已无法读取'})[status]||'等待同步器状态';}
   function stopPolling(){clearTimeout(syncTimer);syncTimer=0;syncEpoch++;}
   function clearLaunchTicket(){
     clearTimeout(launchExpiryTimer);launchExpiryTimer=0;launchTicket=null;
@@ -382,18 +429,19 @@
     else if(!job)main=`<p>${esc(state.syncError||'正在读取同步任务…')}</p>`;
     else if(status==='needs_binding')main=`${bindingReceipt(job)||'<span class="tag tag-lime">首次绑定 · 需要你确认</span>'}<h3 class="sync-status-title">${job.binding_status==='bound_here'?'同步这个已绑定账号？':'绑定当前游戏账号并同步？'}</h3>${job.binding_status?'':`<div class="binding-identity"><strong>${esc(accountName(job.identity))}</strong><span>${esc(job.identity?.platform_id||'')}</span></div>`}<p>${job.binding_status==='bound_here'?'当前客户端登录的是你绑定的另一个游戏账号。确认后，本次战绩会保存到这个账号。':'确认后将新增此游戏账号的绑定，并把本次战绩保存到它名下。已有绑定和战绩会保留。'}</p><button class="btn btn-lime confirm-binding" data-action="confirm-binding"${confirmBusy?' disabled':''}>${confirmBusy?'正在确认…':job.binding_status==='bound_here'?'确认切换到此账号并同步':'确认绑定此账号并同步'}</button>`;
     else if(status==='completed'){
-      const title=job.stop_reason==='caught_up'&&job.uploaded===0?'战绩已经是最新的':job.uploaded>0?`本次新增 ${fmt(job.uploaded,0)} 场战绩`:'本次同步已完成';
-      main=`<span class="tag tag-lime">SYNC COMPLETE</span><h3 class="sync-status-title">${esc(title)}</h3><p>${esc(stopText(job.stop_reason))}</p>${syncCounters(job)}<div class="sync-result">前往个人看板查看战绩。</div>`;
+      const complete=syncComplete(job),title=complete?(job.stop_reason==='caught_up'&&job.uploaded===0?'战绩已经是最新的':job.uploaded>0?`本次新增 ${fmt(job.uploaded,0)} 场战绩`:'本次同步已完成'):`本次已保存 ${fmt(job.uploaded,0)} 场战绩`;
+      main=`<span class="tag ${complete?'tag-lime':''}">${complete?'SYNC COMPLETE':'SYNC PARTIAL'}</span><h3 class="sync-status-title">${esc(title)}</h3><p>${esc(stopText(job.stop_reason))}</p>${syncWork(job)}${syncCounters(job)}<div class="sync-result">前往个人看板查看已保存的战绩。</div>`;
     }
-    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${syncCounters(job)}`;
-    else if(status==='expired')main='<span class="tag">SESSION EXPIRED</span><h3 class="sync-status-title">本次同步任务已过期。</h3><p>已保存的战绩会保留。核对游戏客户端后，重新发起同步即可。</p>';
+    else if(status==='ready')main=`<p class="sync-ready-note">已收到启动回执 · ${esc(accountName(job.identity))}</p>${syncFeedback(job)}${syncCounters(job)}`;
+    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${syncWork(job)}${syncCounters(job)}`;
+    else if(status==='expired')main=`<span class="tag">SESSION EXPIRED</span><h3 class="sync-status-title">本次同步任务已过期。</h3><p>已保存的战绩会保留。核对游戏客户端后，重新发起同步即可。</p>${syncWork(job)}${syncCounters(job)}`;
     else if(status==='paused')main='<span class="tag">CHECK PAUSED</span><h3 class="sync-status-title">已达到本次网页查询时限。</h3><p>网页已停止轮询。你可以重新查看任务状态；关闭此窗口不会取消同步器正在执行的工作。</p>';
     else if(status==='unavailable')main='<span class="tag">SESSION UNAVAILABLE</span><h3 class="sync-status-title">这条同步任务已无法读取。</h3><p>任务可能已过期或不属于当前登录账号。可以重新发起同步。</p>';
-    else main=`<div class="sync-step ${Number(job.version)>0?'done':'running'}"><span class="step-number num">01</span><div><h3>${Number(job.version)>0?'已收到同步器启动回执':'等待同步器启动回执'}</h3><small>浏览器可能会询问是否打开海斗同步器</small></div></div><div class="sync-step ${job.identity?'done':Number(job.version)>0?'running':''}"><span class="step-number num">02</span><div><h3>${job.identity?'已识别 '+esc(accountName(job.identity)):'读取当前游戏身份'}</h3><small>${job.identity?esc(job.identity.platform_id):'先在英雄联盟客户端登录目标游戏账号'}</small></div></div><div class="sync-step ${status==='ready'?'running':''}"><span class="step-number num">03</span><div><h3>${status==='ready'?'正在读取并保存战绩':'等待同步结算'}</h3><small>补齐缺失记录，保留已保存的对局</small></div></div>${status==='ready'?syncCounters(job):''}${launchAction}${noReceipt?`<div class="launch-notice"><strong>尚未收到启动回执</strong><p>${hasLaunchTicket()?'可以直接点击“打开同步器”再次尝试，无需新建任务。':'启动票据已过期或无法恢复，请重新发起同步。'} 也请检查浏览器的外部应用提示及游戏客户端。</p><a class="text-link" href="/downloads/haidou-setup.exe">下载 Windows 同步器 ↗</a><button class="text-link" data-action="retry-sync">重新发起 →</button></div>`:''}`;
+    else main=`<div class="sync-step ${Number(job.version)>0?'done':'running'}"><span class="step-number num">01</span><div><h3>${Number(job.version)>0?'已收到同步器启动回执':'等待同步器启动回执'}</h3><small>浏览器可能会询问是否打开海斗同步器</small></div></div><div class="sync-step ${job.identity?'done':Number(job.version)>0?'running':''}"><span class="step-number num">02</span><div><h3>${job.identity?'已识别 '+esc(accountName(job.identity)):'读取当前游戏身份'}</h3><small>${job.identity?esc(job.identity.platform_id):'先在英雄联盟客户端登录目标游戏账号'}</small></div></div><div class="sync-step ${status==='ready'?'running':''}"><span class="step-number num">03</span><div><h3>${status==='ready'?'正在读取并保存战绩':'等待同步结算'}</h3><small>补齐缺失记录，保留已保存的对局</small></div></div>${status==='ready'?syncFeedback(job)+syncCounters(job):''}${launchAction}${noReceipt?`<div class="launch-notice"><strong>尚未收到启动回执</strong><p>${hasLaunchTicket()?'可以直接点击“打开同步器”再次尝试，无需新建任务。':'启动票据已过期或无法恢复，请重新发起同步。'} 也请检查浏览器的外部应用提示及游戏客户端。</p><a class="text-link" href="/downloads/haidou-setup.exe">下载 Windows 同步器 ↗</a><button class="text-link" data-action="retry-sync">重新发起 →</button></div>`:''}`;
     $('#syncContent').innerHTML=`<div class="dialog-head"><div><span class="eyebrow">ONE SHOT. ZERO STAY.</span><h2 id="syncTitle">${state.syncCreating?'准备同步':esc(syncStateLabel(job))}</h2></div><button class="close-button" data-action="close-sync" aria-label="关闭同步状态">×</button></div><div class="dialog-body"><div class="sync-live" role="status" aria-live="polite">${state.syncCreating?'正在申请一次性启动票据':esc(syncStateLabel(job))}</div>${status!=='needs_binding'?bindingReceipt(job):''}${main}${state.syncError&&job?`<p class="inline-error" role="alert">${esc(state.syncError)}</p>`:''}<div class="dialog-actions"><button class="btn" data-action="close-sync">${status==='completed'?'查看战绩':'关闭状态窗口'}</button>${['failed','expired','unavailable'].includes(status)||(!job&&!state.syncCreating)?'<button class="btn btn-lime" data-action="retry-sync">重新发起同步 ↻</button>':status==='paused'?'<button class="btn btn-lime" data-action="resume-sync">重新查看状态 ↻</button>':''}</div><p class="sync-subnote">关闭窗口只停止网页查询，不会向同步器发送取消。${job?.expires_at?'任务有效期至 '+date(job.expires_at,true)+'。':''}</p></div>`;
     if(focusAction){const same=[...$('#syncDialog').querySelectorAll('[data-action]')].find(b=>b.dataset.action===focusAction);same?.focus({preventScroll:true});}
   }
-  function syncCounters(job){return `<div class="sync-counters"><span>扫描记录<strong class="num">${fmt(job.scanned,0)}</strong></span><span>读取页数<strong class="num">${fmt(job.pages,0)}</strong></span><span>上传记录<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>跳过记录<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="sync-subnote">任务进度计数，非数据库对局总数。</p>`;}
+  function syncCounters(job){return `<div class="sync-counters"><span>已扫描<strong class="num">${fmt(job.scanned,0)}</strong></span><span>已读页数<strong class="num">${fmt(job.pages,0)}</strong></span><span>已确认保存<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>已存在 / 跳过<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="sync-subnote">本次任务已确认的数量，不代表全部历史。已保存的战绩会保留，重新同步会识别已有记录。</p>`;}
   async function createSync(fresh=false) {
     if(state.auth!=='signed-in'){openAuth();return;}if(state.syncCreating)return;
     stopPolling();clearLaunchTicket();const current=syncEpoch;syncFresh=fresh;state.sync=null;state.syncError='';state.syncCreating=true;drawSync();if(!$('#syncDialog').open)$('#syncDialog').showModal();
@@ -402,8 +450,9 @@
       const requestedAt=Date.now(),ticket=await api('sync/tickets',{method:'POST',body});
       if(typeof ticket.sync_id!=='string'||typeof ticket.ticket!=='string')throw new Error('服务返回的启动票据不完整，请重新发起。');
       saveSync(ticket.sync_id);if(current!==syncEpoch||!$('#syncDialog').open)return;
-      syncStart=Date.now();syncDeadline=syncStart+10*60*1000;state.sync={id:ticket.sync_id,state:'started',version:0,expires_at:new Date(syncStart+10*60*1000).toISOString()};
+      syncStart=Date.now();syncDeadline=syncStart+10*60*1000;
       launchTicket={id:ticket.sync_id,url:'haidou://sync?ticket='+encodeURIComponent(ticket.ticket),expiresAt:requestedAt+Math.min(60,Math.max(0,Number(ticket.expires_in)||60))*1000};
+      state.sync={id:ticket.sync_id,state:'started',version:0,expires_at:new Date(launchTicket.expiresAt).toISOString()};
       launchExpiryTimer=setTimeout(()=>{clearLaunchTicket();if($('#syncDialog').open)drawSync();},Math.max(0,launchTicket.expiresAt-Date.now()));
       state.syncCreating=false;drawSync();
       // This path runs only in response to the user's Sync / Retry click. Never on page load or polling.
@@ -416,23 +465,30 @@
     if(state.auth!=='signed-in'){openAuth();return;}const id=state.sync?.id||storedSync();if(!id){toast('本次会话没有可恢复的同步任务。');return;}
     stopPolling();clearLaunchTicket();const current=syncEpoch;syncStart=Date.now();syncDeadline=syncStart+10*60*1000;state.syncError='';if(state.sync?.state==='paused')state.sync=null;drawSync();if(!$('#syncDialog').open)$('#syncDialog').showModal();await pollSync(id,current);
   }
+  function syncPollingEnded(id){
+    if(Date.now()<syncDeadline)return false;
+    const job=state.sync||{id};state.sync={...job,state:effectiveSyncState(job)==='expired'?'expired':'paused'};drawSync();return true;
+  }
   async function pollSync(id,current){
     if(current!==syncEpoch||!$('#syncDialog').open)return;
-    if(Date.now()>=syncDeadline){state.sync={...(state.sync||{id}),state:'paused'};drawSync();return;}
+    if(syncPollingEnded(id))return;
     try {
       const job=await api('sync/'+encodeURIComponent(id));if(current!==syncEpoch||!$('#syncDialog').open)return;
       // A polling response can arrive after a newer confirmation response.
       if(state.sync?.id===job.id&&Number.isFinite(state.sync.version)&&job.version<state.sync.version){syncTimer=setTimeout(()=>pollSync(id,current),3000);return;}
       const wasDone=state.sync?.id===job.id&&state.sync?.state==='completed';state.sync=job;state.syncError='';
+      // Follow the claimed task's fixed server deadline, including long backfills.
+      // Reopening the dialog only resumes observation; it never renews the job.
+      const expires=Date.parse(job.expires_at);if(Number(job.version)>0&&Number.isFinite(expires))syncDeadline=expires;
       const status=effectiveSyncState(job);if(status==='expired')state.sync={...job,state:'expired'};drawSync();if(state.view==='settings')render();
-      if(['completed','failed','expired'].includes(status)){if(status==='completed'&&!wasDone){await loadAccounts(job.account_id||state.account);toast(state.error||state.profileError||state.matchError?'同步任务已完成，网页数据暂未刷新，请稍后重试。':'同步完成，已刷新当前账号的数据。');}return;}
+      if(['completed','failed','expired'].includes(status)){if(status==='completed'&&!wasDone){await loadAccounts(job.account_id||state.account);const result=syncComplete(job)?'同步完成':'本次同步已结束，尚未全部完成';toast(state.error||state.profileError||state.matchError?result+'，网页数据暂未刷新，请稍后重试。':result+'，已刷新当前账号的数据。');}return;}
     }catch(error){
       if(current!==syncEpoch||!$('#syncDialog').open)return;
       if(error.status===401)return;
-      if(error.status===404||error.status===410){state.sync={id,state:'unavailable'};state.syncError='';drawSync();return;}
-      state.syncError=error.message+' 正在尝试重新读取任务状态。';drawSync();
+      if(error.status===404||error.status===410){state.sync={...state.sync,id,state:'unavailable'};state.syncError='';drawSync();return;}
+      state.syncError='网页暂时无法读取任务回执。'+error.message+' 正在自动重新查询；同步器可能仍在继续，已确认保存的数量暂时保留。';drawSync();
     }
-    if(Date.now()>=syncDeadline){state.sync={...(state.sync||{id}),state:'paused'};drawSync();return;}
+    if(syncPollingEnded(id))return;
     syncTimer=setTimeout(()=>pollSync(id,current),3000);
   }
   async function confirmBinding(){

@@ -100,7 +100,10 @@ func run() error {
 		return e
 	}
 	repo := &backend.Store{Pool: db}
-	if e = repo.Migrate(start); e != nil {
+	migrationContext, migrationCancel := context.WithTimeout(ctx, 5*time.Minute)
+	e = repo.Migrate(migrationContext)
+	migrationCancel()
+	if e != nil {
 		return e
 	}
 	repo.EnableRankingCache()

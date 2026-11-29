@@ -14,7 +14,7 @@ import (
 	"lol.local/arena/internal/backend"
 )
 
-const maxResponseBytes = 16 * 1024 * 1024
+const maxResponseBytes = 32 * 1024 * 1024
 
 var (
 	ErrIdentityChanged = errors.New("当前游戏账号或大区发生变化，请重新发起同步")
@@ -39,14 +39,14 @@ func DecodePage(raw []byte, expected backend.Identity, queue int) (Page, error) 
 		return Page{}, ErrIdentity
 	}
 	if len(raw) > maxResponseBytes {
-		return Page{}, errors.New("战绩响应超过 16 MiB 限制")
+		return Page{}, errors.New("战绩响应超过 32 MiB 限制")
 	}
 	root, err := decodeObject(raw)
 	if err != nil {
 		return Page{}, ErrSource
 	}
 	rows, ok := root["games"].([]any)
-	if !ok || len(rows) > 100 {
+	if !ok || len(rows) > 200 {
 		return Page{}, ErrSource
 	}
 	page := Page{Games: make([]backend.MatchUpload, 0, len(rows)), RawCount: len(rows)}
@@ -139,6 +139,7 @@ func decodeGame(g map[string]any, expected backend.Identity, queue int) (backend
 		return u, sourceField("participants")
 	}
 	u.Participants = make([]backend.Participant, 0, len(players))
+	participantSources := make([]map[string]any, 0, len(players))
 	for _, value := range players {
 		p, ok := value.(map[string]any)
 		if !ok {
@@ -149,13 +150,9 @@ func decodeGame(g map[string]any, expected backend.Identity, queue int) (backend
 			return u, err
 		}
 		u.Participants = append(u.Participants, participant)
+		participantSources = append(participantSources, p)
 	}
-	u.DetailVersion = backend.SettlementDetailVersion
-	u.Details, err = backend.MatchDetails(g)
-	if err != nil {
-		return backend.MatchUpload{}, ErrSource
-	}
-	if u.Normalize() != nil {
+	if u.NormalizeSettlementSource(g, participantSources) != nil {
 		return backend.MatchUpload{}, ErrSource
 	}
 	return u, nil
@@ -220,11 +217,6 @@ func decodeParticipant(p map[string]any) (backend.Participant, error) {
 	}
 	if completeAugments {
 		u.Augments = augments
-	}
-	u.DetailVersion = backend.SettlementDetailVersion
-	u.Details, err = backend.ParticipantDetails(p)
-	if err != nil {
-		return u, ErrSource
 	}
 	return u, nil
 }

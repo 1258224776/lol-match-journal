@@ -39,6 +39,39 @@ python3 capacity-stack.py cleanup --work-root /private/capacity-run
 
 排行榜使用 15 秒的公共统计快照，并合并同一筛选条件下的同时计算；排名更新最多有约 15 秒缓存延迟。“我的排名”和分页按当前账号单独生成，不缓存登录权限或私有战绩。缓存限制为最多 16 个筛选组合、合计 2 万条成员记录，超大结果不进入缓存。
 
+## 集中上传测试
+
+`TestCapacityUploadBurst` 从领取票据、声明绑定身份开始，按100 场分页（新版原生同步器为 200，此处保留更密集的差量/进度请求）、每批最多 10 场、差量查询、进度、完成回执执行。每位虚拟上传者有独立网站账号和游戏身份；额外检查每局十人明细与海克斯记录，以及结束后的差量查询是否为空。
+
+```sh
+# 同一时刻上传刚打完的 5 局
+python3 capacity-stack.py round --work-root /private/capacity-run --test TestCapacityUploadBurst --label incremental-50 --setting CAPACITY_UPLOADERS=50 --setting CAPACITY_GAMES=5
+# 10 人各导入 800 局；其中 10 个浏览者查看正在补录的账号
+python3 capacity-stack.py round --work-root /private/capacity-run --test TestCapacityUploadBurst --label backfill-800 --setting CAPACITY_UPLOADERS=10 --setting CAPACITY_GAMES=800 --setting CAPACITY_BROWSERS=50 --setting CAPACITY_BROWSE_UPLOADERS=10 --max-seconds 3600 --setting CAPACITY_BUDGET_SECONDS=3300
+# 10 人各导入 2,000 局，共 20,000 局，验证完整导入
+python3 capacity-stack.py round --work-root /private/capacity-run --test TestCapacityUploadBurst --label backfill-2000-10 --setting CAPACITY_UPLOADERS=10 --setting CAPACITY_GAMES=2000 --setting CAPACITY_BROWSERS=50 --setting CAPACITY_BROWSE_UPLOADERS=10 --max-seconds 7200 --setting CAPACITY_BUDGET_SECONDS=6900
+# 50 人各导入 2,000 局的过载边界；首个上传终止后停止其他任务
+python3 capacity-stack.py round --work-root /private/capacity-run --test TestCapacityUploadBurst --label boundary-backfill-2000-50 --setting CAPACITY_UPLOADERS=50 --setting CAPACITY_GAMES=2000 --setting CAPACITY_BROWSERS=50 --setting CAPACITY_BROWSE_UPLOADERS=25 --setting CAPACITY_FAIL_FAST=yes --max-seconds 13200 --setting CAPACITY_BUDGET_SECONDS=12600
+# 十组五人队友重复上报同一批对局
+python3 capacity-stack.py round --work-root /private/capacity-run --test TestCapacityUploadBurst --label party-50 --setting CAPACITY_UPLOADERS=50 --setting CAPACITY_GAMES=5 --setting CAPACITY_PARTY_SIZE=5 --setting CAPACITY_BROWSERS=100
+# 100 位上传者在十分钟内陆续到达，同时 100 人浏览
+python3 capacity-stack.py round --work-root /private/capacity-run --test TestCapacityUploadBurst --label arrivals --setting CAPACITY_UPLOADERS=100 --setting CAPACITY_GAMES=5 --setting CAPACITY_ARRIVAL_SECONDS=600 --setting CAPACITY_BROWSERS=100
+```
+
+结算详情完全由程序生成，单个玩家 JSON 约 12.6 KB，十场批次约 1.27 MB，比初始轻量写入测试更接近完整结算的体积。合成字段不代表真实游戏统计分布。生成器不访问 Riot 或 LCU，不模拟客户端逐局取数的等待，因此集中写入更密集；互联网传输、客户端性能仍在测量范围外。
+
+上传结果写入 `results/upload-rounds.jsonl`，分别记录 HTTP 尝试失败数、自动重试次数、整次同步成功/失败数、整次耗时和数据库最终记录数。繁忙后重试成功不记为整次同步失败，但不能据此声称所有 HTTP 请求都成功。重试沿用同步器最多四次尝试和 `Retry-After` 行为；不会偷偷无限重试至通过。
+
+过载探测可设置 `CAPACITY_FAIL_FAST=yes`：第一个上传任务明确失败后，停止其他任务的新请求，等待已经发出的请求收尾，保留数据库校验和指标。此时 `stopped_early` 为真，`first_failure_stage` 记录首次失败的位置；其他未完成任务包含主动中止，不能当作各自独立发生的故障，也不能把原计划的总场数当作实际完成量。完整导入验证不启用该选项。
+
+每位上传者同时模拟网页每两秒查询同步进度。`CAPACITY_BROWSE_UPLOADERS` 指定多少个浏览循环使用本轮上传账号，余下浏览循环使用其他账号；报告分别记录 `browse_backfill`、`browse` 和 `status_poll` 的响应时间。人数代表并发活动，不应把同一账号的上传与浏览重复计算成独立注册用户。
+
+每位上传者最多测试 20,000 局，默认使用 100 场分页（可用 `CAPACITY_PAGE_SIZE` 复现旧分页）和最多 10 场的批次，不一次性把全部历史载入内存。请求生成器每 30 秒写入已确认场数；长轮次必须显式提供截止时间，单轮运行器最多 4 小时。程序还验证 2,000 局同步在第 1,235 局部分写入后断线，重新发起时从已确认页续传，最终补齐且不重复写入。
+
+测试代理与示例部署一致：非 root、只读容器、16 MiB 临时文件系统、512 个工作连接，HTTP/1.1 流式接收请求体。正式同步会话使用固定 4 小时上限以容纳首次大导入；启动票据仍为 60 秒，完成或失败后停止写入，轮询不能续期。
+
+网页进度查询跟随已领取任务的服务端截止时间，不再在十分钟后提前暂停。`node scripts/test-long-sync-ui.cjs` 使用虚拟时钟验证长导入完成回执和重新打开窗口后的到期行为，不会启动本机同步器或上传真实数据。
+
 ## 2026-11-29 验证结果
 
 以下为上述合成数据和等待间隔下的独立测试结果，完整分接口指标见 [脱敏结果 JSON](verification/capacity-20261129.json)。测试时正式服务保持运行，测试库和账号不进入正式站点。
@@ -60,3 +93,35 @@ python3 capacity-stack.py cleanup --work-root /private/capacity-run
 采样中 PostgreSQL 内存峰值为 357 MiB，已接近其容器上限；后端峰值约 37 MiB。该结果支持百人规模起步，并验证了本数据量下 100 位活跃浏览者与 5 路同步共存。150 人轮次并非容量上限，约两分钟的复测也不等于长时间稳定性测试。真实历史增长、不同筛选组合、慢磁盘和公网资源下载仍需上线后观察，尤其应为数据库留出内存余量。
 
 本轮修正包括：登录用户按账号分配请求额度、同步额度与浏览额度分开、可信代理地址校验、有限登录等待队列、排行榜按绑定账号索引查询与短时共享缓存。早期基线发现排行榜查询和同时登录是主要瓶颈；由于后续经历宿主机重启和测试参数对齐，不将前后耗时作为严格的单变量性能对比。
+
+## 持续导入期间的数据库维护
+
+后续长时间补录测试发现，参与者表增长后，默认自动维护阈值使大量新页面尚不能仅索引读取，公共排行榜出现超时。隔离库中，对同一排行榜 SQL 完成 VACUUM 后，读取块数由 49,329 降至 6,349，耗时由约 5.14 秒降至 1.06 秒；这只是同一数据集的诊断对照，不是总体吞吐提升保证。
+
+迁移 `015_participant_autovacuum.sql` 对参与者表降低自动 VACUUM 的插入/修改比例阈值至 1%，ANALYZE 至 2%，保留系统已有的工作进程数、内存和节流限制。阈值控制见 [PostgreSQL 17 自动维护说明](https://www.postgresql.org/docs/17/runtime-config-autovacuum.html)。雷达与伙伴分析改为先定位当前账号对局，再按主键读取同局参赛者，避免全表连接排序。
+
+可在上传轮次增加 `--setting CAPACITY_PHASE_TELEMETRY=yes`，模拟新版同步器受限频率的阶段回执。报告保留 `phase_telemetry`，失败日志记录具体接口路径，不包含会话令牌。阶段上报属于辅助信息，失败不会撤销已保存战绩。
+
+测量差异：当前生成器同步发送阶段回执，超时上限 20 秒；真正的 Windows 同步器异步发送，上限 2 秒。阶段接口变慢可能降低生成器的上传速率，因此这部分压力不能视作真实客户端的完全复刻；原生异步回执与重试恢复另外通过回归测试验证。
+
+## 大历史导入优化的实测边界
+
+授权登录客户端的只读探测确认每页可返回 100 场，旧实现的 20 场是本地限制。两次相邻页返回各 100 场、每场十人明细，无重复；解析耗时从 1,148～1,262 ms 降至 346～378 ms。网络耗时有波动，不能用解析提速等同整次同步提速。详见 [分页实测](verification/history-page-performance-20261129.json)。
+
+本轮传输使用 gzip，代表性十场完整结算从约 1.27 MB 减少到约 0.19 MB；压缩前后仍各有 2 MiB 上限。差量查询由逐个 ID 查库改为集合查询；全新十场批次只需 4 次 SQL 命令及 3 次 COPY，既有数据冲突则整批回滚后按原有规则合并。测试验证了两个同时导入的重叠批次和先插入后冲突的完整回滚。
+
+在原测试预算下，单人 2,000 场耗时 44.47 秒，单人 20,000 场耗时 436.56 秒；后者保存 20,000 场、200,000 条参与者和 800,000 条海克斯记录，无失败或重试。以上不含真实客户端取数及公网传输，**不能宣称两万场端到端两分钟完成**。将隔离容器预算放宽到应用 256 MiB、数据库 768 MiB、各最多 2 个 CPU 后，2,000 场为 41.83 秒；这不是独立空数据库的严格单变量对照。
+
+首次完整导入和后续增量是不同场景：模拟 20,000 场时只读取 102 页；历史已完整且无新增或新增 5 场时只读 20 场首页。断线续传保留旧页锚点，支持旧版 20/100 场检查点。达到页数或时间边界仍显示部分完成，不将剩余数据静默丢弃。
+
+后续单次只读探测：请求 200 场返回 200 场，请求 500 场仍返回 200 场，均包含完整十人数据；原生首次分页因此提高到 200，响应上限 32 MiB。只有一个未来页预取，上传与断点仍按顺序。数据投影后只做一次完整规范化，保留原有白名单、隐私字段、数值、深度和大小校验；100 场合成解析基准中位 353.6 → 233.5 ms，累计分配 168.14 → 139.94 MB。此基准不代表公网整次同步耗时。
+
+迁移 016 增加逐局雷达与强化选择的窄覆盖索引，并降低强化表自动维护触发阈值。雷达采用每局十人窗口计算，独立旧算法校验 18 项汇总一致。覆盖索引增加磁盘和写入成本，新增页面仍依赖自动 VACUUM 才能完全避免回表；参见诊断记录，不能假定每次都是热缓存。
+
+## 大历史混合负载的限制
+
+最终进度界面交付前，10人各补录2,000场并伴随50路浏览的完整轮次为725.74秒；10个上传任务均成功，20,000局/200,000参与者/800,000海克斯完整入库，无上传重试，但统计浏览出现368次503。该轮容量验收失败，不能把它描述为整站通过。100人各增量5场、100路浏览的随后轮次上传全部成功，仍有8次浏览失败。
+
+这些测试库保留了此前多轮历史导入，已包含大型个人历史；与最初每用户200场的浏览测试口径不同。覆盖索引、分页、压缩和批量写入改善了同步，但并没有消除大历史冷统计的过载边界。用户允许无法达到两分钟时尽力优化，本次新增真实进度和预计时间范围，不改变失败判定、不隐藏未读历史。最终各轮及版本摘要见 verification/upload-capacity-20261129.json。
+
+最终0.20产物复测：100人同时各增量5场为14.99秒，上传100/100成功但8次浏览503；50人五人组重复上传为13.56秒，去重后50场完整入库且浏览无错误；100人分120秒陆续到达为119.02秒，100/100完成、浏览无错误；10人小规模增量为1.80秒且无错误。数据库/Redis完整集成（含新进度CAS）、独立冒烟均通过。上线前备份并核对业务数量一致，安装包与服务端产物哈希经过验证。上述耗时仍不含真实游戏取数和公网传输。
