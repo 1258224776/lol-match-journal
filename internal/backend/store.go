@@ -100,7 +100,7 @@ func newID() (string, error) {
 var usernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_][a-zA-Z0-9_.-]{2,31}$`)
 
 func (s *Store) CreateUser(ctx context.Context, name, hash string) (User, error) {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = strings.TrimSpace(name)
 	if !usernamePattern.MatchString(name) || hash == "" || len(hash) > 1024 {
 		return User{}, ErrInvalid
 	}
@@ -115,7 +115,7 @@ func (s *Store) CreateUser(ctx context.Context, name, hash string) (User, error)
 	return s.UserByID(ctx, id)
 }
 func (s *Store) UserByName(ctx context.Context, name string) (User, error) {
-	return scanUser(s.Pool.QueryRow(ctx, userSelect+`WHERE u.username=$1`, strings.ToLower(strings.TrimSpace(name))))
+	return scanUser(s.Pool.QueryRow(ctx, userSelect+`WHERE lower(u.username)=$1`, strings.ToLower(strings.TrimSpace(name))))
 }
 func (s *Store) UserByID(ctx context.Context, id string) (User, error) {
 	return scanUser(s.Pool.QueryRow(ctx, userSelect+`WHERE u.id=$1`, id))

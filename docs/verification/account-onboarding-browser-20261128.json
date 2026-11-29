@@ -8,7 +8,7 @@
   "old_session_requires_relogin_after_password": true,
   "email_completion_opens_site": true,
   "admin_only_provisioning": true,
-  "normalized_account_name": true,
+  "preserved_account_case": true,
   "duplicate_account_feedback": true,
   "mobile_no_overflow": true,
   "browser_errors": []

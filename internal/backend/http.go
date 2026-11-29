@@ -369,7 +369,7 @@ func httpError(w http.ResponseWriter, e error) {
 	}
 }
 
-var httpUsernamePattern = regexp.MustCompile(`^[a-z0-9_]{3,32}$`)
+var httpUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_]{3,32}$`)
 var httpIdentityPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 var httpPlatformPattern = regexp.MustCompile(`^[A-Z0-9_-]{2,20}$`)
 var httpRawGamePattern = regexp.MustCompile(`^[1-9][0-9]{0,23}$`)

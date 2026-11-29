@@ -1,0 +1,24 @@
+{
+  "date": "2026-11-29",
+  "backend_unit_tests": "passed",
+  "cloud_isolated_database_tests": [
+    "TestUsernameCaseDatabaseLifecycle",
+    "TestProvisionedDatabaseLifecycle",
+    "TestV2PasswordDatabaseIntegration",
+    "TestEmailDatabaseAtomicityAndGuessLimit"
+  ],
+  "browser_onboarding": "passed",
+  "bundle_consistency": "passed",
+  "production_https": {
+    "https_login": true,
+    "case_preserved": true,
+    "case_insensitive_login": true,
+    "initial_password_case_sensitive": true,
+    "first_login_gate": true,
+    "regular_user": true,
+    "updated_bundle": true
+  },
+  "existing_account_identity_preserved": true,
+  "test_sessions_logged_out": true,
+  "onboarding_not_completed_for_user": true
+}

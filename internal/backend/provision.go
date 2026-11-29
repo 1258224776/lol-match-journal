@@ -22,7 +22,7 @@ type provisioningRepository interface {
 }
 
 func (s *Store) ProvisionUser(ctx context.Context, name, hash string) (User, error) {
-	name = strings.ToLower(strings.TrimSpace(name))
+	name = strings.TrimSpace(name)
 	if !httpUsernamePattern.MatchString(name) || hash == "" || len(hash) > 1024 {
 		return User{}, ErrInvalid
 	}
@@ -92,7 +92,7 @@ func (h *httpHandler) websiteUsers(w http.ResponseWriter, r *http.Request, s Bro
 	if !decodeHTTP(w, r, &b, 1024) {
 		return
 	}
-	b.Username = strings.ToLower(strings.TrimSpace(b.Username))
+	b.Username = strings.TrimSpace(b.Username)
 	if !httpUsernamePattern.MatchString(b.Username) {
 		httpFail(w, 400, "invalid username")
 		return

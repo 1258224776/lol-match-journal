@@ -84,7 +84,7 @@ func (s *Store) ManagedUsers(ctx context.Context, search string, page int) (Mana
 	if page < 1 || page > 10000 || len(search) > 32 {
 		return result, ErrInvalid
 	}
-	where := ` WHERE ($1='' OR strpos(u.username,$1)>0)`
+	where := ` WHERE ($1='' OR strpos(lower(u.username),$1)>0)`
 	if err := s.Pool.QueryRow(ctx, `SELECT count(*) FROM users u`+where, search).Scan(&result.Total); err != nil {
 		return result, err
 	}

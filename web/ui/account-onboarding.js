@@ -16,8 +16,8 @@
    catch(e){if(version===run&&scope===isCurrent())$('#provisionError').textContent=messages[e.code]||e.message;}
   }
   form.addEventListener('submit',async e=>{
-   e.preventDefault();if(busy)return;$('#provisionError').textContent='';$('#provisionResult').textContent='';const name=$('#provisionUsername').value.trim().toLowerCase();
-   if(!/^[a-z0-9_]{3,32}$/.test(name)){$('#provisionError').textContent=messages['invalid username'];return;}
+   e.preventDefault();if(busy)return;$('#provisionError').textContent='';$('#provisionResult').textContent='';const name=$('#provisionUsername').value.trim();
+   if(!/^[a-zA-Z0-9_]{3,32}$/.test(name)){$('#provisionError').textContent=messages['invalid username'];return;}
    const version=++run,scope=isCurrent();lock(true);
    try{const d=await request('admin/users',{method:'POST',body:{username:name}});if(version!==run||scope!==isCurrent())return;
     if(d?.initial_password_same_as_username!==true||d?.user?.username!==name)throw new Error('无法确认创建结果，请重新打开账号列表核对。');

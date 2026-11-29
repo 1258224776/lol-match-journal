@@ -14,12 +14,13 @@ type provisionFixture struct {
 }
 
 func (r *provisionFixture) ProvisionUser(_ context.Context, name, hash string) (User, error) {
-	if _, ok := r.users[name]; ok {
+	key := strings.ToLower(name)
+	if _, ok := r.users[key]; ok {
 		return User{}, ErrConflict
 	}
 	u := User{ID: "created-user", Username: name, PasswordHash: hash, AuthVersion: 1, MustChangePassword: true, OnboardingRequired: true, SetupRequired: true}
 	r.created = u
-	r.users[name] = u
+	r.users[key] = u
 	return u, nil
 }
 func (r *provisionFixture) ListWebsiteUsers(context.Context) ([]User, error) {
@@ -40,7 +41,7 @@ func TestProvisioningAdminAndFirstLoginGate(t *testing.T) {
 			t.Fatal(w.Code, tc.status)
 		}
 	}
-	w := httpRequest(h, "POST", "/api/v2/admin/users", `{"username":"ABC"}`, "browser1", "", "csrf1")
+	w := httpRequest(h, "POST", "/api/v2/admin/users", `{"username":"abc"}`, "browser1", "", "csrf1")
 	if w.Code != 201 || repo.created.IsAdmin || !repo.created.SetupRequired || !verifyUserPassword(repo.created, "abc") {
 		t.Fatal("provision", w.Code, w.Body)
 	}
@@ -90,6 +91,91 @@ func TestProvisioningAdminAndFirstLoginGate(t *testing.T) {
 	}
 	if w = httpRequest(h, "GET", "/api/v2/accounts", "", "browser1", "", ""); w.Code != 401 {
 		t.Fatal("old session survived")
+	}
+}
+
+func TestProvisioningPreservesUsernameCase(t *testing.T) {
+	_, base, sessions := newHTTPFixture()
+	repo := &provisionFixture{httpRepo: base}
+	owner := repo.users["player"]
+	owner.IsAdmin = true
+	repo.users["player"] = owner
+	h := NewHandler(repo, sessions, strings.Repeat("a", 32), nil, true)
+	w := httpRequest(h, "POST", "/api/v2/admin/users", `{"username":" Dxxf "}`, "browser1", "", "csrf1")
+	if w.Code != 201 || repo.created.Username != "Dxxf" {
+		t.Fatalf("username case lost: status=%d username=%q", w.Code, repo.created.Username)
+	}
+	if !verifyUserPassword(repo.created, "Dxxf") || verifyUserPassword(repo.created, "dxxf") {
+		t.Fatal("initial password must retain the exact username case")
+	}
+	for _, name := range []string{"Dxxf", "dxxf", "DXXF"} {
+		w = httpRequest(h, "POST", "/api/v2/auth/login", `{"username":"`+name+`","password":"Dxxf"}`, "", "", "")
+		if w.Code != 200 || !strings.Contains(w.Body.String(), `"username":"Dxxf"`) {
+			t.Fatalf("case-insensitive login failed: %q %d", name, w.Code)
+		}
+		w = httpRequest(h, "POST", "/api/v2/admin/users", `{"username":"`+name+`"}`, "browser1", "", "csrf1")
+		if w.Code != 409 {
+			t.Fatalf("case variant allowed a second account: %q %d", name, w.Code)
+		}
+	}
+}
+
+func TestUsernameCaseDatabaseLifecycle(t *testing.T) {
+	s, ctx := passwordIntegrationStore(t)
+	id, _ := newID()
+	name := "Mixed_" + id[:10]
+	hash, err := hashPassword(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := s.ProvisionUser(ctx, name, hash)
+	if err != nil || u.Username != name {
+		t.Fatalf("case preservation: %q %v", u.Username, err)
+	}
+	for _, variant := range []string{name, strings.ToLower(name), strings.ToUpper(name)} {
+		got, e := s.UserByName(ctx, variant)
+		if e != nil || got.ID != u.ID || got.Username != name {
+			t.Fatal("lookup", variant, e)
+		}
+		if _, e = s.ProvisionUser(ctx, variant, hash); !errors.Is(e, ErrConflict) {
+			t.Fatal("duplicate", e)
+		}
+	}
+	// An insert bypassing application validation must still hit the unique index.
+	if _, e := s.Pool.Exec(ctx, `INSERT INTO users(id,username,password_hash) VALUES($1,$2,$3)`, "duplicate-"+id, strings.ToUpper(name), hash); !errors.Is(dbError(e), ErrConflict) {
+		t.Fatal("database uniqueness", e)
+	}
+	page, err := s.ManagedUsers(ctx, strings.ToLower(name), 1)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Username != name {
+		t.Fatal("admin search", err)
+	}
+	h := &httpHandler{admin: [32]byte{1}}
+	email := "fixture-" + strings.ToLower(name) + "@example.com"
+	challenge, _, err := h.newEmailChallenge(u, email, "bind")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = s.SaveEmailChallenge(ctx, challenge); err != nil {
+		t.Fatal(err)
+	}
+	if err = s.ConsumeEmailChallenge(ctx, challenge.ID, "bind", u.ID, challenge.Hash, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, variant := range []string{name, strings.ToLower(name), strings.ToUpper(name)} {
+		got, e := s.RecoveryUser(ctx, variant, email)
+		if e != nil || got.ID != u.ID || got.Username != name {
+			t.Fatal("recovery lookup", variant, e)
+		}
+		reset, _, e := h.newEmailChallenge(got, email, "reset")
+		if e != nil {
+			t.Fatal(e)
+		}
+		if e = s.SaveEmailChallenge(ctx, reset); e != nil {
+			t.Fatal(e)
+		}
+		if e = s.ConsumeEmailChallenge(ctx, reset.ID, "reset", variant, reset.Hash, hash); e != nil {
+			t.Fatal("recovery reset", variant, e)
+		}
 	}
 }
 func TestProvisionedDatabaseLifecycle(t *testing.T) {

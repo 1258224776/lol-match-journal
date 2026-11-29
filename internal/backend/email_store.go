@@ -48,7 +48,7 @@ func (s *Store) AccountEmail(ctx context.Context, id string) (string, error) {
 }
 func (s *Store) RecoveryUser(ctx context.Context, name, email string) (User, error) {
 	var u User
-	e := s.Pool.QueryRow(ctx, `SELECT u.id,u.username,u.auth_version FROM users u JOIN account_emails e ON e.user_id=u.id WHERE u.username=$1 AND e.email=$2`, name, email).Scan(&u.ID, &u.Username, &u.AuthVersion)
+	e := s.Pool.QueryRow(ctx, `SELECT u.id,u.username,u.auth_version FROM users u JOIN account_emails e ON e.user_id=u.id WHERE lower(u.username)=$1 AND e.email=$2`, strings.ToLower(strings.TrimSpace(name)), email).Scan(&u.ID, &u.Username, &u.AuthVersion)
 	return u, dbError(e)
 }
 func (s *Store) SaveEmailChallenge(ctx context.Context, c EmailChallenge) error {
@@ -99,7 +99,8 @@ func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity
 	var version int64
 	field := "id"
 	if purpose == "reset" {
-		field = "username"
+		field = "lower(username)"
+		identity = strings.ToLower(strings.TrimSpace(identity))
 	}
 	e = tx.QueryRow(ctx, `SELECT id,auth_version FROM users WHERE `+field+`=$1 FOR UPDATE`, identity).Scan(&uid, &version)
 	if errors.Is(e, pgx.ErrNoRows) {
