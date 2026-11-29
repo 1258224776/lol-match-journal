@@ -22,13 +22,14 @@ import (
 const sessionCookie = "lol_session"
 
 type httpHandler struct {
-	repo      Repository
-	sessions  SessionStore
-	admin     [32]byte
-	secure    bool
-	hashSlots chan struct{}
-	mailer    MailSender
-	mailSlots chan struct{}
+	repo         Repository
+	sessions     SessionStore
+	admin        [32]byte
+	secure       bool
+	hashSlots    chan struct{}
+	loginWaiters chan struct{}
+	mailer       MailSender
+	mailSlots    chan struct{}
 }
 
 func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready func(context.Context) error, secureCookies bool, mailers ...MailSender) http.Handler {
@@ -36,6 +37,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 		panic("admin token requires at least 32 characters")
 	}
 	h := &httpHandler{repo: repo, sessions: sessions, admin: sha256.Sum256([]byte(adminToken)), secure: secureCookies, hashSlots: make(chan struct{}, 2)}
+	h.loginWaiters = make(chan struct{}, 20)
 	h.mailSlots = make(chan struct{}, 4)
 	if len(mailers) > 0 {
 		h.mailer = mailers[0]
@@ -46,8 +48,8 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	mux.HandleFunc("GET /api/v2/auth/email", h.browser(false, h.emailStatus))
 	mux.HandleFunc("POST /api/v2/auth/email/request", h.browser(true, h.emailRequest))
 	mux.HandleFunc("POST /api/v2/auth/email/verify", h.browser(true, h.emailVerify))
-	mux.HandleFunc("POST /api/v2/auth/recovery/request", h.recoveryRequest)
-	mux.HandleFunc("POST /api/v2/auth/recovery/confirm", h.recoveryConfirm)
+	mux.HandleFunc("POST /api/v2/auth/recovery/request", h.anonymous(h.recoveryRequest))
+	mux.HandleFunc("POST /api/v2/auth/recovery/confirm", h.anonymous(h.recoveryConfirm))
 	h.registerExtras(mux)
 	mux.HandleFunc("POST /api/v2/admin/invites", func(w http.ResponseWriter, r *http.Request) { httpFail(w, 410, "accounts are issued by administrator") })
 	mux.HandleFunc("GET /api/v2/admin/users", h.browser(false, h.websiteUsers))
@@ -56,7 +58,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	mux.HandleFunc("POST /api/v2/admin/users/{id}/reset-password", h.browser(true, h.adminResetPassword))
 	mux.HandleFunc("POST /api/v2/admin/users", h.browser(true, h.websiteUsers))
 	mux.HandleFunc("POST /api/v2/auth/register", func(w http.ResponseWriter, r *http.Request) { httpFail(w, 410, "accounts are issued by administrator") })
-	mux.HandleFunc("POST /api/v2/auth/login", h.login)
+	mux.HandleFunc("POST /api/v2/auth/login", h.anonymous(h.login))
 	mux.HandleFunc("POST /api/v2/auth/logout", h.browser(true, h.logout))
 	mux.HandleFunc("POST /api/v2/auth/password", h.browser(true, h.changePassword))
 	mux.HandleFunc("GET /api/v2/auth/me", h.browser(false, func(w http.ResponseWriter, r *http.Request, s BrowserSession) {
@@ -71,7 +73,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 		httpRespond(w, map[string]any{"items": v}, e)
 	}))
 	mux.HandleFunc("POST /api/v2/sync/tickets", h.browser(true, h.ticket))
-	mux.HandleFunc("POST /api/v2/sync/claim", h.claim)
+	mux.HandleFunc("POST /api/v2/sync/claim", h.anonymous(h.claim))
 	mux.HandleFunc("GET /api/v2/sync/status", h.sync(false, func(w http.ResponseWriter, r *http.Request, j SyncJob) { httpJSON(w, 200, j) }))
 	mux.HandleFunc("POST /api/v2/sync/progress", h.sync(true, h.progress))
 	mux.HandleFunc("POST /api/v2/sync/fail", h.sync(false, h.failSync))
@@ -124,9 +126,6 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 			httpFail(w, 403, "cross-site request rejected")
 			return
 		}
-		if !h.rate(w, r, "requests:"+remoteIP(r), 240, time.Minute) {
-			return
-		}
 		mux.ServeHTTP(w, r)
 	})
 }
@@ -145,6 +144,9 @@ func sameOriginRequest(r *http.Request) bool {
 	return true
 }
 func remoteIP(r *http.Request) string {
+	if address, ok := r.Context().Value(clientIPKey{}).(string); ok {
+		return address
+	}
 	host, _, e := net.SplitHostPort(r.RemoteAddr)
 	if e == nil {
 		return host
@@ -169,7 +171,7 @@ func (h *httpHandler) browser(mutation bool, next func(http.ResponseWriter, *htt
 	return func(w http.ResponseWriter, r *http.Request) {
 		cookie, e := r.Cookie(sessionCookie)
 		if e != nil || len(cookie.Value) > 256 {
-			httpFail(w, 401, "login required")
+			h.invalidCredential(w, r, "login required")
 			return
 		}
 		s, e := h.sessions.BrowserSession(r.Context(), cookie.Value)
@@ -177,8 +179,11 @@ func (h *httpHandler) browser(mutation bool, next func(http.ResponseWriter, *htt
 			if e != nil && !authError(e) {
 				httpError(w, e)
 			} else {
-				httpFail(w, 401, "login required")
+				h.invalidCredential(w, r, "login required")
 			}
+			return
+		}
+		if !h.rate(w, r, "requests:browser:"+s.UserID, 240, time.Minute) {
 			return
 		}
 		user, ok := h.authenticatedUser(w, r, s.UserID, s.AuthVersion)
@@ -234,7 +239,7 @@ func (h *httpHandler) sync(ready bool, next func(http.ResponseWriter, *http.Requ
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := bearer(r)
 		if token == "" {
-			httpFail(w, 401, "sync token required")
+			h.invalidCredential(w, r, "sync token required")
 			return
 		}
 		var j SyncJob
@@ -246,10 +251,17 @@ func (h *httpHandler) sync(ready bool, next func(http.ResponseWriter, *http.Requ
 		}
 		if e != nil {
 			if authError(e) {
-				httpFail(w, 401, "valid sync token required")
+				h.invalidCredential(w, r, "valid sync token required")
 			} else {
 				httpError(w, e)
 			}
+			return
+		}
+		if j.UserID == "" {
+			h.invalidCredential(w, r, "valid sync token required")
+			return
+		}
+		if !h.rate(w, r, "requests:sync:"+j.UserID, 240, time.Minute) {
 			return
 		}
 		if u, ok := h.authenticatedUser(w, r, j.UserID, j.AuthVersion); !ok || !h.setupAllowed(w, r, u) {
@@ -375,7 +387,7 @@ func (h *httpHandler) login(w http.ResponseWriter, r *http.Request) {
 		httpFail(w, 401, "invalid credentials")
 		return
 	}
-	if !h.authRate(w, r, c.Username) || !h.acquireHash(w) {
+	if !h.authRate(w, r, c.Username) || !h.acquireLoginHash(w, r) {
 		return
 	}
 	defer func() { <-h.hashSlots }()

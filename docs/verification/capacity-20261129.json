@@ -1,0 +1,444 @@
+{
+  "schema": 1,
+  "synthetic_accounts": 200,
+  "initial_matches": 40000,
+  "initial_participants": 400000,
+  "initial_augment_selections": 1600000,
+  "production_health_checks": 75,
+  "production_healthy": true,
+  "smoke": {
+    "smoke-fixed": true,
+    "edge-headers": true,
+    "smoke-after-load": true
+  },
+  "sampled_peaks": {
+    "haidou-capacity-postgres-1": {
+      "cpu_percent": 100.02,
+      "memory_mib": 357.3
+    },
+    "haidou-capacity-backend-1": {
+      "cpu_percent": 101.7,
+      "memory_mib": 37.18
+    },
+    "haidou-capacity-nginx-1": {
+      "cpu_percent": 2.79,
+      "memory_mib": 4.5
+    },
+    "haidou-capacity-redis-1": {
+      "cpu_percent": 1.44,
+      "memory_mib": 3.79
+    }
+  },
+  "oom_killed": false,
+  "container_restarts": 0,
+  "note": "Container network HTTP tests; no public network or asset download latency. Interrupted rounds are excluded.",
+  "rounds": [
+    {
+      "name": "fixed-read-20",
+      "virtual_users": 20,
+      "uploaders": 0,
+      "interval_ms": 2000,
+      "seconds": 41.913731201,
+      "requests": 400,
+      "requests_per_second": 9.543411873349434,
+      "errors": 0,
+      "status_codes": {
+        "200": 400
+      },
+      "latency_ms": {
+        "p50": 7.16,
+        "p95": 32.99,
+        "p99": 47.44,
+        "max": 353.88
+      },
+      "endpoint_latency_ms": {
+        "augments": {
+          "p50": 10.12,
+          "p95": 34.53,
+          "p99": 103.14,
+          "max": 103.14
+        },
+        "detail": {
+          "p50": 7.32,
+          "p95": 16.67,
+          "p99": 27.88,
+          "max": 27.88
+        },
+        "insights": {
+          "p50": 16.74,
+          "p95": 28.56,
+          "p99": 43.27,
+          "max": 43.27
+        },
+        "matches": {
+          "p50": 5.47,
+          "p95": 10.5,
+          "p99": 14.36,
+          "max": 17.33
+        },
+        "profile": {
+          "p50": 19.99,
+          "p95": 40.11,
+          "p99": 47.44,
+          "max": 47.44
+        },
+        "rankings": {
+          "p50": 1.58,
+          "p95": 260.8,
+          "p99": 353.88,
+          "max": 353.88
+        }
+      }
+    },
+    {
+      "name": "fixed-read-50",
+      "virtual_users": 50,
+      "uploaders": 0,
+      "interval_ms": 2000,
+      "seconds": 41.975190057,
+      "requests": 1000,
+      "requests_per_second": 23.823596716109087,
+      "errors": 0,
+      "status_codes": {
+        "200": 1000
+      },
+      "latency_ms": {
+        "p50": 6.87,
+        "p95": 26.1,
+        "p99": 38.96,
+        "max": 369.57
+      },
+      "endpoint_latency_ms": {
+        "augments": {
+          "p50": 7.32,
+          "p95": 30.29,
+          "p99": 31.56,
+          "max": 31.57
+        },
+        "detail": {
+          "p50": 4.49,
+          "p95": 12.45,
+          "p99": 19.15,
+          "max": 51.57
+        },
+        "insights": {
+          "p50": 16.95,
+          "p95": 26.55,
+          "p99": 38.96,
+          "max": 52.83
+        },
+        "matches": {
+          "p50": 5.65,
+          "p95": 9.15,
+          "p99": 11.76,
+          "max": 25.75
+        },
+        "profile": {
+          "p50": 19.67,
+          "p95": 33.73,
+          "p99": 43.15,
+          "max": 104.31
+        },
+        "rankings": {
+          "p50": 1.44,
+          "p95": 4.25,
+          "p99": 306.4,
+          "max": 369.57
+        }
+      }
+    },
+    {
+      "name": "fixed-read-100",
+      "virtual_users": 100,
+      "uploaders": 0,
+      "interval_ms": 2000,
+      "seconds": 41.992601454,
+      "requests": 2000,
+      "requests_per_second": 47.62743747111886,
+      "errors": 0,
+      "status_codes": {
+        "200": 2000
+      },
+      "latency_ms": {
+        "p50": 6.98,
+        "p95": 29.81,
+        "p99": 50.8,
+        "max": 464.1
+      },
+      "endpoint_latency_ms": {
+        "augments": {
+          "p50": 7.68,
+          "p95": 31.16,
+          "p99": 34.36,
+          "max": 53.23
+        },
+        "detail": {
+          "p50": 5.02,
+          "p95": 18.19,
+          "p99": 26.04,
+          "max": 40.61
+        },
+        "insights": {
+          "p50": 17.3,
+          "p95": 32.52,
+          "p99": 49,
+          "max": 55.74
+        },
+        "matches": {
+          "p50": 5.54,
+          "p95": 9.93,
+          "p99": 16.74,
+          "max": 31.92
+        },
+        "profile": {
+          "p50": 20.99,
+          "p95": 46.42,
+          "p99": 71.86,
+          "max": 89.79
+        },
+        "rankings": {
+          "p50": 1.41,
+          "p95": 8.37,
+          "p99": 265.06,
+          "max": 464.1
+        }
+      }
+    },
+    {
+      "name": "fixed-read-150",
+      "virtual_users": 150,
+      "uploaders": 0,
+      "interval_ms": 2000,
+      "seconds": 41.987085113,
+      "requests": 2999,
+      "requests_per_second": 71.42672543065993,
+      "errors": 0,
+      "status_codes": {
+        "200": 2999
+      },
+      "latency_ms": {
+        "p50": 9.35,
+        "p95": 49.45,
+        "p99": 120.15,
+        "max": 766.7
+      },
+      "endpoint_latency_ms": {
+        "augments": {
+          "p50": 12.47,
+          "p95": 49.45,
+          "p99": 95.01,
+          "max": 149.03
+        },
+        "detail": {
+          "p50": 12.96,
+          "p95": 31.37,
+          "p99": 52.13,
+          "max": 103.58
+        },
+        "insights": {
+          "p50": 19.24,
+          "p95": 64.89,
+          "p99": 97.86,
+          "max": 181.94
+        },
+        "matches": {
+          "p50": 5.39,
+          "p95": 24.69,
+          "p99": 69.38,
+          "max": 161.47
+        },
+        "profile": {
+          "p50": 26.81,
+          "p95": 66.89,
+          "p99": 120.15,
+          "max": 211.5
+        },
+        "rankings": {
+          "p50": 3.38,
+          "p95": 161.66,
+          "p99": 696.52,
+          "max": 766.7
+        }
+      }
+    },
+    {
+      "name": "fixed-mixed-100-5",
+      "virtual_users": 100,
+      "uploaders": 5,
+      "interval_ms": 2000,
+      "seconds": 61.996231274,
+      "requests": 3300,
+      "requests_per_second": 53.22904202701036,
+      "errors": 0,
+      "status_codes": {
+        "200": 3300
+      },
+      "latency_ms": {
+        "p50": 44.68,
+        "p95": 506.68,
+        "p99": 1443.69,
+        "max": 1638.05
+      },
+      "endpoint_latency_ms": {
+        "augments": {
+          "p50": 60.89,
+          "p95": 158.64,
+          "p99": 306.3,
+          "max": 406.69
+        },
+        "detail": {
+          "p50": 32.05,
+          "p95": 88.01,
+          "p99": 147.19,
+          "max": 177.63
+        },
+        "insights": {
+          "p50": 85.09,
+          "p95": 164.67,
+          "p99": 353.96,
+          "max": 493.98
+        },
+        "matches": {
+          "p50": 37.56,
+          "p95": 123.9,
+          "p99": 256.19,
+          "max": 376.78
+        },
+        "profile": {
+          "p50": 88.88,
+          "p95": 191.14,
+          "p99": 392.56,
+          "max": 643.3
+        },
+        "rankings": {
+          "p50": 18.01,
+          "p95": 308.21,
+          "p99": 909.41,
+          "max": 1107.88
+        },
+        "sync_batch": {
+          "p50": 1363.34,
+          "p95": 1560.59,
+          "p99": 1637.94,
+          "max": 1638.05
+        },
+        "sync_diff": {
+          "p50": 14.39,
+          "p95": 50.12,
+          "p99": 78.71,
+          "max": 88.28
+        }
+      }
+    },
+    {
+      "name": "fixed-soak-100",
+      "virtual_users": 100,
+      "uploaders": 0,
+      "interval_ms": 2000,
+      "seconds": 121.994795165,
+      "requests": 5999,
+      "requests_per_second": 49.17422904711838,
+      "errors": 0,
+      "status_codes": {
+        "200": 5999
+      },
+      "latency_ms": {
+        "p50": 6.34,
+        "p95": 27.28,
+        "p99": 58.95,
+        "max": 554.51
+      },
+      "endpoint_latency_ms": {
+        "augments": {
+          "p50": 8,
+          "p95": 15.75,
+          "p99": 36.18,
+          "max": 76.54
+        },
+        "detail": {
+          "p50": 4.06,
+          "p95": 15.87,
+          "p99": 27.86,
+          "max": 66.77
+        },
+        "insights": {
+          "p50": 16.58,
+          "p95": 33.33,
+          "p99": 63.15,
+          "max": 80.78
+        },
+        "matches": {
+          "p50": 5.22,
+          "p95": 9.48,
+          "p99": 18.43,
+          "max": 47.37
+        },
+        "profile": {
+          "p50": 20.22,
+          "p95": 44.66,
+          "p99": 74.87,
+          "max": 99.71
+        },
+        "rankings": {
+          "p50": 1.34,
+          "p95": 8.43,
+          "p99": 470.37,
+          "max": 554.51
+        }
+      }
+    },
+    {
+      "name": "login-fixed",
+      "virtual_users": 20,
+      "uploaders": 0,
+      "interval_ms": 0,
+      "seconds": 3.220818155,
+      "requests": 20,
+      "requests_per_second": 6.209602354902275,
+      "errors": 0,
+      "status_codes": {
+        "200": 20
+      },
+      "latency_ms": {
+        "p50": 1614.45,
+        "p95": 3195.94,
+        "p99": 3219.59,
+        "max": 3219.59
+      },
+      "endpoint_latency_ms": {
+        "login": {
+          "p50": 1614.45,
+          "p95": 3195.94,
+          "p99": 3219.59,
+          "max": 3219.59
+        }
+      }
+    }
+  ],
+  "date": "2026-11-29",
+  "integration_suite_passed": true,
+  "load_model": "Each browsing virtual user attempts one request every 2000 ms. Uploaders submit batches of 10 with diff then ingest. Durations include completion of in-flight requests.",
+  "container_budgets": {
+    "backend": {
+      "memory_mib": 128,
+      "go_memory_limit_mib": 96,
+      "cpu": 1
+    },
+    "postgres": {
+      "memory_mib": 384,
+      "shared_buffers_mib": 96,
+      "work_mem_mib": 2,
+      "max_connections": 30,
+      "cpu": 1
+    },
+    "redis": {
+      "memory_mib": 128,
+      "maxmemory_mib": 64,
+      "cpu": 0.3
+    },
+    "nginx": {
+      "memory_mib": 64,
+      "cpu": 0.5
+    }
+  }
+}

@@ -64,7 +64,7 @@ systemctl list-timers haidou-replica-publish.timer
 4. **停止拉取和监测任务**：停止相关 timer、正在执行的文件拉取及复制隧道，避免切换期间继续变更。
 5. **人工提升副本**：在确认隔离和数据位置后执行 PostgreSQL 提升操作，并确认成功。
 6. **启用正确数据卷**：停止备用数据库容器，将准备好的程序和配置放入应用目录，保留生成的 `standby-runtime.override.json`，让应用使用刚提升的数据卷。
-7. **启动并检查**：模板生成的 `lol-stack-after-failover.service` 同时加载 Compose 与 override；同步核对文件所有者、secret 权限、域名与证书。
+7. **启动并检查**：模板生成的 `lol-stack-after-failover.service` 同时加载 Compose 与 override；同步核对文件所有者、secret 权限、域名与证书。按接管机器实际的代理网络重新核对 `TRUSTED_PROXY_CIDRS`，不能直接假设它与原主机的容器网段相同。
 8. **恢复入口和任务**：验证登录、同步、静态资源及备份后，恢复访问与后台任务。所有 Compose 运维、备份命令均需使用同一 override。
 9. **重新建立备用**：旧主机恢复后，先重建为当前主库的副本；如需切回，再安排一次有验证的人工切换。
 

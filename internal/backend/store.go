@@ -20,7 +20,10 @@ import (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-type Store struct{ Pool *pgxpool.Pool }
+type Store struct {
+	Pool      *pgxpool.Pool
+	rankCache *rankingCache
+}
 
 var _ Repository = (*Store)(nil)
 

@@ -150,4 +150,29 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	if e != nil || u.AuthVersion != before+1 || u.PasswordHash != "a-hash" || u.Nickname != "更新后昵称" {
 		t.Fatal("logout mutated data", u, e)
 	}
+	// Shared leaderboard snapshots must preserve each caller's own row, including
+	// when that row is not on the requested page. Private fields remain excluded.
+	s.EnableRankingCache()
+	uncached := &Store{Pool: s.Pool}
+	for _, id := range []string{a.ID, b.ID, c.ID} {
+		for _, page := range []int{1, 2} {
+			filter := RankingFilter{Metric: "damage_total", Period: "all", Patch: "16.99", Page: page}
+			got, err := s.MemberRankings(ctx, id, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want, err := uncached.MemberRankings(ctx, id, filter)
+			if err != nil {
+				t.Fatal(err)
+			}
+			gb, _ := json.Marshal(got)
+			wb, _ := json.Marshal(want)
+			if !bytes.Equal(gb, wb) {
+				t.Fatal("cached leaderboard changed caller identity or paging")
+			}
+		}
+	}
+	if len(s.rankCache.entries) != 1 {
+		t.Fatal("leaderboard cache did not share filter across members and pages")
+	}
 }

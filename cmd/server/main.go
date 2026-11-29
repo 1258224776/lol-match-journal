@@ -103,6 +103,7 @@ func run() error {
 	if e = repo.Migrate(start); e != nil {
 		return e
 	}
+	repo.EnableRankingCache()
 	secureCookies, e := strconv.ParseBool(env("COOKIE_SECURE", "true"))
 	if e != nil {
 		return fmt.Errorf("invalid COOKIE_SECURE: %w", e)
@@ -112,7 +113,11 @@ func run() error {
 	if e != nil {
 		return e
 	}
-	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: backend.NewHandler(repo, sessions, token, ready, secureCookies, mailer), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	handler, e := backend.WithTrustedProxyClientIP(backend.NewHandler(repo, sessions, token, ready, secureCookies, mailer), env("TRUSTED_PROXY_CIDRS", ""))
+	if e != nil {
+		return e
+	}
+	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	feedback, e := backend.ConfigureFeedbackMailer(mailer, env("FEEDBACK_EMAIL_TO", ""))
 	if e != nil {
 		return e
