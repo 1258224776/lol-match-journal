@@ -57,11 +57,12 @@ body:has(dialog[open]) .entry-ticker-track{animation-play-state:paused}
 .entry-roadmap li:hover{transform:translateY(-4px);box-shadow:0 5px 0 #111;z-index:1}
 .entry-roadmap li:hover>.num{background:#cf0;text-shadow:none;box-shadow:3px 3px 0 #111}
 #authDialog .dialog-head{border-top:9px solid #111;background:repeating-linear-gradient(125deg,#111 0 10px,#cf0 10px 18px) top/100% 7px no-repeat,#111}
-#authDialog .field-label{align-self:flex-start;transition:background 80ms steps(1),color 80ms steps(1);padding:2px 5px;margin-left:-5px}
+#authDialog .field-label{align-self:flex-start;transition:background 80ms steps(1),color 80ms steps(1);padding:2px 5px;margin-left:0}
 #authDialog .form-field:focus-within .field-label{background:#111;color:#cf0}
-#authDialog .form-field input{transition:transform 110ms var(--arcade-spring),box-shadow 110ms var(--arcade-spring)}
-#authDialog .form-field input:focus{transform:translate(-2px,-2px);box-shadow:5px 5px 0 #cf0;outline:2px solid #111;outline-offset:0}
-#authDialog [data-password-reveal]{border:2px solid #111;background:#fff;color:#111;box-shadow:2px 2px 0 #111;border-radius:0}
+#authDialog .form-field input{display:block;transition:box-shadow 110ms var(--arcade-spring)}
+#authDialog .form-field input:focus{transform:none;box-shadow:5px 5px 0 #cf0;outline:none}
+#authDialog [data-password-reveal]{border:2px solid #111;background:#fff;color:#111;box-shadow:2px 2px 0 #111;border-radius:0;padding:4px 8px;line-height:1.2}
+#authDialog #password::-ms-reveal{display:none}
 #authDialog [data-password-reveal][aria-pressed="true"]{background:#111;color:#cf0}
 #authError:not(:empty){color:#fff;background:var(--arcade-red);border:2px solid #111;box-shadow:4px 4px 0 #111;padding:13px 18px;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px);animation:warning-cut 130ms var(--arcade-snap)}
 #authError:not(:empty):before{content:'ACCESS DENIED // ';display:block;font-weight:900;font-size:11px;letter-spacing:1px;margin-bottom:4px}
