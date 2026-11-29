@@ -57,6 +57,10 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     // Reopen the same task; its original server expiry must still apply.
     state = 'ready';
     await page.reload();
+    await page.waitForFunction(()=>document.querySelector('#sessionButton').textContent!=='账号登录');
+    assert.equal(await page.locator('#syncDialog[open]').count(),0);
+    await page.locator('#sessionButton').click();await page.locator('[data-member-tab="games"]').click();
+    await page.locator('[data-action="resume-sync"]').click();
     await page.waitForFunction(() => document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
     await page.clock.fastForward(4*60*60*1000);
     await page.waitForTimeout(100);

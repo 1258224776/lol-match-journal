@@ -47,7 +47,7 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     await page.waitForFunction(() => document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
     const advance=async()=>{const before=polls;await page.clock.fastForward(3100);await page.waitForTimeout(80);assert(polls>before);};
     assert.match(await page.locator('.sync-feedback').innerText(),/正在读取游戏数据/);
-    assert.match(await page.locator('.sync-counters').innerText(),/已确认保存\s*30/);
+    assert.match(await page.locator('#syncDialog .sync-counters').innerText(),/已确认保存\s*30/);
     phase='uploading';await advance();
     assert.match(await page.locator('.sync-feedback').innerText(),/上传.*等待网站处理/);
     await page.clock.fastForward(90*1000);await page.waitForTimeout(80);
@@ -60,8 +60,8 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     assert.match(await page.locator('.sync-feedback').innerText(),/网站暂时繁忙.*自动重试/s);
     await page.setViewportSize({width:390,height:844});
     assert(await page.locator('#syncDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+1),'mobile waiting dialog overflows');
-    await page.locator('.sync-counters').scrollIntoViewIfNeeded();
-    assert(await page.locator('.sync-counters').evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight;}),'saved counts must remain reachable by scrolling');
+    await page.locator('#syncDialog .sync-counters').scrollIntoViewIfNeeded();
+    assert(await page.locator('#syncDialog .sync-counters').evaluate(el=>{const box=el.getBoundingClientRect();return box.top>=0&&box.bottom<=innerHeight;}),'saved counts must remain reachable by scrolling');
     await page.locator('.sync-feedback').scrollIntoViewIfNeeded();
     fs.mkdirSync(path.join(root,'tmp/sync-feedback'),{recursive:true});
     await page.screenshot({path:path.join(root,'tmp/sync-feedback/waiting-mobile.png')});
@@ -69,19 +69,24 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     await page.screenshot({path:path.join(root,'tmp/sync-feedback/waiting-desktop.png')});
     phase='uploading';uploaded=40;await advance();
     assert.doesNotMatch(await page.locator('.sync-feedback').innerText(),/网站暂时繁忙/);
-    assert.match(await page.locator('.sync-counters').innerText(),/已确认保存\s*40/);
+    assert.match(await page.locator('#syncDialog .sync-counters').innerText(),/已确认保存\s*40/);
     responseStatus=503;await advance();
     assert.match(await page.locator('#syncContent .inline-error').innerText(),/网页.*回执/);
-    assert.match(await page.locator('.sync-counters').innerText(),/已确认保存\s*40/);
+    assert.match(await page.locator('#syncDialog .sync-counters').innerText(),/已确认保存\s*40/);
     assert.doesNotMatch(await page.locator('#syncContent').innerText(),/raw-secret-id/);
     responseStatus=200;await advance();assert.equal(await page.locator('#syncContent .inline-error').count(),0);
     for(const [code,action] of [['invalid_data',/更新.*同步器/],['identity_changed',/核对.*账号/],['game_unavailable',/登录英雄联盟/],['network_error',/检查网络/],['server_busy',/稍后/],['rate_limited',/稍后/],['auth_expired',/重新登录/]]) {
       message=code;state='failed';await advance();
       assert.match(await page.locator('#syncContent').innerText(),action);
-      assert.match(await page.locator('.sync-counters').innerText(),/已确认保存\s*40/);
+      assert.match(await page.locator('#syncDialog .sync-counters').innerText(),/已确认保存\s*40/);
       if(code==='invalid_data')await page.screenshot({path:path.join(root,'tmp/sync-feedback/failure-desktop.png')});
       const ended=polls;await page.clock.fastForward(6000);await page.waitForTimeout(40);assert.equal(polls,ended,'terminal failure kept polling');
-      state='ready';await page.reload();await page.waitForFunction(()=>document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
+      state='ready';await page.reload();
+      await page.waitForFunction(()=>document.querySelector('#sessionButton').textContent!=='账号登录');
+      assert.equal(await page.locator('#syncDialog[open]').count(),0);
+      await page.locator('#sessionButton').click();await page.locator('[data-member-tab="games"]').click();
+      await page.locator('[data-action="resume-sync"]').click();
+      await page.waitForFunction(()=>document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
     }
     state='completed';await advance();
     assert.equal(await page.locator('#syncTitle').innerText(),'本次同步完成');

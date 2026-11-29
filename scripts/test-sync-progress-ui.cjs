@@ -110,6 +110,11 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     const beforeReopen = polls;
     await page.clock.fastForward(46000);
     await page.reload();
+    await page.waitForFunction(() => document.querySelector('#accountSelect')?.value==='account1');
+    assert.equal(await page.locator('#syncDialog[open]').count(),0);
+    assert.equal(polls,beforeReopen);
+    await page.locator('#sessionButton').click();await page.locator('[data-member-tab="games"]').click();
+    await page.locator('[data-action="resume-sync"]').click();
     await page.waitForFunction(() => document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
     assert(polls>beforeReopen);
     assert.equal(tickets,1);
@@ -117,6 +122,7 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
 
     // A new task for another account without work telemetry starts unknown.
     await page.locator('#syncDialog [data-action="close-sync"]').first().click();
+    await page.locator('.topbar [data-view="dashboard"]').first().click();
     await page.selectOption('#accountSelect','account2');
     const nextAt = await now();
     job = {...job,id:'job2',version:2,account_id:'account2',identity:accounts[1],started_at_ms:nextAt,progress_at_ms:0,phase_at_ms:nextAt,work_at_ms:0,phase:'reading',work:undefined,scanned:0,uploaded:0,pages:0,skipped:0};
@@ -141,6 +147,10 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     for (const [state,reason,success] of [['completed','partial',false],['completed','page_limit',false],['failed','',false],['completed','empty_page',true],['completed','caught_up',true]]) {
       job = {...job,version:job.version+1,state,stop_reason:reason,scanned:2000,uploaded:1800,pages:20,skipped:200,work:{...known,covered:2000},message:state==='failed'?'server_busy':''};
       await page.reload();
+      await page.waitForFunction(()=>document.querySelector('#sessionButton').textContent!=='账号登录');
+      assert.equal(await page.locator('#syncDialog[open]').count(),0);
+      await page.locator('#sessionButton').click();await page.locator('[data-member-tab="games"]').click();
+      await page.locator('[data-action="resume-sync"]').click();
       await page.waitForFunction(() => document.querySelector('#syncDialog')?.open && !document.querySelector('#syncTitle')?.textContent.includes('读取同步状态'));
       assert.equal(await progress().getAttribute('aria-valuenow'),success?'100':'99',state+'/'+reason);
       assert.equal(await page.locator('.sync-eta').count(),0,'terminal work must not show a running ETA');

@@ -4,8 +4,9 @@
   window.AuthAssist={create({requestReset,requestCode,sessionGeneration,onReset,onUncertain}){
     const $=s=>document.querySelector(s),key='haidou.login-preference';
     const username=$('#username'),password=$('#password'),remember=$('#rememberPassword');
-    try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(saved?.remember===true){remember.checked=true;if(/^[a-zA-Z0-9_]{3,32}$/.test(saved.username||''))username.value=saved.username;}}catch{}
-    function clearPreference(){try{localStorage.removeItem(key);}catch{}}
+    remember.checked=true;
+    try{const saved=JSON.parse(localStorage.getItem(key)||'null');if(saved?.remember===false)remember.checked=false;else if(saved?.remember===true&&/^[a-zA-Z0-9_]{3,32}$/.test(saved.username||''))username.value=saved.username;}catch{}
+    function clearPreference(){try{localStorage.setItem(key,JSON.stringify({remember:false}));}catch{}}
     remember.addEventListener('change',()=>{if(!remember.checked)clearPreference();});
     function loginSucceeded(name,secret,keep){
       if(!keep){clearPreference();return;}

@@ -339,7 +339,7 @@
   async function selectAccount(id) { if(!state.accounts.some(a=>a.id===id))return;state.account=id;state.version='all';state.history='all';await loadScope(true); }
   async function initSession() {
     state.auth='checking';state.error='';render();
-    try {const d=await api('auth/me',{auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user||{id:d.user_id,username:d.username};state.auth='signed-in';if(state.user.setup_required){state.loading=false;render();return;}restoreSnapshot=readNavigation();if(restoreSnapshot){InsightsUI.setTab(restoreSnapshot.insightTab);state.account=restoreSnapshot.account;state.version=restoreSnapshot.version;state.history=['all','win','loss'].includes(restoreSnapshot.history)?restoreSnapshot.history:'all';for(const id of restoreSnapshot.expanded||[])if(typeof id==='string')expandedMatches.add(id);}restoreChampionScope();await loadAccounts();await restoreHistory();if(storedSync())resumeSync();}
+    try {const d=await api('auth/me',{auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user||{id:d.user_id,username:d.username};state.auth='signed-in';if(state.user.setup_required){state.loading=false;render();return;}restoreSnapshot=readNavigation();if(restoreSnapshot){InsightsUI.setTab(restoreSnapshot.insightTab);state.account=restoreSnapshot.account;state.version=restoreSnapshot.version;state.history=['all','win','loss'].includes(restoreSnapshot.history)?restoreSnapshot.history:'all';for(const id of restoreSnapshot.expanded||[])if(typeof id==='string')expandedMatches.add(id);}restoreChampionScope();await loadAccounts();await restoreHistory();}
     catch(error){state.auth=error.status===401?'guest':'error';state.error=error.message;render();}
   }
   const loginButton=()=>'<span>登录并查看战绩</span>'+icon('arrow',16);
@@ -355,9 +355,21 @@
     if(!$('#authForm').checkValidity()){const invalid=$('#authForm :invalid');ArcadeUI.auth('error',invalid?.id==='username'?'请输入 3–32 位字母、数字或下划线组成的网站账号。':'请输入网站密码。');invalid?.focus();return;}
     const body={username:$('#username').value.trim(),password:$('#password').value,remember:$('#rememberPassword').checked};
     state.authBusy=true;$('#authSubmit').disabled=true;$('#authError').textContent='';ArcadeUI.auth('busy');
-    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';authAssist.loginSucceeded(body.username,body.password,body.remember&&!state.user.setup_required);$('#password').value='';await ArcadeUI.auth('success');await ArcadeUI.close($('#authDialog'));if(state.user.setup_required){state.loading=false;render();if(state.user.must_change_password)accountTools.openPassword();else emailBinding.open();return;}await loadAccounts();if(storedSync())resumeSync();}
+    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';if(!state.user.setup_required)authAssist.loginSucceeded(body.username,body.password,body.remember);$('#password').value='';await ArcadeUI.auth('success');await ArcadeUI.close($('#authDialog'));if(state.user.setup_required){state.loading=false;render();if(state.user.must_change_password)accountTools.openPassword();else emailBinding.open();return;}await loadAccounts();offerFirstSync();}
     catch(error){ArcadeUI.auth('error',error.status===401?'用户名或密码不正确，请重新输入。':error.message);}
     finally{body.password='';state.authBusy=false;$('#authSubmit').disabled=false;$('#authSubmit').innerHTML=loginButton();}
+  }
+  const firstSyncHints=new Set();
+  function offerFirstSync(){
+    if(state.auth!=='signed-in'||state.user?.setup_required||!state.user?.id||state.loading||state.error||state.view!=='dashboard')return;
+    const key='haidou.sync-introduction.'+state.user.id;
+    if(firstSyncHints.has(key))return;
+    try{if(localStorage.getItem(key)==='seen'||sessionStorage.getItem(key)==='seen')return;}catch{}
+    firstSyncHints.add(key);
+    try{localStorage.setItem(key,'seen');}catch{try{sessionStorage.setItem(key,'seen');}catch{}}
+    // Existing players already know how to sync. Only a new, unbound account
+    // gets the guide, after an explicit login; refresh never opens a sync dialog.
+    if(!state.accounts.length&&!document.querySelector('dialog[open]'))accountTools.openUsage();
   }
   async function logout(button) {
     const session=accountSessionVersion;
