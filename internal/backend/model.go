@@ -178,13 +178,13 @@ func (u *MatchUpload) Normalize() error {
 			return fmt.Errorf("%w: at most six augment slots", ErrInvalid)
 		}
 		slots := map[int]bool{}
-		ids := map[int]bool{}
 		for _, a := range p.Augments {
-			if a.Slot < 1 || a.Slot > 6 || a.ID < 1 || a.ID > 10000000 || slots[a.Slot] || ids[a.ID] {
+			// Source slots are unique; the source may report the same ID in
+			// different slots. Retain each slot without assigning it a meaning.
+			if a.Slot < 1 || a.Slot > 6 || a.ID < 1 || a.ID > 10000000 || slots[a.Slot] {
 				return fmt.Errorf("%w: invalid/duplicate augment", ErrInvalid)
 			}
 			slots[a.Slot] = true
-			ids[a.ID] = true
 		}
 		sort.Slice(p.Augments, func(a, b int) bool { return p.Augments[a].Slot < p.Augments[b].Slot })
 	}

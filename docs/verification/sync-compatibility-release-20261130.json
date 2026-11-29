@@ -1,0 +1,155 @@
+{
+  "date": "2026-11-30",
+  "backend_version": "0.24",
+  "syncer_version": "0.10.4",
+  "minimum_syncer_version": "0.10.4",
+  "root_causes": [
+    "A source augment ID can repeat in distinct slots. Previous client validation and database ID uniqueness rejected the historical match.",
+    "The reviewed challenges.legendaryItemUsed field contained 291 numeric items; the old per-array 256 limit rejected an otherwise bounded record.",
+    "Sparse wire details must include automatically completed nullable fields in the final node and byte budgets."
+  ],
+  "data_integrity": "Preserve source slots and array values. Retain slot primary key, account checks and bounded detail validation. Count augment statistics once per holder per match.",
+  "counts": "The observed 1040 site-saved matches and estimated 987 readable source matches have different scopes. The source estimate never terminates pagination.",
+  "production_artifacts_sha256": {
+    "server": "3a9c6dce70173f66f3439530460773d7b69f2056ffd14e4087738b0e733d4a97",
+    "backend.test": "844a61185bb37c67fb30b4d7fb735564a0fe8b7543690c5693931c66d2d30c52",
+    "web/downloads/haidou-setup.exe": "62899f000e31d43b34ca829b455621743539d0e804b5bd26a5b37be96116147c",
+    "web/downloads/syncer-release.json": "68da67ce7e4b91c74b4c79584c02faa3841dc3cfbb16eecc4c3cdd2d03cd5773"
+  },
+  "windows_tests": {
+    "augment-final-all-p1": {
+      "pass_events": 605,
+      "failed": [],
+      "skips": [
+        "TestAdminDatabaseSetupDoesNotRequireEmail",
+        "TestAdminConsoleDatabaseResetPreservesData",
+        "TestAugmentStatsPreservesAccountFiltersAndCounts",
+        "TestAugmentSlotMigrationPreservesRowsAndSlotKey",
+        "TestRepeatedAugmentSlotsRoundTripAndSampleCounts",
+        "TestCapacityRefreshSessions",
+        "TestCapacitySeed",
+        "TestCapacitySmoke",
+        "TestCapacityReadRound",
+        "TestCapacityMixedRound",
+        "TestCapacityLoginBurst",
+        "TestCapacityEdgeHeaders",
+        "TestCapacityUploadBurst",
+        "TestChampionHistoryDatabaseScopes",
+        "TestPrivateCollectionStorage",
+        "TestEmailDatabaseAtomicityAndGuessLimit",
+        "TestFeedbackDatabaseDeliveryAndPrivacy",
+        "TestFriendsDatabaseTransitionsIsolationAndReplay",
+        "TestFriendsDatabaseAndRedisAccessBoundary",
+        "TestRememberedRedisTTL",
+        "TestHistoryIngestionBoundedDatabaseRoundTrips",
+        "TestHistoryFreshBatchConcurrentOverlapFallsBackWithoutLoss",
+        "TestInsightsDatabaseIsolationAndSamples",
+        "TestMigrationTimeoutDoesNotLeakToRequestConnection",
+        "TestParticipantMaintenanceMigration",
+        "TestMembersDatabaseIntegration",
+        "TestOfflineStatsCountsDistinctAugmentHolders",
+        "TestV2PasswordDatabaseIntegration",
+        "TestV2PasswordDatabaseAndRedisIntegration",
+        "TestMajorPatchDatabaseScopes",
+        "TestUsernameCaseDatabaseLifecycle",
+        "TestProvisionedDatabaseLifecycle",
+        "TestScopedCoveringIndexesContainOnlyRequiredScalars",
+        "TestRadarDatabaseAggregationMatchesRowAccumulator",
+        "TestRedisInvitationAndBrowserSessions",
+        "TestRedisCredentialVersionSnapshots",
+        "TestRedisTicketClaimIsAtomicAndScoped",
+        "TestRedisBackfillSessionHasBoundedFourHourLifetime",
+        "TestRedisJobCASPreservesOwnershipScopeAndLifetime",
+        "TestRedisJobExpiryAndLimiter",
+        "TestRedisAccountSwitchRequiresPendingConfirmation",
+        "TestRedisWorkProgressCASCorrectionsOwnershipAndTerminalState",
+        "TestV2DatabaseIntegration",
+        "TestStrangerHonorDatabaseScopeAndTies",
+        "TestRedisSyncClaimReleaseMetadataIsImmutable",
+        "TestRedisUnversionedClientCanOnlyPersistUpgradeFailure",
+        "TestDatabaseIntegration"
+      ],
+      "last_time": "2026-11-30T01:10:48.6554443+08:00",
+      "package_seconds": {
+        "lol.local/arena/cmd/syncer": 0.54,
+        "lol.local/arena/internal/api": 0.454,
+        "lol.local/arena/internal/backend": 6.627,
+        "lol.local/arena/internal/capture": 0.705,
+        "lol.local/arena/internal/gameclient": 22.065,
+        "lol.local/arena/internal/match": 0.259,
+        "lol.local/arena/internal/probe": 0.418,
+        "lol.local/arena/internal/store": 0.128,
+        "lol.local/arena/internal/syncer": 24.087,
+        "lol.local/arena/internal/updater": 0.751,
+        "lol.local/arena/internal/winapp": 0.712
+      }
+    },
+    "augment-final-client-p4": {
+      "pass_events": 285,
+      "failed": [],
+      "skips": [
+        "TestPrivateHistoryCompatibility"
+      ],
+      "last_time": "2026-11-30T01:08:02.0460881+08:00",
+      "package_seconds": {
+        "lol.local/arena/internal/updater": 0.858,
+        "lol.local/arena/internal/winapp": 0.658,
+        "lol.local/arena/cmd/syncer": 0.425,
+        "lol.local/arena/internal/gameclient": 9.429,
+        "lol.local/arena/internal/syncer": 25.208
+      }
+    }
+  },
+  "environment_scope": "Single Windows host with GOMAXPROCS 1/4; real Linux PostgreSQL/Redis/HTTP tests and upload pressure reported separately. This is not multiple physical Windows PCs.",
+  "browser_regressions": [
+    "shared hover/click/keyboard/touch account menu and logout",
+    "known/unknown/corrected source progress and stale ETA",
+    "partial failure refresh with saved records",
+    "old-version update instructions",
+    "current-version invalid data does not repeatedly prompt download",
+    "identity isolation and long-running polling",
+    "320px/375px layouts"
+  ],
+  "native_evidence": "native-history-compatibility-20261130.json",
+  "offline_statistics_evidence": "offline-augment-stats-20261130.json",
+  "capacity_evidence": "sync-upload-augment-capacity-20261130.json",
+  "download_reputation": {
+    "signature": "NotSigned",
+    "smartscreen_warning_may_remain": true,
+    "security_settings_changed": false,
+    "reference": "https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation",
+    "current_user_code_signing_certificate_found": false
+  },
+  "deployment": {
+    "status": "deployed",
+    "image": "lol-backend:0.24",
+    "health": "healthy",
+    "restart_count": 0,
+    "backup": "Full production PostgreSQL dump and previous application/static files saved before deployment.",
+    "migration": "018 drops only duplicate augment-ID uniqueness; source-slot primary key retained.",
+    "production_counts_before_and_after": {
+      "matches": 1496,
+      "participants": 14960,
+      "augment_slots": 56423
+    },
+    "rows_preserved": true,
+    "replication": "aliyun_standby streaming async",
+    "runtime_snapshot_publication": {
+      "status": "success",
+      "generation": "20261129T171845Z-65cf6337",
+      "files": 14236
+    },
+    "verified_at_utc": "2026-11-29T17:18:53.251419+00:00"
+  },
+  "public_https_verification": {
+    "https_certificate_validation": true,
+    "download_matches_built_and_installed_binary": true,
+    "version": "0.10.4",
+    "size": 10893824,
+    "sha256": "62899f000e31d43b34ca829b455621743539d0e804b5bd26a5b37be96116147c",
+    "manifest_no_cache": true,
+    "ready": true,
+    "announcement_version": "0.24",
+    "html_and_app_match_release": true
+  }
+}

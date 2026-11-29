@@ -111,8 +111,10 @@ func (s *Store) Augments(ctx context.Context, f Filter) ([]json.RawMessage, erro
 	rows, e := s.Pool.Query(ctx, `SELECT row_to_json(r) FROM (
  SELECT a.augment_id,count(*) AS games,count(*) FILTER(WHERE a.is_win) AS wins,
  round(100.0*count(*) FILTER(WHERE a.is_win)/count(*),2) AS win_rate
- FROM match_augments a JOIN matches m USING(game_id)
- WHERE ($1=0 OR a.champion_id=$1) AND ($2='' OR m.patch=$2) AND ($3='' OR m.mode=$3)
+ FROM (SELECT DISTINCT a.game_id,a.puuid,a.augment_id,a.is_win
+  FROM match_augments a JOIN matches m USING(game_id)
+  WHERE ($1=0 OR a.champion_id=$1) AND ($2='' OR m.patch=$2) AND ($3='' OR m.mode=$3)
+ ) a
  GROUP BY a.augment_id HAVING count(*) >= $4
  ORDER BY win_rate DESC,games DESC,a.augment_id LIMIT 100) r`, f.Champion, f.Patch, f.Mode, f.MinSamples)
 	if e != nil {

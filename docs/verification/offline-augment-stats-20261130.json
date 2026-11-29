@@ -1,0 +1,96 @@
+{
+  "local_date": "2026-11-30",
+  "scope": "Offline statistics export after preserving the same augment ID in distinct source slots. No source identifiers, private payloads, or game-rule interpretation are included.",
+  "change": {
+    "sql": "deploy/offline/stats.sql",
+    "behavior": "Single-augment and pair aggregates derive from distinct game/player/augment selections; persisted slot records remain untouched.",
+    "preserved": ["haidou-offline-stats/v1 export shape", "five-holder minimum for pairs", "complete-match filter", "queue 2400 filter", "schema version 2 filter", "read-only transaction and query resource limits"]
+  },
+  "regression": {
+    "test": "TestOfflineStatsCountsDistinctAugmentHolders",
+    "file": "internal/backend/offline_stats_integration_test.go",
+    "sql_embedding": "deploy/offline/stats.go embeds the exact export SQL so the standalone integration test binary needs no source-tree mount.",
+    "isolation": "Existing isolated test-database guard plus connection-local temporary fixture tables; no retained account or match rows are changed.",
+    "assertions": [
+      "Five games with A in two slots and B in two slots yield five pair samples, not twenty.",
+      "Another player holding A in the same game adds one sample without duplicating that player's slots.",
+      "Single-augment totals and wins count holders rather than slots.",
+      "Two games with repeated A/B slots remain below the five-sample pair threshold.",
+      "Incomplete matches, other queues, and legacy-schema rows remain excluded.",
+      "Export keys, schema, source label, queue, history totals, and champion totals remain unchanged."
+    ],
+    "isolated_postgres_status": "passed; original SQL failed the expected counting assertions and corrected SQL passed",
+    "execution_evidence": {
+      "environment": "Isolated PostgreSQL test database in the existing disposable capacity stack",
+      "baseline_exit_code": 1,
+      "baseline_test_elapsed_seconds": 0.08,
+      "baseline_observed": {
+        "five_game_scope_single_samples": [12, 10],
+        "five_game_scope_single_wins": [6, 6],
+        "five_game_scope_pair_samples": 20,
+        "five_game_scope_pair_wins": 12,
+        "two_game_scope_single_samples": [4, 4],
+        "two_game_scope_pair_samples": 8
+      },
+      "corrected_result": "PASS",
+      "corrected_test_elapsed_seconds": 0.03,
+      "corrected_asserted": {
+        "five_game_scope_single_samples": [6, 5],
+        "five_game_scope_single_wins": [3, 3],
+        "five_game_scope_pair_samples": 5,
+        "five_game_scope_pair_wins": 3,
+        "two_game_scope_single_samples": [2, 2],
+        "two_game_scope_pair_exported": false
+      },
+      "logs": ["offline-stats-red.log", "augment-db-green.log"],
+      "log_directory": "/var/backups/lol/sync-upload-augment-20261130",
+      "verification": "Run by the native integration agent; relevant failure and success lines independently read from the remote logs by the offline-statistics agent."
+    },
+    "migration_preservation": {
+      "evidence_source": "Native integration agent's before/after checks on the isolated seeded database",
+      "before_and_after_counts": {"matches": 40000, "participants": 400000, "augment_slots": 1600000},
+      "obsolete_id_unique_constraint_before": 1,
+      "obsolete_id_unique_constraint_after": 0,
+      "production_health_observed": "HTTP 200 throughout the isolated run"
+    },
+    "baseline_build": {
+      "method": "Go build overlay containing git HEAD's original stats.sql; shared workspace SQL was not reverted.",
+      "sha256": "532185a2f07c970317e2d2c27d8f0388338939c84bd52f2662c63daf5968a994"
+    },
+    "fixed_build": {
+      "sha256": "d66f6a4ea5ada73ea9ffc225f730e1b2ad7df55bee40c4e3f971d3566e69ce1f"
+    }
+  },
+  "local_checks": {
+    "offline_python_tests": {"command": "python -m unittest discover -s deploy/offline -p test_*.py", "passed": 13, "elapsed_seconds": 0.286},
+    "windows_go_compile": "passed; database test skipped because TEST_DATABASE was not configured on this host",
+    "linux_test_binary_compile": "passed for both original and corrected SQL variants",
+    "diff_check": "passed"
+  },
+  "deployment": {
+    "target": "Existing Alibaba Cloud auxiliary offline-statistics node",
+    "installed_path": "/opt/lol/offline/stats.sql",
+    "service_unit": "/etc/systemd/system/haidou-offline@.service",
+    "worker_entrypoint": "/usr/bin/python3 /opt/lol/offline/worker.py stats /opt/lol/offline/worker.json",
+    "before_sha256": "72d427be29b803bf0ca160b7bf62eb3305886894f133e452c31f73a945c87aea",
+    "after_sha256": "022292ce1a72d9cc0156cab1b9773831ab8fda3627d1be0d4e1d1d5d67a1c887",
+    "remote_backup": "/var/backups/lol/offline-augment-stats-20261130/stats.before.20261129T165304Z-c45e8068.sql",
+    "local_backup": "C:/Users/admin/AppData/Local/Temp/lol-offline-augment-stats-20261130/stats.before.sql",
+    "backup_matches_previous_hash": true,
+    "replacement": "Verified staged bytes, preserved ownership and permissions, fsynced, then atomically replaced in the same directory.",
+    "cloud_command_exit_code": 0,
+    "worker_exit_code": 0,
+    "worker_receipt_fresh": true,
+    "worker_receipt_ok": true,
+    "export_generated_at": "2026-11-30T00:53:05.023719+08:00",
+    "export_schema": "haidou-offline-stats/v1",
+    "export_row_counts": {"history": 23, "champions": 3407, "augments": 46150, "augment_pairs": 0},
+    "export_keys_unchanged": true,
+    "export_count_bounds_valid": true,
+    "reload_behavior": "The worker reads stats.sql on every invocation; subsequent timer runs use the corrected SQL without a daemon restart."
+  },
+  "limitations": [
+    "This regression uses synthetic fixtures, not the affected friend's private game records.",
+    "The temporary-fixture regression verifies counting correctness and export compatibility; it is not a performance measurement of the export over the full seeded history."
+  ]
+}

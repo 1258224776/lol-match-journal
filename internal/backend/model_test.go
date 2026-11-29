@@ -1,9 +1,55 @@
 package backend
 
 import (
+	"errors"
+	"reflect"
 	"testing"
 	"time"
 )
+
+func TestNormalizePreservesRepeatedAugmentIDsInDifferentSlots(t *testing.T) {
+	u := modelSample()
+	u.Participants[0].Augments = []Augment{{Slot: 6, ID: 123}, {Slot: 2, ID: 456}, {Slot: 1, ID: 123}}
+	want := []Augment{{Slot: 1, ID: 123}, {Slot: 2, ID: 456}, {Slot: 6, ID: 123}}
+	if err := u.Normalize(); err != nil {
+		t.Fatalf("different slots with the same source ID must remain readable: %v", err)
+	}
+	if !reflect.DeepEqual(u.Participants[0].Augments, want) {
+		t.Fatal("source slots were dropped or renumbered", u.Participants[0].Augments)
+	}
+	hash := u.Participants[0].Fingerprint()
+	u.Participants[0].Augments = []Augment{want[2], want[0], want[1]}
+	if err := u.Normalize(); err != nil || u.Participants[0].Fingerprint() != hash {
+		t.Fatal("normalization must remain idempotent across source array order", err)
+	}
+	u.Participants[0].Augments = want[:2]
+	if u.Participants[0].Fingerprint() == hash {
+		t.Fatal("a repeated source slot must remain part of the stored fingerprint")
+	}
+}
+
+func TestNormalizeStillRejectsInvalidAugmentSlotsAndIDs(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		augments []Augment
+	}{
+		{"same slot different IDs", []Augment{{Slot: 1, ID: 123}, {Slot: 1, ID: 456}}},
+		{"same slot same ID", []Augment{{Slot: 1, ID: 123}, {Slot: 1, ID: 123}}},
+		{"zero slot", []Augment{{Slot: 0, ID: 123}}},
+		{"seventh slot", []Augment{{Slot: 7, ID: 123}}},
+		{"zero ID", []Augment{{Slot: 1, ID: 0}}},
+		{"negative ID", []Augment{{Slot: 1, ID: -1}}},
+		{"ID above bound", []Augment{{Slot: 1, ID: 10000001}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			u := modelSample()
+			u.Participants[0].Augments = tc.augments
+			if err := u.Normalize(); !errors.Is(err, ErrInvalid) {
+				t.Fatal("invalid source slots or ID accepted", err)
+			}
+		})
+	}
+}
 
 func modelSample() MatchUpload {
 	yes := true

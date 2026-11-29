@@ -60,8 +60,8 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     await page.waitForFunction(() => document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
     assert.equal(await progress().count(),1,'known source estimate must render one progress bar');
     assert.equal(await progress().getAttribute('aria-valuenow'),'50');
-    assert.match(await content(),/预计整体进度[\s\S]*50%/);
-    assert.match(await content(),/估计.*可读取历史/);
+    assert.match(await content(),/本次客户端读取进度[\s\S]*50%/);
+    assert.match(await content(),/本次可读取范围约[\s\S]*不等于网站累计收录场数/);
     assert.match(await page.locator('.sync-eta').innerText(),/约.*分/);
     assert.match(await content(),/10\s*场\/秒/);
     assert.match(await content(),/已用时/);
@@ -84,10 +84,10 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     assert.match(await content(),/持续扫描/);
     assert.match(await content(),/正在确认总量/);
     assert.match(await page.locator('.sync-eta').innerText(),/尚无法估算/);
-    assert.doesNotMatch(await content(),/预计整体进度/);
+    assert.doesNotMatch(await content(),/本次客户端读取进度/);
     // A number without its supported source kind is not an overall estimate.
     await fresh({work:{...job.work,estimated_total:9999,eta_seconds:99}});
-    assert.doesNotMatch(await content(),/9,999|预计整体进度/);
+    assert.doesNotMatch(await content(),/9,999|本次客户端读取进度/);
 
     const known = {estimated_total:2000,covered:1000,page_total:100,page_done:50,rate:10,eta_seconds:100,estimate_kind:'source_boundary'};
     await fresh({phase:'uploading',work:known});
@@ -128,7 +128,7 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     job = {...job,id:'job2',version:2,account_id:'account2',identity:accounts[1],started_at_ms:nextAt,progress_at_ms:0,phase_at_ms:nextAt,work_at_ms:0,phase:'reading',work:undefined,scanned:0,uploaded:0,pages:0,skipped:0};
     await page.locator('.topbar [data-action="sync"],#syncButton').first().click();
     await page.waitForFunction(() => document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
-    assert.doesNotMatch(await content(),/预计整体进度|2,000|50%/);
+    assert.doesNotMatch(await content(),/本次客户端读取进度|2,000|50%/);
     assert.match(await page.locator('.sync-eta').innerText(),/尚无法估算/);
     await fresh({work:known});
     await page.setViewportSize({width:375,height:812});

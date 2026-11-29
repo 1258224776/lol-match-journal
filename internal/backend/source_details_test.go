@@ -78,7 +78,7 @@ func TestNormalizeSettlementSourceRetainsFullValidation(t *testing.T) {
 			p[0]["riotIdGameName"] = strings.Repeat("x", 1025)
 		},
 		"nested-limit": func(_ *MatchUpload, _ map[string]any, p []map[string]any) {
-			p[0]["missions"] = map[string]any{"progress": make([]any, 257)}
+			p[0]["missions"] = map[string]any{"progress": make([]any, 4097)}
 		},
 		"missing-player": func(_ *MatchUpload, _ map[string]any, p []map[string]any) { p[0] = nil },
 	}

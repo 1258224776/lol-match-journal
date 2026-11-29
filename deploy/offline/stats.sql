@@ -17,17 +17,20 @@ WITH valid AS MATERIALIZED (
         round(avg(p.damage_taken)) AS average_damage_taken
  FROM valid v JOIN match_participants p USING(game_id)
  WHERE p.data_complete GROUP BY v.platform_id,v.queue_id,v.patch,p.champion_id
+), selections AS MATERIALIZED (
+ SELECT DISTINCT a.game_id,a.puuid,a.champion_id,a.augment_id,a.is_win
+ FROM valid v JOIN match_augments a USING(game_id)
 ), augments AS (
  SELECT v.platform_id,v.queue_id,v.patch,a.champion_id,a.augment_id,
         count(*) AS picks,count(*) FILTER(WHERE a.is_win) AS wins
- FROM valid v JOIN match_augments a USING(game_id)
+ FROM valid v JOIN selections a USING(game_id)
  GROUP BY v.platform_id,v.queue_id,v.patch,a.champion_id,a.augment_id
 ), pairs AS (
  SELECT v.platform_id,v.queue_id,v.patch,a.champion_id,
         a.augment_id AS first_augment,b.augment_id AS second_augment,
         count(*) AS picks,count(*) FILTER(WHERE a.is_win) AS wins
- FROM valid v JOIN match_augments a USING(game_id)
- JOIN match_augments b ON a.game_id=b.game_id AND a.puuid=b.puuid AND a.augment_id<b.augment_id
+ FROM valid v JOIN selections a USING(game_id)
+ JOIN selections b ON a.game_id=b.game_id AND a.puuid=b.puuid AND a.augment_id<b.augment_id
  GROUP BY v.platform_id,v.queue_id,v.patch,a.champion_id,a.augment_id,b.augment_id
  HAVING count(*)>=5
 )

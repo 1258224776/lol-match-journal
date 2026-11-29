@@ -208,7 +208,7 @@ func decodeParticipant(p map[string]any) (backend.Participant, error) {
 			continue
 		}
 		if *value < 0 || *value > 10000000 {
-			return u, sourceField("playerAugment")
+			return u, sourceField("playerAugment"+strconv.Itoa(slot))
 		}
 		if *value > 0 {
 			augments = append(augments, backend.Augment{Slot: slot, ID: *value})

@@ -19,8 +19,13 @@ import (
 // each normalized participant about 12 KiB. These are deliberately not real stats.
 func capacityFullMatch(u capacityUser, id string, party []capacityUser) MatchUpload {
 	m := capacityMatch(u, id)
+	numericID, _ := strconv.ParseInt(id, 10, 64)
+	historicalEdge := numericID%10 == 0
 	for n := range m.Participants {
 		p := &m.Participants[n]
+		if historicalEdge && n == 0 {
+			p.Augments[1].ID = p.Augments[0].ID
+		}
 		if n < len(party) {
 			p.PUUID = party[n].Account.PUUID
 		}
@@ -51,6 +56,13 @@ func capacityFullMatch(u capacityUser, id string, party []capacityUser) MatchUpl
 		for k := 0; k < 300; k++ {
 			challenges[fmt.Sprintf("syntheticChallenge%03d", k)] = 100000 + k*37 + n
 		}
+		if historicalEdge && n == 0 {
+			values := make([]any, 291)
+			for k := range values {
+				values[k] = json.Number(strconv.Itoa(1000 + k))
+			}
+			challenges["legendaryItemUsed"] = values
+		}
 		p.Details["challenges"] = challenges
 	}
 	return m
@@ -70,6 +82,26 @@ func TestCapacityFullPayloadShape(t *testing.T) {
 	t.Logf("synthetic participant=%d bytes; ten-match batch=%d bytes", len(p), len(raw))
 }
 
+func TestCapacityFullPayloadHistoricalEdges(t *testing.T) {
+	u := capacityUser{Account: Account{Identity: Identity{PUUID: "load-player-100"}}}
+	m := capacityFullMatch(u, "10", nil)
+	if m.Participants[0].Augments[0].ID != m.Participants[0].Augments[1].ID {
+		t.Fatal("historical edge fixture must repeat an augment ID in separate slots")
+	}
+	values, ok := m.Participants[0].Details["challenges"].(map[string]any)["legendaryItemUsed"].([]any)
+	if !ok || len(values) != 291 {
+		t.Fatal("historical edge fixture must contain all 291 array values")
+	}
+	if err := m.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	wire, _ := json.Marshal(m)
+	var decoded MatchUpload
+	if err := json.Unmarshal(wire, &decoded); err != nil || decoded.Normalize() != nil {
+		t.Fatal("ordinary HTTP JSON decoding must preserve the historical edge fixture", err)
+	}
+}
+
 type uploadJobResult struct {
 	Success   bool    `json:"success"`
 	Stage     string  `json:"stage"`
@@ -78,39 +110,42 @@ type uploadJobResult struct {
 	Duplicate int     `json:"duplicate"`
 }
 type uploadRoundReport struct {
-	StopOnFailure        bool                       `json:"stop_on_failure"`
-	StoppedEarly         bool                       `json:"stopped_early"`
-	FirstFailureStage    string                     `json:"first_failure_stage,omitempty"`
-	AuxiliaryMetadata    bool                       `json:"auxiliary_metadata"`
-	PhaseTelemetry       bool                       `json:"phase_telemetry"`
-	UploadGzip           bool                       `json:"upload_gzip"`
-	CompressedBatchBytes int                        `json:"compressed_ten_match_batch_bytes"`
-	Name                 string                     `json:"name"`
-	Uploaders            int                        `json:"uploaders"`
-	Browsers             int                        `json:"browsers"`
-	BackfillBrowsers     int                        `json:"backfill_browsers"`
-	MatchesPerUploader   int                        `json:"matches_per_uploader"`
-	PageSize             int                        `json:"page_size"`
-	PartySize            int                        `json:"party_size"`
-	ArrivalSpreadSeconds int                        `json:"arrival_spread_seconds"`
-	Seconds              float64                    `json:"seconds"`
-	JobsCompleted        int                        `json:"jobs_completed"`
-	JobsFailed           int                        `json:"jobs_failed"`
-	JobLatency           capacityLatency            `json:"job_latency_ms"`
-	HTTPAttempts         int                        `json:"http_attempts"`
-	RetriedRequests      int                        `json:"retried_requests"`
-	AttemptErrors        int                        `json:"attempt_errors"`
-	StatusCodes          map[int]int                `json:"status_codes"`
-	Endpoints            map[string]capacityLatency `json:"endpoint_latency_ms"`
-	BrowserErrors        int                        `json:"browser_errors"`
-	ExpectedMatches      int                        `json:"expected_unique_matches"`
-	Matches              int                        `json:"database_matches"`
-	Participants         int                        `json:"database_participants"`
-	Augments             int                        `json:"database_augments"`
-	IncompleteMatches    int                        `json:"incomplete_matches"`
-	ParticipantBytes     int                        `json:"participant_bytes"`
-	BatchBytes           int                        `json:"ten_match_batch_bytes"`
-	Jobs                 []uploadJobResult          `json:"jobs"`
+	StopOnFailure           bool                       `json:"stop_on_failure"`
+	StoppedEarly            bool                       `json:"stopped_early"`
+	FirstFailureStage       string                     `json:"first_failure_stage,omitempty"`
+	AuxiliaryMetadata       bool                       `json:"auxiliary_metadata"`
+	PhaseTelemetry          bool                       `json:"phase_telemetry"`
+	UploadGzip              bool                       `json:"upload_gzip"`
+	CompressedBatchBytes    int                        `json:"compressed_ten_match_batch_bytes"`
+	Name                    string                     `json:"name"`
+	Uploaders               int                        `json:"uploaders"`
+	Browsers                int                        `json:"browsers"`
+	BackfillBrowsers        int                        `json:"backfill_browsers"`
+	MatchesPerUploader      int                        `json:"matches_per_uploader"`
+	PageSize                int                        `json:"page_size"`
+	PartySize               int                        `json:"party_size"`
+	ArrivalSpreadSeconds    int                        `json:"arrival_spread_seconds"`
+	Seconds                 float64                    `json:"seconds"`
+	JobsCompleted           int                        `json:"jobs_completed"`
+	JobsFailed              int                        `json:"jobs_failed"`
+	JobLatency              capacityLatency            `json:"job_latency_ms"`
+	HTTPAttempts            int                        `json:"http_attempts"`
+	RetriedRequests         int                        `json:"retried_requests"`
+	AttemptErrors           int                        `json:"attempt_errors"`
+	StatusCodes             map[int]int                `json:"status_codes"`
+	Endpoints               map[string]capacityLatency `json:"endpoint_latency_ms"`
+	BrowserErrors           int                        `json:"browser_errors"`
+	ExpectedMatches         int                        `json:"expected_unique_matches"`
+	Matches                 int                        `json:"database_matches"`
+	Participants            int                        `json:"database_participants"`
+	Augments                int                        `json:"database_augments"`
+	IncompleteMatches       int                        `json:"incomplete_matches"`
+	ParticipantBytes        int                        `json:"participant_bytes"`
+	BatchBytes              int                        `json:"ten_match_batch_bytes"`
+	ExpectedHistoricalEdges int                        `json:"expected_historical_edge_matches"`
+	RepeatedAugmentHolders  int                        `json:"database_repeated_augment_holders"`
+	LargeNumericArrays      int                        `json:"database_291_item_arrays"`
+	Jobs                    []uploadJobResult          `json:"jobs"`
 }
 
 // A real syncer sends pages of 100, batches of at most 10, and bounded retries.
@@ -353,6 +388,7 @@ func TestCapacityUploadBurst(t *testing.T) {
 			// Reuse immutable synthetic details so the generator does not retain a
 			// page of freshly allocated large maps for each concurrent client.
 			template := capacityFullMatch(u, "1", party)
+			historicalTemplate := capacityFullMatch(u, "10", party)
 			lastPhase := time.Time{}
 			phase := func(value string) {
 				if phaseTelemetry && time.Since(lastPhase) >= 2*time.Second {
@@ -396,6 +432,13 @@ func TestCapacityUploadBurst(t *testing.T) {
 					}
 					seen[item.RawGameID] = true
 					match := template
+					numericID, parseErr := strconv.ParseInt(item.RawGameID, 10, 64)
+					if parseErr != nil {
+						return
+					}
+					if numericID%10 == 0 {
+						match = historicalTemplate
+					}
 					match.RawGameID = item.RawGameID
 					batch = append(batch, match)
 				}
@@ -518,6 +561,14 @@ func TestCapacityUploadBurst(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	report.ExpectedHistoricalEdges = uploaders / partySize * ((games + 9) / 10)
+	err = store.Pool.QueryRow(context.Background(), `WITH selected AS (SELECT game_id FROM matches WHERE platform_id='LOAD' AND raw_game_id >= $1 AND raw_game_id < $2),
+ edge_players AS (SELECT a.game_id,a.puuid FROM match_augments a JOIN match_augments b ON b.game_id=a.game_id AND b.puuid=a.puuid AND b.slot=2 AND b.augment_id=a.augment_id JOIN selected s ON s.game_id=a.game_id WHERE a.slot=1)
+ SELECT (SELECT count(*) FROM edge_players),
+ (SELECT count(*) FROM match_participants p JOIN edge_players USING(game_id,puuid) WHERE p.payload->'details'->'challenges'->'legendaryItemUsed'=(SELECT jsonb_agg(1000+i ORDER BY i) FROM generate_series(0,290) i))`, lo, hi).Scan(&report.RepeatedAugmentHolders, &report.LargeNumericArrays)
+	if err != nil {
+		t.Fatal(err)
+	}
 	m := capacityFullMatch(f.Users[100], "1", nil)
 	if err = m.Normalize(); err != nil {
 		t.Fatal(err)
@@ -543,5 +594,8 @@ func TestCapacityUploadBurst(t *testing.T) {
 	t.Log(string(raw))
 	if report.JobsFailed > 0 || browserErrors > 0 || report.Matches != report.ExpectedMatches || report.IncompleteMatches > 0 {
 		t.Errorf("upload acceptance failed: completed=%d/%d browser_errors=%d stored=%d/%d incomplete=%d", report.JobsCompleted, uploaders, browserErrors, report.Matches, report.ExpectedMatches, report.IncompleteMatches)
+	}
+	if report.RepeatedAugmentHolders != report.ExpectedHistoricalEdges || report.LargeNumericArrays != report.ExpectedHistoricalEdges {
+		t.Errorf("historical edge storage incomplete: repeated holders=%d arrays=%d expected=%d", report.RepeatedAugmentHolders, report.LargeNumericArrays, report.ExpectedHistoricalEdges)
 	}
 }

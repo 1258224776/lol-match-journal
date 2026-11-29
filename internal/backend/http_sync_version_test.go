@@ -8,7 +8,7 @@ import (
 )
 
 func TestSyncClaimRequiresSupportedVersionBeforeReturningToken(t *testing.T) {
-	for _, version := range []string{"", "0.10.1", "0.10.2", "0.9.99", "v0.10.3", "00.10.3", "0.10.3-test", "0.10.3+build", "0.10", "secret-token"} {
+	for _, version := range []string{"", "0.10.1", "0.10.2", "0.10.3", "0.9.99", "v0.10.4", "00.10.4", "0.10.4-test", "0.10.4+build", "0.10", "secret-token"} {
 		t.Run(version, func(t *testing.T) {
 			h, _, sessions := newHTTPFixture()
 			sessions.job.State, sessions.job.AccountID, sessions.job.Identity = "started", "", nil
@@ -27,7 +27,7 @@ func TestSyncClaimRequiresSupportedVersionBeforeReturningToken(t *testing.T) {
 			}
 			read := httpRequest(h, "GET", "/api/v2/sync/job1", "", "browser1", "", "")
 			var job map[string]any
-			if err := json.Unmarshal(read.Body.Bytes(), &job); err != nil || job["state"] != "failed" || job["message"] != "syncer_update_required" || job["required_version"] != "0.10.3" {
+			if err := json.Unmarshal(read.Body.Bytes(), &job); err != nil || job["state"] != "failed" || job["message"] != "syncer_update_required" || job["required_version"] != MinimumSyncerVersion {
 				t.Fatal("browser cannot observe upgrade-required receipt", err, read.Code)
 			}
 			detail, ok := job["failure_detail"].(map[string]any)
@@ -45,7 +45,7 @@ func TestSyncClaimRequiresSupportedVersionBeforeReturningToken(t *testing.T) {
 }
 
 func TestSyncClaimAcceptsCurrentAndFutureStableVersions(t *testing.T) {
-	for _, version := range []string{"0.10.3", "0.10.4", "0.11.0", "0.100.0", "1.0.0"} {
+	for _, version := range []string{"0.10.4", "0.10.5", "0.11.0", "0.100.0", "1.0.0"} {
 		t.Run(version, func(t *testing.T) {
 			h, _, sessions := newHTTPFixture()
 			sessions.job.State, sessions.job.AccountID, sessions.job.Identity = "started", "", nil
@@ -58,7 +58,7 @@ func TestSyncClaimAcceptsCurrentAndFutureStableVersions(t *testing.T) {
 				Token string         `json:"sync_token"`
 				Job   map[string]any `json:"job"`
 			}
-			if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Token == "" || response.Job["state"] != "started" || response.Job["client_version"] != version || response.Job["required_version"] != "0.10.3" {
+			if err := json.Unmarshal(w.Body.Bytes(), &response); err != nil || response.Token == "" || response.Job["state"] != "started" || response.Job["client_version"] != version || response.Job["required_version"] != MinimumSyncerVersion {
 				t.Fatal("claim did not return truthful version metadata", err)
 			}
 			if sessions.job.State != "started" || sessions.job.FailureDetail != nil {
@@ -97,13 +97,13 @@ func TestSyncClaimVersionGatePreservesTicketAndAuthenticationBoundaries(t *testi
 func TestSupportedSyncerCanStopForAvailableUpdate(t *testing.T) {
 	h, _, sessions := newHTTPFixture()
 	sessions.job.State, sessions.job.AccountID, sessions.job.Identity = "started", "", nil
-	if w := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"ticket1","client_version":"0.10.3"}`, "", "", ""); w.Code != http.StatusOK {
+	if w := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"ticket1","client_version":"0.10.4"}`, "", "", ""); w.Code != http.StatusOK {
 		t.Fatal("supported claim failed", w.Code)
 	}
-	if w := httpRequest(h, "POST", "/api/v2/sync/fail", `{"message":"syncer_update_required","failure_detail":{"stage":"claim_ticket","syncer_version":"0.10.3"}}`, "", "sync1", ""); w.Code != http.StatusOK {
+	if w := httpRequest(h, "POST", "/api/v2/sync/fail", `{"message":"syncer_update_required","failure_detail":{"stage":"claim_ticket","syncer_version":"0.10.4"}}`, "", "sync1", ""); w.Code != http.StatusOK {
 		t.Fatal("supported client could not stop for an available update", w.Code)
 	}
-	if j := sessions.job; j.State != "failed" || j.Message != "syncer_update_required" || j.ClientVersion != "0.10.3" || j.Uploaded != 0 || j.Identity != nil {
+	if j := sessions.job; j.State != "failed" || j.Message != "syncer_update_required" || j.ClientVersion != "0.10.4" || j.Uploaded != 0 || j.Identity != nil {
 		t.Fatal("update stop altered claim identity or counts")
 	}
 }

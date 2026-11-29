@@ -52,6 +52,197 @@ func TestNormalizeDetailsNativeTreeMatchesWireConversion(t *testing.T) {
 	}
 }
 
+func TestSettlementNumericArraysPreserve291AndLargerSourceValues(t *testing.T) {
+	for _, size := range []int{291, 1024, 3000} {
+		for _, fallback := range []bool{false, true} {
+			t.Run(fmt.Sprintf("size%d/fallback%t", size, fallback), func(t *testing.T) {
+				numbers, values := make([]json.Number, size), make([]any, size)
+				for i := range numbers {
+					numbers[i] = json.Number(fmt.Sprintf("%d.000000000123", i))
+					values[i] = numbers[i]
+				}
+				var sourceArray any = values
+				if fallback {
+					sourceArray = numbers
+				} // Typed slices exercise JSON fallback.
+				source := map[string]any{"challenges": map[string]any{"syntheticTimeline": sourceArray}}
+				got, err := ParticipantDetails(source)
+				if err != nil {
+					t.Fatalf("bounded numeric array rejected: %v", err)
+				}
+				array := got["challenges"].(map[string]any)["syntheticTimeline"].([]any)
+				if !reflect.DeepEqual(array, values) {
+					t.Fatal("source array order or numeric precision changed")
+				}
+				wire, err := wireDetailNormalization(got)
+				if err != nil || !reflect.DeepEqual(wire, got) {
+					t.Fatal("wire upload changes the accepted detail", err)
+				}
+				array[size-1] = json.Number("9")
+				if values[size-1] != numbers[size-1] {
+					t.Fatal("retained array aliases the source")
+				}
+			})
+		}
+	}
+}
+
+func TestSparseDetailsBudgetIncludesNullableCompletion(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fallback%t", fallback), func(t *testing.T) {
+			array := func(size int) any {
+				if fallback {
+					out := make([]json.Number, size)
+					for i := range out {
+						out[i] = json.Number("1")
+					}
+					return out
+				}
+				out := make([]any, size)
+				for i := range out {
+					out[i] = json.Number("1")
+				}
+				return out
+			}
+			largest := 4096 - len(participantDetailFields) - 2
+			for _, size := range []int{largest, largest + 1, 4093} {
+				input := map[string]any{"challenges": map[string]any{"legendaryItemUsed": array(size)}}
+				before, _ := json.Marshal(input)
+				got, err := normalizeDetails(SettlementDetailVersion, input, participantDetailFields)
+				if size > largest {
+					if err == nil {
+						t.Fatal("nullable completion escaped node budget", size)
+					}
+					continue
+				}
+				if err != nil {
+					t.Fatal("final node budget boundary rejected", err)
+				}
+				again, err := normalizeDetails(SettlementDetailVersion, got, participantDetailFields)
+				if err != nil || !reflect.DeepEqual(again, got) {
+					t.Fatal("sparse completion is not idempotent", err)
+				}
+				after, _ := json.Marshal(input)
+				if !bytes.Equal(before, after) {
+					t.Fatal("completion mutated source")
+				}
+			}
+		})
+	}
+}
+
+func TestSparseDetailsByteBudgetIncludesNullableCompletion(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		for _, extra := range []int{0, 1} {
+			t.Run(fmt.Sprintf("fallback%t/extra%d", fallback, extra), func(t *testing.T) {
+				var perks any
+				if fallback {
+					perks = map[string]string{}
+				} else {
+					perks = map[string]any{}
+				}
+				put := func(key, value string) {
+					if fallback {
+						perks.(map[string]string)[key] = value
+					} else {
+						perks.(map[string]any)[key] = value
+					}
+				}
+				source := map[string]any{"perks": perks}
+				for i := 0; ; i++ {
+					full := make(map[string]any, len(participantDetailFields))
+					for key := range participantDetailFields {
+						full[key] = nil
+					}
+					full["perks"] = perks
+					encoded, err := json.Marshal(full)
+					if err != nil {
+						t.Fatal(err)
+					}
+					remaining := maxDetailBytes + extra - len(encoded)
+					if remaining == 0 {
+						break
+					}
+					key := fmt.Sprintf("field%03d", i)
+					// Each new key adds quotes, colon and optionally a comma.
+					overhead := len(key) + 5
+					if i > 0 {
+						overhead++
+					}
+					n := min(1000, remaining-overhead)
+					if n < 0 {
+						t.Fatal("invalid byte-boundary fixture", remaining)
+					}
+					if remaining-overhead-n > 0 && remaining-overhead-n < 20 {
+						n -= 20
+					}
+					put(key, strings.Repeat("x", n))
+				}
+				before, _ := json.Marshal(source)
+				got, err := normalizeDetails(SettlementDetailVersion, source, participantDetailFields)
+				if (err != nil) != (extra == 1) {
+					t.Fatal("nullable fields escaped serialized byte budget", err)
+				}
+				if err == nil {
+					encoded, _ := json.Marshal(got)
+					if len(encoded) != maxDetailBytes {
+						t.Fatal("wrong byte boundary", len(encoded))
+					}
+					again, err := normalizeDetails(SettlementDetailVersion, got, participantDetailFields)
+					if err != nil || !reflect.DeepEqual(again, got) {
+						t.Fatal("byte-boundary output not idempotent", err)
+					}
+				}
+				after, _ := json.Marshal(source)
+				if !bytes.Equal(before, after) {
+					t.Fatal("completion mutated source")
+				}
+			})
+		}
+	}
+}
+
+func TestSettlementLargeArraysRetainGlobalDetailBudgets(t *testing.T) {
+	for _, fallback := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fallback%t", fallback), func(t *testing.T) {
+			array := func(size int, value json.Number) any {
+				if fallback {
+					out := make([]json.Number, size)
+					for i := range out {
+						out[i] = value
+					}
+					return out
+				}
+				out := make([]any, size)
+				for i := range out {
+					out[i] = value
+				}
+				return out
+			}
+			// Projection includes every reviewed nullable field: root + fields +
+			// the numeric array itself + its members must remain <=4096 nodes.
+			largest := 4096 - len(participantDetailFields) - 2
+			for _, extra := range []int{0, 1} {
+				source := map[string]any{"challenges": map[string]any{"syntheticTimeline": array(largest+extra, json.Number("1"))}}
+				_, err := ParticipantDetails(source)
+				if (err != nil) != (extra == 1) {
+					t.Fatal("global node budget changed", largest+extra, err)
+				}
+			}
+			for _, source := range []map[string]any{
+				{"challenges": map[string]any{"syntheticTimeline": array(4097, json.Number("1"))}},
+				{"challenges": map[string]any{"syntheticTimeline": array(1000, json.Number("0."+strings.Repeat("1", 100)))}},
+				{"challenges": map[string]any{"syntheticTimeline": array(291, json.Number("1e100"))}},
+				{"challenges": map[string]any{"accessToken": array(291, json.Number("1"))}},
+			} {
+				if _, err := ParticipantDetails(source); err == nil {
+					t.Fatal("array bypassed global size, numeric, or field safety limits")
+				}
+			}
+		})
+	}
+}
+
 func TestNormalizeDetailsNativeTreeBoundsAndCopies(t *testing.T) {
 	for _, escaped := range []bool{false, true} {
 		for _, extra := range []int{0, 1} {
@@ -65,7 +256,11 @@ func TestNormalizeDetailsNativeTreeBoundsAndCopies(t *testing.T) {
 			for i := 0; i < 70; i++ {
 				stats[fmt.Sprintf("field%03d", i)] = strings.Repeat(fill, 100)
 			}
-			in := map[string]any{"perks": stats}
+			in := make(map[string]any, len(participantDetailFields))
+			for key := range participantDetailFields {
+				in[key] = nil
+			}
+			in["perks"] = stats
 			for i := 0; ; i++ {
 				raw, _ := json.Marshal(in)
 				remaining := maxDetailBytes + extra - len(raw)
@@ -107,7 +302,7 @@ func TestNormalizeDetailsNativeTreeBoundsAndCopies(t *testing.T) {
 	if array[0] != json.Number("0.123456789012345") || len(nested) != 1 || len(in) != 1 {
 		t.Fatal("normalization aliased or changed shared source")
 	}
-	for _, value := range []any{make([]any, 257), map[string]any{"bad-key": 1}} {
+	for _, value := range []any{make([]any, 4097), map[string]any{"bad-key": 1}} {
 		if _, err := normalizeDetails(1, map[string]any{"perks": map[string]any{"value": value}}, participantDetailFields); err == nil {
 			t.Fatal("invalid tree accepted")
 		}
@@ -160,7 +355,7 @@ func TestNormalizeDetailsNativeAllocationBudget(t *testing.T) {
 func TestNormalizeDetailsTreeLimitsRemainInclusive(t *testing.T) {
 	for _, extra := range []int{0, 1} {
 		arrays := map[string]any{}
-		remaining := 4096 - 18 + extra // root + perks + 16 arrays
+		remaining := 4096 - len(participantDetailFields) - 17 + extra // root + reviewed fields + 16 arrays
 		for i := 0; i < 16; i++ {
 			n := min(256, remaining)
 			arrays[fmt.Sprintf("array%02d", i)] = make([]any, n)

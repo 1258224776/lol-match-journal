@@ -7,7 +7,7 @@ import (
 )
 
 // MinimumSyncerVersion changes only when older releases cannot safely sync.
-const MinimumSyncerVersion = "0.10.3"
+const MinimumSyncerVersion = "0.10.4"
 
 var syncerReleaseVersionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 

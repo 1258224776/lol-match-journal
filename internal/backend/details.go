@@ -99,11 +99,39 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 	if version != SettlementDetailVersion || in == nil {
 		return nil, ErrInvalid
 	}
+	if len(in) > 512 {
+		return nil, ErrInvalid
+	}
+	// Complete the reviewed nullable projection before measuring the tree. A
+	// sparse HTTP payload must not pass the pre-completion budget and then return
+	// an object that fails its next normalization. Use a shallow copy so the
+	// caller's map is never mutated; nested values are still deeply cloned below.
+	missing := 0
+	for key := range fields {
+		if _, present := in[key]; !present {
+			missing++
+		}
+	}
+	if len(in)+missing > 512 {
+		return nil, ErrInvalid
+	}
+	source := in
+	if missing > 0 {
+		source = make(map[string]any, len(in)+missing)
+		for key, value := range in {
+			source[key] = value
+		}
+		for key := range fields {
+			if _, present := source[key]; !present {
+				source[key] = nil
+			}
+		}
+	}
 	// SGP and HTTP decode JSON with UseNumber. Clone and validate that native
 	// tree directly instead of serializing and reparsing every participant.
 	// Other Go representations retain the original JSON conversion semantics.
 	walk := detailTreeCopy{}
-	value, native, err := walk.copy(in, 0)
+	value, native, err := walk.copy(source, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +139,7 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 	if native {
 		out = value.(map[string]any)
 	} else {
-		encoded, err := json.Marshal(in)
+		encoded, err := json.Marshal(source)
 		if err != nil || len(encoded) > maxDetailBytes {
 			return nil, ErrInvalid
 		}
@@ -172,11 +200,6 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 					return nil, ErrInvalid
 				}
 			}
-		}
-	}
-	for key := range fields {
-		if _, present := out[key]; !present {
-			out[key] = nil
 		}
 	}
 	return out, nil
@@ -270,7 +293,9 @@ func (w *detailTreeCopy) copy(value any, depth int) (any, bool, error) {
 		if v == nil {
 			return nil, true, w.addBytes(4)
 		}
-		if len(v) > 256 || w.addBytes(2+max(0, len(v)-1)) != nil {
+		// Larger source arrays share the existing whole-detail node and byte
+		// budgets; their contents are still visited and validated individually.
+		if len(v) > 4096 || w.addBytes(2+max(0, len(v)-1)) != nil {
 			return nil, true, ErrInvalid
 		}
 		out := make([]any, len(v))
@@ -379,7 +404,7 @@ func validateDetailTree(value any, depth int, nodes *int) error {
 			}
 		}
 	case []any:
-		if len(v) > 256 {
+		if len(v) > 4096 {
 			return ErrInvalid
 		}
 		for _, item := range v {

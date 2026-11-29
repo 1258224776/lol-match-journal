@@ -379,7 +379,17 @@
     rate_limited:'网站限制了本次请求频率，自动重试仍未成功。请稍后重新发起同步，避免连续点击；已保存的战绩会保留。',
     auth_expired:'同步授权已失效。请重新登录网站，再发起同步；已保存的战绩会保留。'
   });
-  function failureText(job){return failures[job.message]||failures[job.reason]||failures[job.failure_reason]||'本次同步未完成。已保存数据会保留，请核对客户端状态后重试。';}
+  function supportedSyncerReceipt(job){
+    const valid=v=>typeof v==='string'&&/^\d{1,9}\.\d{1,9}\.\d{1,9}$/.test(v);
+    if(!valid(job.client_version)||!valid(job.required_version))return false;
+    const current=job.client_version.split('.').map(Number),required=job.required_version.split('.').map(Number);
+    for(let i=0;i<3;i++)if(current[i]!==required[i])return current[i]>required[i];
+    return true;
+  }
+  function failureText(job){
+    if(job.message==='invalid_data'&&supportedSyncerReceipt(job))return '同步器版本已通过检查，但有历史记录暂时无法解析。已保存的战绩会保留，失败位置已反馈给站长排查，无需反复下载安装包。';
+    return failures[job.message]||failures[job.reason]||failures[job.failure_reason]||'本次同步未完成。已保存数据会保留，请核对客户端状态后重试。';
+  }
   function syncDuration(ms){const seconds=Math.max(0,Math.floor(ms/1000)),minutes=Math.floor(seconds/60);return minutes>=60?`${Math.floor(minutes/60)} 小时 ${minutes%60} 分`:minutes?`${minutes} 分 ${seconds%60} 秒`:`${seconds} 秒`;}
   function syncComplete(job){return effectiveSyncState(job)==='completed'&&['empty_page','caught_up'].includes(job.stop_reason);}
   function syncWork(job,active=false){
@@ -389,9 +399,9 @@
     const work=job.work||{},total=count(work.estimated_total),covered=count(work.covered),pageTotal=count(work.page_total),pageDone=Math.min(pageTotal,count(work.page_done));
     const known=work.estimate_kind==='source_boundary'&&total>0,complete=syncComplete(job);
     const percent=complete?100:Math.min(99,Math.floor((known?covered/total:pageTotal?pageDone/pageTotal:0)*100));
-    const label=complete?'本次可读取范围已处理':known?'预计整体进度':'本批进度';
+    const label=complete?'本次可读取范围已处理':known?'本次客户端读取进度':'本批进度';
     const value=complete||known?`${percent}%`:pageTotal?`${fmt(pageDone,0)} / ${fmt(pageTotal,0)}`:'等待读取';
-    const scope=complete?'已确认本次读取终点，历史范围仍以客户端可返回的记录为准。':known?`已处理 ${fmt(covered,0)} / 预计 ${fmt(total,0)} 场 · 仅估计客户端可读取历史`:
+    const scope=complete?'已确认本次读取终点，历史范围仍以客户端可返回的记录为准。':known?`已处理 ${fmt(covered,0)} / 本次可读取范围约 ${fmt(total,0)} 场 · 不等于网站累计收录场数`:
       active?'持续扫描 · 正在确认总量，尚无法估算剩余时间。':'本次已结束，尚未确认全部可读取范围。';
     const bar=`<div class="sync-work"><div class="sync-work-heading"><strong>${label}</strong><b class="num">${value}</b></div><div class="sync-work-track" role="progressbar" aria-label="${label}" aria-valuemin="0" aria-valuemax="100"${complete||known||pageTotal?` aria-valuenow="${percent}"`:''} aria-valuetext="${esc(value+'；'+scope)}"><span style="width:${percent}%"></span></div><p class="sync-work-scope">${scope}</p></div>`;
     if(!active)return `<section class="sync-feedback sync-terminal" aria-label="本次同步处理范围">${bar}</section>`;
@@ -449,8 +459,8 @@
       main=`<span class="tag ${complete?'tag-lime':''}">${complete?'SYNC COMPLETE':'SYNC PARTIAL'}</span><h3 class="sync-status-title">${esc(title)}</h3><p>${esc(stopText(job.stop_reason))}</p>${syncWork(job)}${syncCounters(job)}<div class="sync-result">前往个人看板查看已保存的战绩。</div>`;
     }
     else if(status==='ready')main=`<p class="sync-ready-note">已收到启动回执 · ${esc(accountName(job.identity))}</p>${syncFeedback(job)}${syncCounters(job)}`;
-    else if(status==='failed'&&job.message==='syncer_update_required')main=`<span class="tag tag-lime">UPDATE REQUIRED</span><h3 class="sync-status-title">先更新，再继续同步。</h3><p>${esc(failureText(job))}</p><div class="launch-notice"><strong>当前版本：${esc(job.client_version||'旧版（未上报）')} · 最低版本：${esc(job.required_version||'0.10.3')}</strong><p>如果同步器已弹出更新确认，请在窗口中允许更新。首次升级旧版：下载后双击安装，会覆盖原来的同步器，无需手动卸载。</p><a class="btn btn-lime" href="/downloads/haidou-setup.exe?v=0.10.3">下载并安装新版 ↗</a></div>`;
-    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${job.message==='invalid_data'?'<p><a class="btn" href="/downloads/haidou-setup.exe?v=0.10.3">下载新版同步器 ↗</a></p>':''}${syncWork(job)}${syncCounters(job)}`;
+    else if(status==='failed'&&job.message==='syncer_update_required')main=`<span class="tag tag-lime">UPDATE REQUIRED</span><h3 class="sync-status-title">先更新，再继续同步。</h3><p>${esc(failureText(job))}</p><div class="launch-notice"><strong>当前版本：${esc(job.client_version||'旧版（未上报）')} · 最低版本：${esc(job.required_version||'0.10.4')}</strong><p>如果同步器已弹出更新确认，请在窗口中允许更新。首次升级旧版：下载后双击安装，会覆盖原来的同步器，无需手动卸载。</p><a class="btn btn-lime" href="/downloads/haidou-setup.exe?v=0.10.4">下载并安装新版 ↗</a></div>`;
+    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${job.message==='invalid_data'&&!supportedSyncerReceipt(job)?'<p><a class="btn" href="/downloads/haidou-setup.exe?v=0.10.4">下载新版同步器 ↗</a></p>':''}${syncWork(job)}${syncCounters(job)}`;
     else if(status==='expired')main=`<span class="tag">SESSION EXPIRED</span><h3 class="sync-status-title">本次同步任务已过期。</h3><p>已保存的战绩会保留。核对游戏客户端后，重新发起同步即可。</p>${syncWork(job)}${syncCounters(job)}`;
     else if(status==='paused')main='<span class="tag">CHECK PAUSED</span><h3 class="sync-status-title">已达到本次网页查询时限。</h3><p>网页已停止轮询。你可以重新查看任务状态；关闭此窗口不会取消同步器正在执行的工作。</p>';
     else if(status==='unavailable')main='<span class="tag">SESSION UNAVAILABLE</span><h3 class="sync-status-title">这条同步任务已无法读取。</h3><p>任务可能已过期或不属于当前登录账号。可以重新发起同步。</p>';

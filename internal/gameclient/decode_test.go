@@ -85,6 +85,53 @@ func TestDecodePageDistinguishesMissingFromZero(t *testing.T) {
 		t.Fatal("incomplete slots must be unknown")
 	}
 }
+
+// A real first-import failed at offset 800 because the source repeated an ID
+// across slots. Preserve all source slots through JSON upload serialization.
+func TestDecodePagePreservesRepeatedAugmentIDsAcrossSlots(t *testing.T) {
+	g := fixtureGame()
+	p := g["participants"].([]any)[0].(map[string]any)
+	p["playerAugment1"], p["playerAugment3"], p["playerAugment6"] = 1234, 1234, 5678
+	items := make([]any, 291)
+	for i := range items {
+		items[i] = json.Number("3089")
+	}
+	p["challenges"] = map[string]any{"legendaryItemUsed": items}
+	page, err := DecodePage(fixturePage(t, g), fixtureIdentity, 2400)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []backend.Augment{{Slot: 1, ID: 1234}, {Slot: 3, ID: 1234}, {Slot: 6, ID: 5678}}
+	encoded, err := json.Marshal(page.Games[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var uploaded backend.MatchUpload
+	if err := json.Unmarshal(encoded, &uploaded); err != nil {
+		t.Fatal(err)
+	}
+	if err := uploaded.Normalize(); err != nil {
+		t.Fatal(err)
+	}
+	got := uploaded.Participants[0].Augments
+	if len(got) != len(want) {
+		t.Fatalf("lost source slots: %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("slot changed: %v", got)
+		}
+	}
+	history := uploaded.Participants[0].Details["challenges"].(map[string]any)["legendaryItemUsed"].([]any)
+	if len(history) != len(items) {
+		t.Fatal("source item usage history was truncated")
+	}
+	for _, item := range history {
+		if item != json.Number("3089") {
+			t.Fatal("source item history changed")
+		}
+	}
+}
 func TestDecodePageRejectsIncompatibleOrMalformedData(t *testing.T) {
 	cases := map[string]func(map[string]any){
 		"queue": func(g map[string]any) { g["queueId"] = 450 }, "mode": func(g map[string]any) { g["gameMode"] = "ARAM" },

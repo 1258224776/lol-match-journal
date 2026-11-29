@@ -18,10 +18,12 @@ func TestSourceDiagnosticKeepsFieldAndRowWithoutSourceValues(t *testing.T) {
 		{"participation", "challenges.killParticipation", func(g map[string]any) {
 			g["participants"].([]any)[0].(map[string]any)["challenges"] = map[string]any{"killParticipation": json.Number("1.1")}
 		}},
-		{"duplicate-augment", "augments", func(g map[string]any) {
+		{"item-history-type", "challenges.legendaryItemUsed", func(g map[string]any) {
+			g["participants"].([]any)[0].(map[string]any)["challenges"] = map[string]any{"legendaryItemUsed": []any{"private-secret-value"}}
+		}},
+		{"invalid-augment", "playerAugment1", func(g map[string]any) {
 			p := g["participants"].([]any)[0].(map[string]any)
-			p["playerAugment1"] = 123
-			p["playerAugment2"] = 123
+			p["playerAugment1"] = -1
 		}},
 		{"duration", "gameDuration", func(g map[string]any) { g["gameDuration"] = 0 }},
 		{"identity", "puuid", func(g map[string]any) {

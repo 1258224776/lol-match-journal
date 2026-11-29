@@ -50,6 +50,12 @@ func normalizationDiagnostic(u backend.MatchUpload, match map[string]any, player
 				field, rule := key, "invalid"
 				if key == "challenges" {
 					if v, ok := source[key].(map[string]any); ok {
+						// Only report code-reviewed nested names, never arbitrary source keys.
+						if stat, present := v["legendaryItemUsed"]; present {
+							if _, err := project(map[string]any{"challenges": map[string]any{"legendaryItemUsed": stat}}); err != nil {
+								field = "challenges.legendaryItemUsed"
+							}
+						}
 						if n, ok := v["killParticipation"].(json.Number); ok {
 							f, e := n.Float64()
 							if e != nil || f < 0 || f > 1 {
@@ -83,12 +89,12 @@ func normalizationDiagnostic(u backend.MatchUpload, match map[string]any, player
 			return &SourceError{Field: "puuid", Rule: "identity"}
 		}
 		seen[p.PUUID] = true
-		ids := map[int]bool{}
+		slots := map[int]bool{}
 		for _, a := range p.Augments {
-			if ids[a.ID] {
+			if slots[a.Slot] {
 				return &SourceError{Field: "augments", Rule: "duplicate"}
 			}
-			ids[a.ID] = true
+			slots[a.Slot] = true
 		}
 	}
 	if !seen[u.CollectorPUUID] {

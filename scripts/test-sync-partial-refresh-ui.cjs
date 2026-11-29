@@ -25,7 +25,7 @@ const updateRequired = process.env.TEST_SYNC_UPDATE === '1';
         else if(name.endsWith('/insights'))data={games:saved,companions:[],highlights:{},records:{longest:[],damage:[],taken:[]},heroes:[],unknown_team_games:0};
         else if(name.endsWith('/sync/tickets')){tickets++;data={sync_id:'job1',ticket:'synthetic-ticket',expires_in:60};}
         else if(name.endsWith('/sync/job1')){
-          polls++;data={id:'job1',version:polls+2,state:status,message:status==='failed'?(updateRequired?'syncer_update_required':'invalid_data'):'',client_version:'0.10.2',required_version:'0.10.3',account_id:account.id,identity:account,binding_status:'bound_here',
+          polls++;data={id:'job1',version:polls+2,state:status,message:status==='failed'?(updateRequired?'syncer_update_required':'invalid_data'):'',client_version:updateRequired?'0.10.2':'0.10.4',required_version:'0.10.4',account_id:account.id,identity:account,binding_status:'bound_here',
             started_at_ms:start,progress_at_ms:start,expires_at:new Date(start+4*60*60*1000).toISOString(),scanned:600,uploaded:saved,skipped:258,pages:3,
             work:{estimated_total:987,covered:600,page_total:200,page_done:200,estimate_kind:'source_boundary'}};
         }else return route.fulfill({status:404,json:{error:'fixture'}});
@@ -56,14 +56,16 @@ const updateRequired = process.env.TEST_SYNC_UPDATE === '1';
     if(updateRequired){
       assert.equal(await page.locator('#syncTitle').innerText(),'请更新同步器');
       assert.match(content,/UPDATE REQUIRED/);
-      assert.match(content,/当前版本：0.10.2 · 最低版本：0.10.3/);
+      assert.match(content,/当前版本：0.10.2 · 最低版本：0.10.4/);
       assert.match(content,/双击安装，会覆盖原来的同步器/);
       assert.doesNotMatch(content,/游戏数据未通过校验|等待读取|SYNC COMPLETE/);
       assert.equal(await page.locator('#syncDialog [role="progressbar"]').count(),0);
-      assert.match(await page.locator('#syncDialog a').first().getAttribute('href'),/^\/downloads\/haidou-setup\.exe\?v=0\.10\.3$/);
+      assert.match(await page.locator('#syncDialog a').first().getAttribute('href'),/^\/downloads\/haidou-setup\.exe\?v=0\.10\.4$/);
     }else{
       assert.equal(await page.locator('#syncTitle').innerText(),'本次同步失败');
       assert.match(content,/本次同步未完成/);
+      assert.match(content,/同步器版本已通过检查/);
+      assert.doesNotMatch(content,/请更新 Windows|下载新版同步器/);
       assert.match(content,/已确认保存\s*342/);
       assert.match(content,/已存在 \/ 跳过\s*258/);
       assert.doesNotMatch(content,/SYNC COMPLETE|本次同步完成|100%/);

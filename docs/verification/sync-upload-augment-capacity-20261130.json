@@ -1,0 +1,864 @@
+{
+  "date": "2026-11-30",
+  "server_version": "0.24",
+  "syncer_minimum_version": "0.10.4",
+  "synthetic_only": true,
+  "production_database_access": false,
+  "profile": {
+    "postgres_mib": 768,
+    "backend_mib": 256,
+    "backend_gomemlimit_mib": 192,
+    "host_ram_mib": 3723,
+    "backend_gomaxprocs": null,
+    "backend_cpus": 2,
+    "postgres_cpus": 2,
+    "runner_mib": 256,
+    "runner_cpus": 1
+  },
+  "hashes": {
+    "server": "3a9c6dce70173f66f3439530460773d7b69f2056ffd14e4087738b0e733d4a97",
+    "backend.test": "844a61185bb37c67fb30b4d7fb735564a0fe8b7543690c5693931c66d2d30c52",
+    "haidou-setup.exe": "62899f000e31d43b34ca829b455621743539d0e804b5bd26a5b37be96116147c"
+  },
+  "baseline": {
+    "final-smoke": {
+      "exit_code": 0,
+      "seconds": 2.2214579582214355
+    },
+    "final-redis-version-gate": {
+      "exit_code": 0,
+      "seconds": 1.9194238185882568
+    }
+  },
+  "finished": true,
+  "containers_after": {
+    "haidou-augment-capacity-20261130-backend-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    },
+    "haidou-augment-capacity-20261130-nginx-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    },
+    "haidou-augment-capacity-20261130-redis-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    },
+    "haidou-augment-capacity-20261130-postgres-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    }
+  },
+  "all_requested_rounds_passed": true,
+  "regressions": {
+    "exit_code": 0,
+    "seconds": 1.0150420665740967,
+    "production_ready": 200,
+    "database": "lol_verify_augment_final",
+    "top_level_passes": [
+      "--- PASS: TestAugmentSlotMigrationPreservesRowsAndSlotKey (0.14s)",
+      "--- PASS: TestRepeatedAugmentSlotsRoundTripAndSampleCounts (0.18s)",
+      "--- PASS: TestSettlementNumericArraysPreserve291AndLargerSourceValues (0.02s)",
+      "--- PASS: TestSparseDetailsBudgetIncludesNullableCompletion (0.02s)",
+      "--- PASS: TestSparseDetailsByteBudgetIncludesNullableCompletion (0.04s)",
+      "--- PASS: TestSettlementLargeArraysRetainGlobalDetailBudgets (0.01s)",
+      "--- PASS: TestOfflineStatsCountsDistinctAugmentHolders (0.03s)"
+    ],
+    "failure_lines": []
+  },
+  "migration": {
+    "before": {
+      "matches": 40000,
+      "participants": 400000,
+      "augments": 1600000,
+      "old_unique_constraint": 1
+    },
+    "after": {
+      "matches": 40000,
+      "participants": 400000,
+      "augments": 1600000,
+      "old_unique_constraint": 0
+    }
+  },
+  "rounds": [
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "final-edges-1x10",
+      "uploaders": 1,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 10,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 0.320902432,
+      "jobs_completed": 1,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 320.85,
+        "p95": 320.85,
+        "p99": 320.85,
+        "max": 320.85
+      },
+      "http_attempts": 12,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 11,
+        "201": 1
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 267.19,
+          "p95": 267.19,
+          "p99": 267.19,
+          "max": 267.19
+        },
+        "claim": {
+          "p50": 1.19,
+          "p95": 1.19,
+          "p99": 1.19,
+          "max": 1.19
+        },
+        "collection": {
+          "p50": 5.66,
+          "p95": 5.66,
+          "p99": 5.66,
+          "max": 5.66
+        },
+        "complete": {
+          "p50": 2.11,
+          "p95": 2.11,
+          "p99": 2.11,
+          "max": 2.11
+        },
+        "diff": {
+          "p50": 5.9,
+          "p95": 5.9,
+          "p99": 5.9,
+          "max": 5.9
+        },
+        "friends": {
+          "p50": 22.92,
+          "p95": 22.92,
+          "p99": 22.92,
+          "max": 22.92
+        },
+        "identity": {
+          "p50": 1.57,
+          "p95": 1.57,
+          "p99": 1.57,
+          "max": 1.57
+        },
+        "phase": {
+          "p50": 1.76,
+          "p95": 1.76,
+          "p99": 1.76,
+          "max": 1.76
+        },
+        "progress": {
+          "p50": 1.82,
+          "p95": 1.82,
+          "p99": 1.82,
+          "max": 1.82
+        },
+        "receipt": {
+          "p50": 0.97,
+          "p95": 0.97,
+          "p99": 0.97,
+          "max": 0.97
+        },
+        "ticket": {
+          "p50": 3.22,
+          "p95": 3.22,
+          "p99": 3.22,
+          "max": 3.22
+        },
+        "verify_diff": {
+          "p50": 2.06,
+          "p95": 2.06,
+          "p99": 2.06,
+          "max": 2.06
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 10,
+      "database_matches": 10,
+      "database_participants": 100,
+      "database_augments": 400,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "expected_historical_edge_matches": 1,
+      "database_repeated_augment_holders": 1,
+      "database_291_item_arrays": 1,
+      "production_health_checks": 1,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "backend-1": {
+          "memory_mib": 18.11,
+          "cpu_percent": 0
+        },
+        "nginx-1": {
+          "memory_mib": 2.57,
+          "cpu_percent": 0
+        },
+        "redis-1": {
+          "memory_mib": 3.762,
+          "cpu_percent": 0.38
+        },
+        "postgres-1": {
+          "memory_mib": 552.6,
+          "cpu_percent": 2.48
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "final-concurrent-10x800",
+      "uploaders": 10,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 800,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 138.487007451,
+      "jobs_completed": 10,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 138319.24,
+        "p95": 138486.74,
+        "p99": 138486.74,
+        "max": 138486.74
+      },
+      "http_attempts": 2235,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 2225,
+        "201": 10
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 1618.26,
+          "p95": 1991.73,
+          "p99": 2365.59,
+          "max": 2613.55
+        },
+        "claim": {
+          "p50": 10.35,
+          "p95": 18.49,
+          "p99": 18.49,
+          "max": 18.49
+        },
+        "collection": {
+          "p50": 28.36,
+          "p95": 56.66,
+          "p99": 56.66,
+          "max": 56.66
+        },
+        "complete": {
+          "p50": 10.3,
+          "p95": 30.02,
+          "p99": 30.02,
+          "max": 30.02
+        },
+        "diff": {
+          "p50": 81.99,
+          "p95": 187.77,
+          "p99": 257.57,
+          "max": 257.57
+        },
+        "friends": {
+          "p50": 73.95,
+          "p95": 104.92,
+          "p99": 104.92,
+          "max": 104.92
+        },
+        "identity": {
+          "p50": 14.63,
+          "p95": 26.02,
+          "p99": 26.02,
+          "max": 26.02
+        },
+        "phase": {
+          "p50": 87.66,
+          "p95": 199.5,
+          "p99": 252.12,
+          "max": 358.19
+        },
+        "progress": {
+          "p50": 95.2,
+          "p95": 195.94,
+          "p99": 295.53,
+          "max": 295.53
+        },
+        "receipt": {
+          "p50": 1.85,
+          "p95": 8.83,
+          "p99": 8.83,
+          "max": 8.83
+        },
+        "status_poll": {
+          "p50": 51.74,
+          "p95": 142.63,
+          "p99": 175.74,
+          "max": 218.57
+        },
+        "ticket": {
+          "p50": 17.17,
+          "p95": 47.81,
+          "p99": 47.81,
+          "max": 47.81
+        },
+        "verify_diff": {
+          "p50": 34.23,
+          "p95": 140.06,
+          "p99": 202.97,
+          "max": 202.97
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 8000,
+      "database_matches": 8000,
+      "database_participants": 80000,
+      "database_augments": 320000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "expected_historical_edge_matches": 800,
+      "database_repeated_augment_holders": 800,
+      "database_291_item_arrays": 800,
+      "production_health_checks": 28,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "backend-1": {
+          "memory_mib": 69.58,
+          "cpu_percent": 106
+        },
+        "nginx-1": {
+          "memory_mib": 3.602,
+          "cpu_percent": 0.87
+        },
+        "redis-1": {
+          "memory_mib": 3.824,
+          "cpu_percent": 1.66
+        },
+        "postgres-1": {
+          "memory_mib": 702.6,
+          "cpu_percent": 92.63
+        },
+        "runner": {
+          "memory_mib": 47.58,
+          "cpu_percent": 31.87
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "final-concurrent-10x2000",
+      "uploaders": 10,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 2000,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 342.429162215,
+      "jobs_completed": 10,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 342162.9,
+        "p95": 342428.37,
+        "p99": 342428.37,
+        "max": 342428.37
+      },
+      "http_attempts": 5445,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 5435,
+        "201": 10
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 1615.08,
+          "p95": 1977.92,
+          "p99": 2299.2,
+          "max": 2902.93
+        },
+        "claim": {
+          "p50": 6.06,
+          "p95": 8.38,
+          "p99": 8.38,
+          "max": 8.38
+        },
+        "collection": {
+          "p50": 32.43,
+          "p95": 49.78,
+          "p99": 49.78,
+          "max": 49.78
+        },
+        "complete": {
+          "p50": 4.93,
+          "p95": 74.72,
+          "p99": 74.72,
+          "max": 74.72
+        },
+        "diff": {
+          "p50": 70.49,
+          "p95": 161.22,
+          "p99": 238.65,
+          "max": 356.66
+        },
+        "friends": {
+          "p50": 63.84,
+          "p95": 105.65,
+          "p99": 105.65,
+          "max": 105.65
+        },
+        "identity": {
+          "p50": 10.47,
+          "p95": 14.22,
+          "p99": 14.22,
+          "max": 14.22
+        },
+        "phase": {
+          "p50": 82.48,
+          "p95": 191.98,
+          "p99": 245.29,
+          "max": 370.53
+        },
+        "progress": {
+          "p50": 80.89,
+          "p95": 191.02,
+          "p99": 250.8,
+          "max": 261.87
+        },
+        "receipt": {
+          "p50": 1.76,
+          "p95": 10.52,
+          "p99": 10.52,
+          "max": 10.52
+        },
+        "status_poll": {
+          "p50": 59.01,
+          "p95": 153.85,
+          "p99": 219.05,
+          "max": 315.81
+        },
+        "ticket": {
+          "p50": 10.21,
+          "p95": 12.94,
+          "p99": 12.94,
+          "max": 12.94
+        },
+        "verify_diff": {
+          "p50": 43.7,
+          "p95": 150.74,
+          "p99": 172.88,
+          "max": 258.66
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 20000,
+      "database_matches": 20000,
+      "database_participants": 200000,
+      "database_augments": 800000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "expected_historical_edge_matches": 2000,
+      "database_repeated_augment_holders": 2000,
+      "database_291_item_arrays": 2000,
+      "production_health_checks": 76,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "backend-1": {
+          "memory_mib": 70.47,
+          "cpu_percent": 109.56
+        },
+        "nginx-1": {
+          "memory_mib": 3.652,
+          "cpu_percent": 1.28
+        },
+        "redis-1": {
+          "memory_mib": 3.855,
+          "cpu_percent": 1.76
+        },
+        "postgres-1": {
+          "memory_mib": 743.2,
+          "cpu_percent": 120.69
+        },
+        "runner": {
+          "memory_mib": 45.71,
+          "cpu_percent": 27.63
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "final-incremental-100x5-browse100",
+      "uploaders": 100,
+      "browsers": 100,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 5,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 21.36944376,
+      "jobs_completed": 100,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 15336.41,
+        "p95": 20807.57,
+        "p99": 20842.44,
+        "max": 20901.44
+      },
+      "http_attempts": 2944,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 2844,
+        "201": 100
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 9988.92,
+          "p95": 15004.01,
+          "p99": 15929.84,
+          "max": 16687.74
+        },
+        "browse": {
+          "p50": 827.85,
+          "p95": 2105.69,
+          "p99": 2925.77,
+          "max": 5321.55
+        },
+        "claim": {
+          "p50": 93.85,
+          "p95": 102.38,
+          "p99": 104.46,
+          "max": 104.77
+        },
+        "collection": {
+          "p50": 1047.97,
+          "p95": 1280.79,
+          "p99": 1429.79,
+          "max": 1438.14
+        },
+        "complete": {
+          "p50": 434.04,
+          "p95": 920.84,
+          "p99": 980.5,
+          "max": 1214.31
+        },
+        "diff": {
+          "p50": 1061.44,
+          "p95": 1712.67,
+          "p99": 1853.38,
+          "max": 2103.13
+        },
+        "friends": {
+          "p50": 774.42,
+          "p95": 1181.04,
+          "p99": 1215.08,
+          "max": 1354.1
+        },
+        "identity": {
+          "p50": 153.79,
+          "p95": 251.8,
+          "p99": 260.33,
+          "max": 264.9
+        },
+        "phase": {
+          "p50": 683.05,
+          "p95": 1123.86,
+          "p99": 1193.45,
+          "max": 1195.59
+        },
+        "progress": {
+          "p50": 359.64,
+          "p95": 1320.63,
+          "p99": 1383.95,
+          "max": 1420.33
+        },
+        "receipt": {
+          "p50": 173.59,
+          "p95": 346.98,
+          "p99": 464.62,
+          "max": 465.37
+        },
+        "status_poll": {
+          "p50": 494.91,
+          "p95": 1306.24,
+          "p99": 1551.63,
+          "max": 2385.67
+        },
+        "ticket": {
+          "p50": 83.62,
+          "p95": 108.52,
+          "p99": 110.39,
+          "max": 110.96
+        },
+        "verify_diff": {
+          "p50": 624.12,
+          "p95": 1343.91,
+          "p99": 1374.62,
+          "max": 1381.37
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 500,
+      "database_matches": 500,
+      "database_participants": 5000,
+      "database_augments": 20000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "expected_historical_edge_matches": 100,
+      "database_repeated_augment_holders": 100,
+      "database_291_item_arrays": 100,
+      "production_health_checks": 5,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "backend-1": {
+          "memory_mib": 56.17,
+          "cpu_percent": 78.59
+        },
+        "nginx-1": {
+          "memory_mib": 7.832,
+          "cpu_percent": 4.02
+        },
+        "redis-1": {
+          "memory_mib": 4.242,
+          "cpu_percent": 2.79
+        },
+        "postgres-1": {
+          "memory_mib": 567.5,
+          "cpu_percent": 141.91
+        },
+        "runner": {
+          "memory_mib": 255.8,
+          "cpu_percent": 38.4
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "final-party5-duplicate",
+      "uploaders": 5,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 50,
+      "page_size": 100,
+      "party_size": 5,
+      "arrival_spread_seconds": 0,
+      "seconds": 6.552498683,
+      "jobs_completed": 5,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 6295.36,
+        "p95": 6551.86,
+        "p99": 6551.86,
+        "max": 6551.86
+      },
+      "http_attempts": 102,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 97,
+        "201": 5
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 1207.12,
+          "p95": 1592.67,
+          "p99": 1738.85,
+          "max": 1738.85
+        },
+        "claim": {
+          "p50": 3.13,
+          "p95": 3.23,
+          "p99": 3.23,
+          "max": 3.23
+        },
+        "collection": {
+          "p50": 8.15,
+          "p95": 14.08,
+          "p99": 14.08,
+          "max": 14.08
+        },
+        "complete": {
+          "p50": 6.21,
+          "p95": 10.05,
+          "p99": 10.05,
+          "max": 10.05
+        },
+        "diff": {
+          "p50": 18.27,
+          "p95": 63.71,
+          "p99": 63.71,
+          "max": 63.71
+        },
+        "friends": {
+          "p50": 48.84,
+          "p95": 53.92,
+          "p99": 53.92,
+          "max": 53.92
+        },
+        "identity": {
+          "p50": 5.14,
+          "p95": 8.05,
+          "p99": 8.05,
+          "max": 8.05
+        },
+        "phase": {
+          "p50": 18.45,
+          "p95": 144.95,
+          "p99": 144.95,
+          "max": 144.95
+        },
+        "progress": {
+          "p50": 8.34,
+          "p95": 86.37,
+          "p99": 86.37,
+          "max": 86.37
+        },
+        "receipt": {
+          "p50": 2.48,
+          "p95": 7.25,
+          "p99": 7.25,
+          "max": 7.25
+        },
+        "status_poll": {
+          "p50": 33.85,
+          "p95": 76.98,
+          "p99": 76.98,
+          "max": 76.98
+        },
+        "ticket": {
+          "p50": 5.42,
+          "p95": 6.36,
+          "p99": 6.36,
+          "max": 6.36
+        },
+        "verify_diff": {
+          "p50": 7.05,
+          "p95": 30.89,
+          "p99": 30.89,
+          "max": 30.89
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 50,
+      "database_matches": 50,
+      "database_participants": 500,
+      "database_augments": 2000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "expected_historical_edge_matches": 5,
+      "database_repeated_augment_holders": 5,
+      "database_291_item_arrays": 5,
+      "production_health_checks": 2,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "backend-1": {
+          "memory_mib": 61.8,
+          "cpu_percent": 149.87
+        },
+        "nginx-1": {
+          "memory_mib": 3.5,
+          "cpu_percent": 0.61
+        },
+        "redis-1": {
+          "memory_mib": 4.219,
+          "cpu_percent": 1.14
+        },
+        "postgres-1": {
+          "memory_mib": 331.4,
+          "cpu_percent": 30.1
+        },
+        "runner": {
+          "memory_mib": 20.79,
+          "cpu_percent": 7.76
+        }
+      }
+    }
+  ],
+  "totals": {
+    "jobs_completed": 126,
+    "unique_matches": 28560,
+    "participants": 285600,
+    "augment_slots": 1142400,
+    "repeated_augment_holders": 2906,
+    "full_291_item_arrays": 2906,
+    "production_health_samples": 112,
+    "http_attempts": 10738,
+    "http_errors": 0,
+    "retries": 0
+  },
+  "fixture": {
+    "seed_users": 200,
+    "seed_matches": 40000,
+    "seed_participants": 400000,
+    "seed_augment_slots": 1600000,
+    "prior_intermediate_load_matches_retained": 8000,
+    "synthetic_payload_only": true,
+    "history_edge_frequency": "First participant in each tenth raw game ID has a repeated augment ID in separate slots and a 291-number legendaryItemUsed array.",
+    "verification": "Every round queries only its own game ID range; compares all 291 array values and order in PostgreSQL, counts repeated-slot holders, verifies ten complete participants and forty augment slots per game, and checks no remaining diff items."
+  },
+  "limitations": [
+    "Cloud HTTP tests use synthetic fixtures and exclude the public Internet and League/SGP fetch latency.",
+    "Backfill rounds have no additional browser clients; the 100-user incremental round includes 100 browsing clients.",
+    "HTTP pages contain 100 IDs and batches at most ten matches. Native history page size is 200.",
+    "Job seconds exclude post-upload database validation. The 10x2000 controller total was 389.189 seconds, including final validation and monitoring.",
+    "This isolated database retained earlier intermediate load data; version-to-version timings are not a controlled benchmark.",
+    "Resource peaks are sampled. GOMAXPROCS was not explicitly configured; the backend container CPU quota was two cores.",
+    "Native full-history parsing and direct canonical installation are recorded separately in native-history-compatibility-20261130.json; interactive update confirmation was not exercised."
+  ],
+  "cleanup": {
+    "status": "complete",
+    "remaining_test_containers": 0,
+    "test_volume_exists": false,
+    "test_network_exists": false,
+    "production_ready_after": 200,
+    "scope": "Only haidou-augment-capacity-20261130 disposable-labelled containers, volume and networks; reports and verified image retained."
+  }
+}

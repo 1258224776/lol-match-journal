@@ -25,7 +25,7 @@ func SafeSourceField(field string) bool {
 		return true
 	}
 	switch field {
-	case "gameId", "participants", "puuid", "items", "augments", "games", "record", "source_json", "challenges.killParticipation":
+	case "gameId", "participants", "puuid", "items", "augments", "games", "record", "source_json", "challenges.killParticipation", "challenges.legendaryItemUsed":
 		return true
 	}
 	return false

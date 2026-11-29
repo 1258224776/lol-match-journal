@@ -1,0 +1,53 @@
+{
+  "date": "2026-11-30",
+  "scope": "Authorized read-only current-client history validation; no upload, account mutation, checkpoint writes, credentials or raw records retained.",
+  "initial_installed_version": "0.10.3",
+  "initial_installed_sha256": "0fe69c28fef7607af192d74ab14383d15aca74f3012cc42aa14e4994bbe21cdb",
+  "protocol_owner_and_canonical_command_verified": true,
+  "initial_checkpoint_files": 3,
+  "initial_checkpoint_bytes": 903,
+  "baseline_with_augment_fix_only": {
+    "status": "stopped_on_error",
+    "successful_games": 900,
+    "successful_participants": 9000,
+    "failure_page_start": 900,
+    "failure_row": 76,
+    "reviewed_field": "challenges.legendaryItemUsed",
+    "element_type": "json.Number",
+    "array_length": 291,
+    "single_field_encoded_bytes": 2151,
+    "controlled_memory_prefix_256_accepted": true,
+    "original_291_rejected": true
+  },
+  "final_source_read_only_probe": {
+    "status": "completed_read_only",
+    "pages": 10,
+    "raw_rows": 987,
+    "games": 987,
+    "participants": 9870,
+    "augment_slots": 37263,
+    "repeated_augment_holders": 1,
+    "missing_details": 0,
+    "reached_end": true,
+    "duration_ms": 8014
+  },
+  "native_installation": {
+    "status": "passed_direct_atomic_installation",
+    "version": "0.10.4",
+    "sha256": "62899f000e31d43b34ca829b455621743539d0e804b5bd26a5b37be96116147c",
+    "bytes": 10893824,
+    "method": "Authorized temporary Go test overlay called the actual winapp.replaceUpdate on the existing canonical installation after manifest size/digest, protocol ownership and instance-lock checks.",
+    "checkpoint_files_preserved": 3,
+    "all_initial_checkpoint_hashes_unchanged": true,
+    "protocol_owner_and_command_unchanged": true,
+    "canonical_directory_executable_count": 1,
+    "generated_update_stage_executable_count": 0,
+    "downloads_directory_modified": false,
+    "league_account_modified": false,
+    "interactive_browser_to_native_update": "Not exercised: designated Computer Use transport was unavailable. No browser or Windows security settings changed."
+  },
+  "limitations": [
+    "This is the current local client's complete history, not a direct retest on the friend's computer.",
+    "Read-only parsing does not prove cloud upload or browser-to-native update confirmation."
+  ]
+}

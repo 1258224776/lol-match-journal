@@ -19,7 +19,7 @@ import (
 
 // This is a build-time destination, never accepted from a protocol URL.
 var siteURL = "http://127.0.0.1:18080"
-var version = "0.10.3"
+var version = "0.10.4"
 
 func main() {
 	args := os.Args[1:]
