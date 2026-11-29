@@ -103,7 +103,7 @@ func capacitySyncStart(t *testing.T, base string, u capacityUser, client int, un
 	if err := json.Unmarshal(r.Body, &ticket); err != nil {
 		t.Fatal(err)
 	}
-	claim := map[string]string{"ticket": ticket.Ticket}
+	claim := map[string]string{"ticket": ticket.Ticket, "client_version": MinimumSyncerVersion}
 	r = capacityRequest(base, nil, "/api/v2/sync/claim", claim, "", "", client)
 	capacityExpect(t, r, 200, "claim")
 	var claimed struct {

@@ -26,7 +26,8 @@
     "/ui/members.css",
     "/ui/site-support.css",
     "/ui/site-navigation.css",
-    "/ui/arcade-ui.css"
+    "/ui/arcade-ui.css",
+    "/ui/account-menu.css"
   ],
   "js": [
     "/ui/icons.js",
@@ -58,6 +59,7 @@
     "/ui/member-ranks.js",
     "/ui/site-support.js",
     "/ui/site-navigation.js",
+    "/ui/account-menu.js",
     "/ui/arcade-ui.js",
     "/ui/page-performance.js"
   ]

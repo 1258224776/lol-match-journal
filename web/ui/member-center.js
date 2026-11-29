@@ -10,7 +10,7 @@
   let generation=0,tab='profile',target=null,avatarData=null,clearAvatar=false;
   const shell=()=>'<section id="memberCenter" class="member-center"></section>';
   function invalidate(){generation++;target=null;avatarData=null;clearAvatar=false;}
-  function mount(el){target=el;render();}
+  function mount(el,selectedTab){if(['profile','games','security'].includes(selectedTab))tab=selectedTab;target=el;render();}
   function render(){
    const el=target,u=getUser();if(!el?.isConnected)return;
    const token=++generation,session=sessionGeneration(),current=()=>token===generation&&session===sessionGeneration()&&el.isConnected;
@@ -64,6 +64,6 @@
     finally{payload.avatar_png='';}
    };
   }
-  return {shell,mount,invalidate,render,refreshGames(){if(tab==='games')render();}};
+  return {shell,mount,invalidate,render,selectTab(next){if(['profile','games','security'].includes(next)&&tab!==next){tab=next;render();}},refreshGames(){if(tab==='games')render();}};
  }};
 })();

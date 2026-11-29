@@ -274,7 +274,7 @@ func TestCapacityUploadBurst(t *testing.T) {
 				return
 			}
 			j.Stage = "claim"
-			r = request("claim", nil, "/api/v2/sync/claim", map[string]string{"ticket": ticket.Ticket}, "", client, 200, false)
+			r = request("claim", nil, "/api/v2/sync/claim", map[string]string{"ticket": ticket.Ticket, "client_version": MinimumSyncerVersion}, "", client, 200, false)
 			if !good(r, 200) {
 				return
 			}

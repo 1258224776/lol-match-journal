@@ -48,6 +48,8 @@ func (e *APIError) FailureCode() string {
 		return e.code
 	}
 	switch e.Status {
+	case http.StatusUpgradeRequired:
+		return "syncer_update_required"
 	case 400, 413, 415, 422:
 		return "invalid_data"
 	case 401, 403, 410:
@@ -64,7 +66,7 @@ func (e *APIError) FailureCode() string {
 }
 
 func (e *APIError) Error() string {
-	message := map[string]string{"invalid_data": "同步数据未通过校验，请更新同步器后重试", "identity_changed": "当前游戏账号与同步任务不一致，请核对账号后重新发起", "auth_expired": "同步授权已失效，请回网页重新登录并发起同步", "conflict": "同步状态或数据冲突，请回网页核对任务", "rate_limited": "网站要求降低请求频率，请稍后重试", "server_busy": "网站暂时无法处理请求，请稍后继续同步"}[e.FailureCode()]
+	message := map[string]string{"syncer_update_required": "同步器版本过旧，请更新同步器后再发起同步", "invalid_data": "同步数据未通过校验，请更新同步器后重试", "identity_changed": "当前游戏账号与同步任务不一致，请核对账号后重新发起", "auth_expired": "同步授权已失效，请回网页重新登录并发起同步", "conflict": "同步状态或数据冲突，请回网页核对任务", "rate_limited": "网站要求降低请求频率，请稍后重试", "server_busy": "网站暂时无法处理请求，请稍后继续同步"}[e.FailureCode()]
 	if message == "" {
 		message = "无法完成网站请求，请检查网络后重试"
 	}
@@ -317,6 +319,12 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 	return errors.New("网站请求失败")
 }
 func (c *Cloud) Claim(ctx context.Context, ticket string) (backend.SyncJob, error) {
+	return c.ClaimVersion(ctx, ticket, "")
+}
+
+// ClaimVersion reports the actual compiled release. Claim deliberately leaves
+// it unknown, so an old caller cannot silently claim compatibility.
+func (c *Cloud) ClaimVersion(ctx context.Context, ticket, version string) (backend.SyncJob, error) {
 	var v struct {
 		Token string          `json:"sync_token"`
 		Job   backend.SyncJob `json:"job"`
@@ -324,7 +332,7 @@ func (c *Cloud) Claim(ctx context.Context, ticket string) (backend.SyncJob, erro
 	if !ticketRE.MatchString(ticket) {
 		return v.Job, errors.New("同步票据格式无效")
 	}
-	e := c.request(ctx, "POST", "/sync/claim", map[string]string{"ticket": ticket}, &v, false)
+	e := c.request(ctx, "POST", "/sync/claim", map[string]string{"ticket": ticket, "client_version": version}, &v, false)
 	if e != nil {
 		return v.Job, e
 	}
@@ -415,6 +423,19 @@ func (c *Cloud) Complete(ctx context.Context, reason string) error {
 	return e
 }
 func (c *Cloud) Fail(ctx context.Context, code string) error {
+	return c.FailWithDetail(ctx, code, nil)
+}
+
+// FailWithDetail only sends reviewed diagnostic metadata. Callers retaining an
+// original failure must use Fail if their optional detail fails validation.
+func (c *Cloud) FailWithDetail(ctx context.Context, code string, detail *backend.SyncFailureDetail) error {
+	if err := detail.Validate(); err != nil {
+		return err
+	}
 	c.stopFeedback()
-	return c.request(ctx, "POST", "/sync/fail", map[string]string{"message": code}, nil, false)
+	body := struct {
+		Message       string                     `json:"message"`
+		FailureDetail *backend.SyncFailureDetail `json:"failure_detail,omitempty"`
+	}{Message: code, FailureDetail: detail}
+	return c.request(ctx, "POST", "/sync/fail", body, nil, false)
 }

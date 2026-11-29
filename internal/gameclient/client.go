@@ -114,6 +114,10 @@ func (c *Client) Page(ctx context.Context, expected backend.Identity, start, cou
 		}
 		if requestErr == nil {
 			page, err := DecodePage(raw, expected, queue)
+			var source *SourceError
+			if errors.As(err, &source) {
+				source.PageStart = start
+			}
 			if ctx.Err() != nil {
 				return Page{}, ctx.Err()
 			}

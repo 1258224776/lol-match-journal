@@ -278,7 +278,7 @@ func TestV2PasswordDatabaseAndRedisIntegration(t *testing.T) {
 	if err := json.Unmarshal(issued.Body.Bytes(), &freshTicket); err != nil {
 		t.Fatal(err)
 	}
-	claimed := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"`+freshTicket.Ticket+`"}`, "", "", "")
+	claimed := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"`+freshTicket.Ticket+`","client_version":"`+MinimumSyncerVersion+`"}`, "", "", "")
 	if claimed.Code != 200 || strings.Contains(claimed.Body.String(), "auth_version") {
 		t.Fatal("fresh ticket claim", claimed.Code, claimed.Body)
 	}

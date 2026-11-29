@@ -3,7 +3,9 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:'C:/Users/admin/AppData/Local/ms-playwright/chromium-1217/chrome-win64/chrome.exe'});
  try{
-  const page=await browser.newPage({viewport:{width:1440,height:1024}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const page=await browser.newPage({viewport:{width:1440,height:1024},reducedMotion:'reduce'}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const noticeVersion=JSON.parse(fs.readFileSync(path.join(root,'web/ui/site-updates.json'),'utf8')).version;
+  await page.addInitScript(version=>localStorage.setItem('haidou.notice.'+version+'.1234567890abcdef1234567890abcdef','hidden'),noticeVersion);
   let user={id:'1234567890abcdef1234567890abcdef',username:'fixture_login',nickname:'开黑测试员',avatar_version:'',is_admin:true,email_verified:false},authenticated=true,scenario='one',avatar=null,saveFail=false;
   const calls=[];
   await page.route(base+'/**',async route=>{
@@ -53,7 +55,7 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
   scenario='many';await page.locator('[data-rank-refresh]').click();await page.waitForFunction(()=>document.querySelectorAll('.member-rank-row').length===8);await page.screenshot({path:path.join(root,'output/playwright/member-ranks-desktop.png'),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(root,'output/playwright/member-ranks-mobile.png'),fullPage:true});
   scenario='zero';await page.locator('[data-rank-refresh]').click();await page.locator('.rank-empty-callout').waitFor();assert.equal(await page.locator('.member-rank-row').count(),0);assert.match(await page.locator('.rank-own-card').innerText(),/再记录 5 场/);
-  await page.locator('#sessionButton').click();await page.locator('[data-member-tab=profile]').click();await page.locator('.member-profile-form').waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(root,'output/playwright/member-center-mobile.png'),fullPage:true});
+  await page.locator('#sessionButton').click();await page.locator('#accountMenu [data-account-menu-action=profile]').click();await page.locator('.member-profile-form').waitFor();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(root,'output/playwright/member-center-mobile.png'),fullPage:true});
   await page.locator('[data-clear-avatar]').click();await page.locator('.member-profile-form [type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#sessionButton img'));assert.equal(avatar,null);
   await page.locator('[data-member-tab=security]').click();await page.locator('[data-member-revoke]').click();await page.locator('[data-member-revoke]').click();await page.locator('#authDialog[open]').waitFor();assert.equal(await page.locator('#sessionButton').innerText(),'账号登录');assert.equal(await page.locator('.member-security').count(),0);assert.deepEqual(errors,[]);
   console.log('PASS: profile save/escaping, avatar persistence/clear, error state, shared security, 0/1/2/8 real members, ties, scopes, mobile width and logout cleanup; '+calls.length+' profile writes');

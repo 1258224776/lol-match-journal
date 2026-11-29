@@ -7,25 +7,49 @@ import (
 	"path/filepath"
 	"time"
 
+	"lol.local/arena/internal/backend"
+	"lol.local/arena/internal/gameclient"
 	"lol.local/arena/internal/syncer"
 )
 
 var launchStage = "start"
 
-// Only fixed stage names and HTTP status codes are retained. Never store a URI,
-// ticket, token, source response, account identity, or arbitrary error text.
-func launchDiagnostic(stage string, err error) {
-	launchStage = stage
-	entry := struct {
-		At         time.Time `json:"at"`
-		Stage      string    `json:"stage"`
-		Failed     bool      `json:"failed"`
-		HTTPStatus int       `json:"http_status,omitempty"`
-	}{At: time.Now().UTC(), Stage: stage, Failed: err != nil}
-	var api *syncer.APIError
-	if errors.As(err, &api) {
-		entry.HTTPStatus = api.Status
+// failureDetail retains only validated metadata from typed errors. Wrappers,
+// source values and raw error text never become diagnostics, including locally.
+func failureDetail(stage string, err error) *backend.SyncFailureDetail {
+	detail := &backend.SyncFailureDetail{Stage: stage}
+	if detail.Validate() != nil {
+		detail.Stage = "start"
 	}
+	detail.SyncerVersion = version
+	if detail.Validate() != nil {
+		detail.SyncerVersion = ""
+	}
+	var source *gameclient.SourceError
+	var api *syncer.APIError
+	candidate := *detail
+	if errors.As(err, &source) && source != nil {
+		candidate.Field, candidate.Rule = source.Field, source.Rule
+		candidate.PageStart, candidate.Row = source.PageStart, source.Row
+	} else if errors.As(err, &api) && api != nil {
+		candidate.HTTPStatus = api.Status
+	}
+	if candidate.Validate() == nil {
+		return &candidate
+	}
+	return detail
+}
+
+// Never store a URI, ticket, token, source response, account identity, or
+// arbitrary error text. Local and website diagnostics share the same schema.
+func launchDiagnostic(stage string, err error) {
+	detail := failureDetail(stage, err)
+	launchStage = detail.Stage
+	entry := struct {
+		At     time.Time `json:"at"`
+		Failed bool      `json:"failed"`
+		*backend.SyncFailureDetail
+	}{At: time.Now().UTC(), Failed: err != nil, SyncFailureDetail: detail}
 	dir, e := os.UserCacheDir()
 	if e != nil {
 		return

@@ -264,7 +264,7 @@ func TestHTTPV2TicketOneTimeAndExpectedIdentity(t *testing.T) {
 	s.job.State = "started"
 	s.job.Identity = nil
 	s.job.AccountID = ""
-	if w := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"ticket1"}`, "", "", ""); w.Code != 200 {
+	if w := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"ticket1","client_version":"`+MinimumSyncerVersion+`"}`, "", "", ""); w.Code != 200 {
 		t.Fatal(w.Code, w.Body)
 	}
 	if w := httpRequest(h, "POST", "/api/v2/sync/claim", `{"ticket":"ticket1"}`, "", "", ""); w.Code != 410 {

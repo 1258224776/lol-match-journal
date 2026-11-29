@@ -113,7 +113,7 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
     await page.waitForFunction(() => document.querySelector('#accountSelect')?.value==='account1');
     assert.equal(await page.locator('#syncDialog[open]').count(),0);
     assert.equal(polls,beforeReopen);
-    await page.locator('#sessionButton').click();await page.locator('[data-member-tab="games"]').click();
+    await page.locator('#sessionButton').click();await page.locator('#accountMenu [data-account-menu-action="profile"]').click();await page.locator('[data-member-tab="games"]').click();
     await page.locator('[data-action="resume-sync"]').click();
     await page.waitForFunction(() => document.querySelector('#syncTitle')?.textContent==='正在同步战绩');
     assert(polls>beforeReopen);
@@ -149,7 +149,7 @@ const {chromium} = require(path.join(root, 'tmp/browser/node_modules/playwright'
       await page.reload();
       await page.waitForFunction(()=>document.querySelector('#sessionButton').textContent!=='账号登录');
       assert.equal(await page.locator('#syncDialog[open]').count(),0);
-      await page.locator('#sessionButton').click();await page.locator('[data-member-tab="games"]').click();
+      await page.locator('#sessionButton').click();await page.locator('#accountMenu [data-account-menu-action="profile"]').click();await page.locator('[data-member-tab="games"]').click();
       await page.locator('[data-action="resume-sync"]').click();
       await page.waitForFunction(() => document.querySelector('#syncDialog')?.open && !document.querySelector('#syncTitle')?.textContent.includes('读取同步状态'));
       assert.equal(await progress().getAttribute('aria-valuenow'),success?'100':'99',state+'/'+reason);

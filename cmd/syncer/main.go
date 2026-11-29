@@ -19,10 +19,21 @@ import (
 
 // This is a build-time destination, never accepted from a protocol URL.
 var siteURL = "http://127.0.0.1:18080"
-var version = "0.10.0-test"
+var version = "0.10.3"
 
 func main() {
 	args := os.Args[1:]
+	if handled, e := winapp.HandleUpdate(args, siteURL); handled {
+		if e != nil {
+			// Cleanup runs only after the replacement has committed. A cleanup
+			// error must not claim that the installed update failed or roll back.
+			if len(args) == 0 || args[0] != "--cleanup-update" {
+				winapp.Message("海斗数据 · 更新未完成", "同步器未能完成覆盖更新。请回网站下载新版并运行安装，已有绑定和战绩会保留。")
+			}
+			os.Exit(1)
+		}
+		return
+	}
 	if handled, e := winapp.HandleHelper(args); handled {
 		if e != nil {
 			os.Exit(1)
@@ -85,10 +96,13 @@ func run(args []string) error {
 	}
 	defer cloud.Close()
 	launchDiagnostic("claim_ticket", nil)
-	job, e := cloud.Claim(ctx, ticket)
+	job, updated, e := prepareSync(ctx, ticket, cloud, nativeUpdateFlow())
 	ticket = ""
 	if e != nil {
 		return fmt.Errorf("无法启动同步：%w。请回网页重新发起", e)
+	}
+	if updated {
+		return nil
 	}
 	ctx, cancel := context.WithDeadline(ctx, job.ExpiresAt.Add(-5*time.Second))
 	defer cancel()
@@ -97,13 +111,17 @@ func run(args []string) error {
 		if !complete {
 			failure, c := context.WithTimeout(context.Background(), 5*time.Second)
 			defer c()
-			_ = cloud.Fail(failure, "internal_error")
+			if err := cloud.FailWithDetail(failure, "internal_error", failureDetail(launchStage, nil)); errors.Is(err, backend.ErrInvalid) {
+				_ = cloud.Fail(failure, "internal_error")
+			}
 		}
 	}()
 	fail := func(code string, err error) error {
 		failure, c := context.WithTimeout(context.Background(), 5*time.Second)
 		defer c()
-		_ = cloud.Fail(failure, code)
+		if reportErr := cloud.FailWithDetail(failure, code, failureDetail(launchStage, err)); errors.Is(reportErr, backend.ErrInvalid) {
+			_ = cloud.Fail(failure, code)
+		}
 		complete = true
 		return err
 	}

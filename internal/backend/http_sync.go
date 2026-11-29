@@ -44,7 +44,8 @@ func (h *httpHandler) ticket(w http.ResponseWriter, r *http.Request, s BrowserSe
 }
 func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 	var b struct {
-		Ticket string `json:"ticket"`
+		Ticket        string `json:"ticket"`
+		ClientVersion string `json:"client_version,omitempty"`
 	}
 	if !decodeHTTP(w, r, &b, 4096) {
 		return
@@ -59,6 +60,25 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if u, ok := h.authenticatedUser(w, r, job.UserID, job.AuthVersion); !ok || !h.setupAllowed(w, r, u) {
+		return
+	}
+	// Redeem and authenticate first: an upgrade receipt must belong to a real,
+	// one-use launch ticket. Rejected clients never receive the bearer token.
+	job.RequiredVersion = MinimumSyncerVersion
+	if validSyncerReleaseVersion(b.ClientVersion) {
+		job.ClientVersion = b.ClientVersion
+	}
+	if !supportedSyncerVersion(b.ClientVersion) {
+		job.State, job.Message = "failed", "syncer_update_required"
+		job.FailureDetail = &SyncFailureDetail{Stage: "claim_ticket", SyncerVersion: job.ClientVersion}
+	}
+	if e = h.sessions.UpdateJob(r.Context(), job, job.Version); e != nil {
+		httpError(w, e)
+		return
+	}
+	job.Version++
+	if job.State == "failed" {
+		httpJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "syncer_update_required", "required_version": MinimumSyncerVersion})
 		return
 	}
 	httpJSON(w, 200, map[string]any{"sync_token": token, "job": job})
@@ -176,7 +196,7 @@ func (h *httpHandler) updateAndRespond(w http.ResponseWriter, r *http.Request, j
 		httpError(w, e)
 		return
 	}
-	if j.State == "completed" {
+	if (j.State == "completed" || j.State == "failed") && j.AccountID != "" {
 		h.analysisCache.invalidate(j.UserID, j.AccountID)
 	}
 	current, e := h.sessions.Job(r.Context(), j.UserID, j.ID)
@@ -265,6 +285,7 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 			remaining = nil
 		}
 	}
+	var ingestErr error
 	for _, u := range remaining {
 		result, e := h.repo.Ingest(r.Context(), j.UserID, j.AccountID, u)
 		if errors.Is(e, ErrConflict) {
@@ -272,8 +293,10 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 			continue
 		}
 		if e != nil {
-			httpError(w, e)
-			return
+			// Earlier fallback ingests have already committed. Preserve their
+			// receipt before reporting the failed remainder of this batch.
+			ingestErr = e
+			break
 		}
 		status := "stored"
 		if result.Duplicate {
@@ -305,6 +328,10 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 				return
 			}
 		}
+	}
+	if ingestErr != nil {
+		httpError(w, ingestErr)
+		return
 	}
 	httpJSON(w, 200, map[string]any{"results": results})
 }

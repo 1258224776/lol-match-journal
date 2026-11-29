@@ -268,7 +268,7 @@ func (s *redisSessions) readJob(ctx context.Context, id, owner string, active bo
 	if err = json.Unmarshal([]byte(payload), &job); err != nil {
 		return SyncJob{}, errors.New("invalid Redis sync payload")
 	}
-	if !validSyncWork(job.Work) || job.WorkAt < 0 {
+	if !validSyncWork(job.Work) || job.WorkAt < 0 || !validSyncJobVersions(job) {
 		return SyncJob{}, errors.New("invalid Redis work progress")
 	}
 	job.UserID = ownerValue
@@ -324,6 +324,13 @@ local expiry=tonumber(redis.call('HGET',KEYS[1],'expires_ms'))
 if expiry<=at or redis.call('HGET',KEYS[1],'claimed')~='1' then return -1 end
 if tonumber(redis.call('HGET',KEYS[1],'version'))~=tonumber(ARGV[2]) then return -2 end
 local old=cjson.decode(redis.call('HGET',KEYS[1],'payload'));local new=cjson.decode(ARGV[3])
+local versionHandshake=false
+if (old.required_version or '')~='' then
+ if (old.required_version or '')~=(new.required_version or '') or (old.client_version or '')~=(new.client_version or '') then return -3 end
+elseif (new.required_version or '')~='' or (new.client_version or '')~='' then
+ if old.state~='started' or (new.required_version or '')=='' or (new.state~='started' and new.state~='failed') then return -3 end
+ versionHandshake=true
+end
 if old.id~=new.id or old.queue_id~=new.queue_id or (old.expected_account_id or '')~=(new.expected_account_id or '') or expiry~=tonumber(ARGV[4]) then return -3 end
 if (old.account_id or '')~='' and old.account_id~=new.account_id then return -3 end
 if old.identity and old.identity~=cjson.null then
@@ -336,6 +343,7 @@ if new.uploaded<old.uploaded then return -3 end
 if (new.started_at_ms or 0)~=(old.started_at_ms or 0) or (new.progress_at_ms or 0)<(old.progress_at_ms or 0) or (new.phase_at_ms or 0)<(old.phase_at_ms or 0) or (new.work_at_ms or 0)<(old.work_at_ms or 0) then return -3 end
 if (new.scanned or 0)<(old.scanned or 0) or (new.pages or 0)<(old.pages or 0) or (new.skipped or 0)<(old.skipped or 0) then return -3 end
 local transitions={started={needs_binding=true,ready=true,failed=true},needs_binding={ready=true,failed=true},ready={ready=true,completed=true,failed=true}}
+if versionHandshake and new.state=='started' and (new.client_version or '')~='' and (new.account_id or '')=='' and (not new.identity or new.identity==cjson.null) then transitions.started.started=true end
 if not transitions[old.state] or not transitions[old.state][new.state] then return -3 end
 if (new.state=='ready' or new.state=='completed') and ((new.account_id or '')=='' or not new.identity or new.identity==cjson.null) then return -3 end
 if new.state=='needs_binding' and (not new.identity or new.identity==cjson.null) then return -3 end
@@ -344,6 +352,12 @@ redis.call('HSET',KEYS[1],'payload',cjson.encode(new),'version',new.version)
 return 1`)
 
 func (s *redisSessions) UpdateJob(ctx context.Context, job SyncJob, expectedVersion int) error {
+	if !validSyncJobVersions(job) {
+		return ErrInvalid
+	}
+	if job.FailureDetail.Validate() != nil || (job.FailureDetail != nil && job.State != "failed") {
+		return ErrInvalid
+	}
 	if !validSyncPhase(job.Phase) || !validSyncWork(job.Work) || job.WorkAt < 0 || job.PhaseAt < 0 || job.ProgressAt < 0 || job.StartedAt < 0 {
 		return ErrInvalid
 	}

@@ -1,0 +1,25 @@
+{
+  "backend_version": "0.22",
+  "syncer_version": "0.10.2",
+  "confirmed_fixes": [
+    "Future-page source validation failures no longer cancel the current valid page upload or checkpoint.",
+    "Failed synchronization refreshes already saved matches and invalidates analytics caches without claiming completion.",
+    "Fallback batch failure counts earlier committed records before returning the remaining error.",
+    "Reviewed source field and page/row diagnostics survive normalization and reach the failed-job receipt without source values."
+  ],
+  "tests": {
+    "backend_gameclient_syncer_cmd_suites": "passed",
+    "synthetic_987_record_failure_and_resume": "passed; 600 retained and remaining 387 recovered exactly once",
+    "synthetic_20000_record_failure_and_resume": "passed; 600 retained and remaining 19400 recovered exactly once",
+    "partial_failure_browser_refresh": "passed",
+    "existing_sync_feedback_and_progress_browser_suites": "passed",
+    "isolated_cloud_database_regressions": "passed",
+    "isolated_redis_namespace_integration": "passed",
+    "public_https_download_digest": "b256b9c1a915660984408dc3e70481a5c381e4616970825f2f71b28c7e52b3d3"
+  },
+  "limitations": [
+    "The exact field causing the reported remote-user failures still requires a receipt from the updated syncer.",
+    "Synthetic volume recovery is a correctness test, not an upstream API latency guarantee.",
+    "Database commits and Redis receipts are not a cross-store atomic transaction; idempotent database records remain authoritative."
+  ]
+}

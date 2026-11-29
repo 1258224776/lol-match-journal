@@ -2,11 +2,13 @@ package syncer
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
 	"lol.local/arena/internal/backend"
+	"lol.local/arena/internal/gameclient"
 )
 
 type measuredHistoryCloud struct {
@@ -62,6 +64,44 @@ func TestTwentyThousandFirstImportAndBoundedIncrementalQueries(t *testing.T) {
 		t.Fatal("periodic check rescanned middle", r, offsets, err)
 	}
 	t.Logf("periodic tail verification: source_pages=%d offsets=%v", r.Pages, offsets)
+}
+
+func TestTwentyThousandImportDefersFutureSourceFailure(t *testing.T) {
+	store := resumeStore(t, t.TempDir(), "https://site.test", "account", "player")
+	games := resumeGames(50000, 20000)
+	base := resumeFetch(games, nil)
+	failure := fmt.Errorf("future page decode failed: %w", gameclient.ErrSource)
+	fetch := func(ctx context.Context, start, count int) ([]backend.MatchUpload, int, error) {
+		if start == 600 {
+			return nil, 0, failure
+		}
+		return base(ctx, start, count)
+	}
+	cloud := &measuredHistoryCloud{interruptedBackfillCloud: interruptedBackfillCloud{resumeCloud: resumeCloud{saved: map[string]bool{}}}}
+	first, err := Run(context.Background(), cloud, fetch, resumeGuard, Options{MaxPages: 5000, PageSize: 200, Prefetch: true, Resume: store})
+	if !errors.Is(err, failure) || first.Scanned != 600 || first.Stored != 600 || cloud.accepted != 600 {
+		t.Fatalf("future failure interrupted acknowledged page: result=%+v accepted=%d err=%v", first, cloud.accepted, err)
+	}
+	cp, err := store.Load()
+	if err != nil || cp == nil || cp.Complete || cp.NextOffset != 600 {
+		t.Fatalf("acknowledged prefix checkpoint missing: %+v err=%v", cp, err)
+	}
+	var offsets []int
+	retryFetch := func(ctx context.Context, start, count int) ([]backend.MatchUpload, int, error) {
+		offsets = append(offsets, start)
+		return base(ctx, start, count)
+	}
+	retry, err := Run(context.Background(), cloud, retryFetch, resumeGuard, Options{MaxPages: 5000, PageSize: 200, Prefetch: true, Resume: store})
+	if err != nil || !retry.Resumed || retry.Stored != 19400 || len(cloud.saved) != 20000 || cloud.accepted != 20000 {
+		t.Fatalf("large history did not resume after future failure: result=%+v accepted=%d saved=%d err=%v", retry, cloud.accepted, len(cloud.saved), err)
+	}
+	if len(offsets) == 0 || offsets[0] != 0 || len(offsets) < 3 || offsets[1] != 400 || offsets[2] != 600 || len(offsets) > 105 {
+		t.Fatalf("resume rescanned too much history: offsets=%v", offsets)
+	}
+	cp, err = store.Load()
+	if err != nil || cp == nil || !cp.Complete || cp.NextOffset != 20000 {
+		t.Fatalf("large history final checkpoint missing: %+v err=%v", cp, err)
+	}
 }
 
 func TestTwoHundredPageImportResumesLegacyAnchors(t *testing.T) {

@@ -16,7 +16,7 @@ func validStopReason(s string) bool {
 }
 func validFailureCode(s string) bool {
 	switch s {
-	case "game_unavailable", "identity_changed", "game_in_progress", "binding_timeout", "network_error", "unsupported_platform", "invalid_data", "conflict", "cancelled", "internal_error", "account_bound_elsewhere", "server_busy", "rate_limited", "auth_expired":
+	case "game_unavailable", "identity_changed", "game_in_progress", "binding_timeout", "network_error", "unsupported_platform", "invalid_data", "conflict", "cancelled", "internal_error", "account_bound_elsewhere", "server_busy", "rate_limited", "auth_expired", "syncer_update_required":
 		return true
 	}
 	return false
@@ -103,7 +103,8 @@ func (h *httpHandler) progress(w http.ResponseWriter, r *http.Request, j SyncJob
 }
 func (h *httpHandler) failSync(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	var b struct {
-		Message string `json:"message"`
+		Message       string             `json:"message"`
+		FailureDetail *SyncFailureDetail `json:"failure_detail"`
 	}
 	if !decodeHTTP(w, r, &b, 4096) {
 		return
@@ -112,7 +113,12 @@ func (h *httpHandler) failSync(w http.ResponseWriter, r *http.Request, j SyncJob
 		httpFail(w, 400, "invalid failure code")
 		return
 	}
+	if b.FailureDetail.Validate() != nil {
+		httpFail(w, 400, "invalid failure detail")
+		return
+	}
 	j.State = "failed"
 	j.Message = b.Message
+	j.FailureDetail = b.FailureDetail
 	h.updateAndRespond(w, r, j)
 }

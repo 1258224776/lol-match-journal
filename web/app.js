@@ -121,7 +121,7 @@
   const routeScroll=new Map();
   let lastRouteHash=location.hash;
   const routeKey=()=>state.view+'/'+(state.tab||'');
-  const routeTab=(view,tab)=>view==='champions'?(/^(0|[1-9]\d{0,5}|1000000)$/.test(tab||'')?tab:'0'):tabsByView[view]?.includes(tab)?tab:'';
+  const routeTab=(view,tab)=>view==='champions'?(/^(0|[1-9]\d{0,5}|1000000)$/.test(tab||'')?tab:'0'):view==='settings'?(['profile','games','security'].includes(tab)?tab:''):tabsByView[view]?.includes(tab)?tab:'';
   function restoreRouteScroll(){const key=routeKey();requestAnimationFrame(()=>{if(routeKey()===key)window.scrollTo(0,routeScroll.get(key)||0);});}
   function readRoute(){
     const [view,tab]=location.hash.replace(/^#\/?/,'').split('?')[0].split('/');
@@ -144,6 +144,7 @@
   window.addEventListener('popstate',routeChanged);
   window.addEventListener('hashchange',routeChanged);
   const navigation=SiteNavigation.create();
+  const accountMenu=AccountMenu.create({button:$('#sessionButton'),onAction(action,button){if(action==='logout')logout(button);else if(action==='admin'){if(state.user?.is_admin&&!state.user?.setup_required)navigate('admin');}else{navigate('settings',action);memberCenter.selectTab(action);}}});
   let mountedPublicScope='', publicTab='';
   function render() {
     ArcadeUI.session(state.auth==='signed-in'?state.user:null,!state.loading&&!state.user?.setup_required);
@@ -166,11 +167,8 @@
     const membersView=state.view==='rankings',personalCenter=state.view==='settings';
     navigation.updateRoute(state.view,state.tab||tabsByView[state.view]?.[0]||'',h[1]);
     $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${membersView?'MEMBER RANKINGS':personalCenter?'MY ACCOUNT':state.view==='admin'?'SITE MANAGEMENT':publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${membersView?'FRIENDS / 本站成员':publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${membersView?'同步战绩，自动入榜':personalCenter?'名片与账号管理':publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
-    $('#sessionButton').classList.toggle('member-session',state.auth==='signed-in');
-    $('#sessionButton').innerHTML=state.auth==='signed-in'?MemberUI.avatar(state.user)+'<span><strong>'+esc(MemberUI.name(state.user))+'</strong><small>我的账号 ↗</small></span>':'账号登录';
-    $('#sessionButton').setAttribute('aria-label',state.auth==='signed-in'?'我的账号，'+MemberUI.name(state.user):'账号登录');
+    accountMenu.update(state.auth==='signed-in'?state.user:null);
     document.querySelectorAll('.password-shortcut').forEach(el=>el.hidden=state.auth!=='signed-in');
-    $('#sessionButton').dataset.action=state.auth==='signed-in' ? 'account-settings' : 'login';
     $('#filterBar').hidden=(publicView&&publicTab!=='personal')||state.auth!=='signed-in'||!state.accounts.length;
     $('#filterBar').classList.toggle('collection-filter',wardrobe);
     $('#accountSelect').innerHTML=state.accounts.map(a=>`<option value="${esc(a.id)}"${a.id===state.account?' selected':''}>${esc(accountName(a))} · ${esc(a.platform_id)}</option>`).join('');
@@ -199,8 +197,8 @@
       const isRank=state.view==='rankings',module=isRank?memberRanks:memberCenter,id=isRank?'memberRanks':'memberCenter';
       $('#pageHeading .heading-right').innerHTML=isRank?'<span class="tag">FRIENDS / 本站成员</span>':'<span class="tag">MY ACCOUNT / 我的账号</span>';
       if(state.auth==='checking')$('#viewContent').innerHTML='<div class="panel loading-state">正在检查登录状态…</div>';
-      else if(!$('#'+id)||$('#'+id).dataset.user!==(state.user?.id||'')){
-        $('#viewContent').innerHTML=module.shell();const el=$('#'+id);el.dataset.user=state.user?.id||'';module.mount(el);
+      else if(!$('#'+id)||$('#'+id).dataset.user!==(state.user?.id||'')||(!isRank&&$('#'+id).dataset.tab!==(state.tab||''))){
+        $('#viewContent').innerHTML=module.shell();const el=$('#'+id);el.dataset.user=state.user?.id||'';el.dataset.tab=state.tab||'';module.mount(el,isRank?undefined:state.tab);
       }
       if(!isRank)memberCenter.refreshGames();
       $('#viewContent').setAttribute('aria-busy','false');return;
@@ -370,11 +368,13 @@
     if(!await ArcadeUI.confirm({message:'退出后需要重新登录，已保存的账号和战绩都会保留。',accept:'退出登录'})||session!==accountSessionVersion)return;
     button.disabled=true;
     try{await api('auth/logout',{method:'POST',body:{}});accountSessionVersion++;saveSync('');state.sync=null;expireSession();$('#toasts').replaceChildren();toast('已退出网站登录。');}
-    catch(error){button.disabled=false;toast(error.message,{kind:'error'});}
+    catch(error){toast(error.message,{kind:'error'});}
+    finally{button.disabled=false;}
   }
   const failures={account_bound_elsewhere:'当前游戏账号已绑定其他网站账号，本次同步已停止。请使用对应的网站账号登录，或联系站长处理绑定。',game_unavailable:'未读取到可用的游戏客户端。请先登录英雄联盟，停留在客户端首页后重试。',identity_changed:'客户端游戏身份发生变化。请核对网页选中账号，并重新发起同步。',game_in_progress:'检测到正在进行的对局。请结束对局、回到客户端首页后重试。',binding_timeout:'等待绑定确认超时。请重新发起同步，并在网页确认游戏身份。',network_error:'同步器未能完成网络请求。已入库的数据会保留，请检查网络后重试。',unsupported_platform:'当前客户端区服暂不支持，请联系管理员检查适配。',invalid_data:'客户端返回的数据未通过校验。已保存记录会保留，请联系管理员检查。',conflict:'检测到身份或结算数据冲突，本次同步已停止。请核对账号后重试。',cancelled:'同步器已结束本次任务。可以重新发起同步。',internal_error:'同步器出现内部错误，请重新发起；若重复出现请联系管理员。'};
   Object.assign(failures,{
-    invalid_data:'游戏数据未通过校验。请先回到客户端首页，更新 Windows 同步器后重试；若仍失败，请将此错误类型和发生时间反馈给站长。已保存的战绩会保留。',
+    syncer_update_required:'检测到旧版同步器，请先完成覆盖更新。已有绑定、战绩和续传进度会保留，更新后重新点击同步即可。',
+    invalid_data:'游戏数据未通过校验，本次同步未完成。已保存的战绩会保留；请更新 Windows 同步器后继续，失败位置会自动反馈给站长。',
     server_busy:'网站暂时无法处理这批记录，自动重试仍未成功。已保存的战绩会保留，请稍后重新发起同步，系统会识别已保存记录。',
     rate_limited:'网站限制了本次请求频率，自动重试仍未成功。请稍后重新发起同步，避免连续点击；已保存的战绩会保留。',
     auth_expired:'同步授权已失效。请重新登录网站，再发起同步；已保存的战绩会保留。'
@@ -423,7 +423,7 @@
   }
   function stopText(reason){return ({caught_up:'已核对到上次同步的位置。',empty_page:'已读取到客户端本次返回的末页，客户端可访问的历史范围可能有限。',page_limit:'本次已达到分页上限。已读取的战绩已保存，不代表完整历史。',time_budget:'本次已达到运行时间上限。已读取的战绩已保存，可再次同步补齐。',repeated_page:'客户端返回了重复页面，本次读取已结束，已接收的战绩已保存。',partial:'本次只完成了部分记录。可重新同步，系统会识别已保存的对局。'})[reason]||'本次可读取的战绩已处理。可查看已入库记录，历史范围受客户端返回结果限制。';}
   function effectiveSyncState(job){if(!job)return 'loading';if(['completed','failed','expired','paused','unavailable'].includes(job.state))return job.state;if(job.expires_at&&Date.parse(job.expires_at)<=Date.now())return 'expired';return job.state;}
-  function syncStateLabel(job){const status=effectiveSyncState(job);return ({loading:'读取同步状态',started:Number(job?.version)===0?'等待同步器启动':'同步器已启动',needs_binding:job?.binding_status==='bound_here'?'确认切换同步账号':'请确认游戏身份',ready:'正在同步战绩',completed:syncComplete(job)?'本次同步完成':'尚未全部完成',failed:'本次同步失败',expired:'任务已过期',paused:'已暂停网页查询',unavailable:'任务已无法读取'})[status]||'等待同步器状态';}
+  function syncStateLabel(job){const status=effectiveSyncState(job);return ({loading:'读取同步状态',started:Number(job?.version)===0?'等待同步器启动':'同步器已启动',needs_binding:job?.binding_status==='bound_here'?'确认切换同步账号':'请确认游戏身份',ready:'正在同步战绩',completed:syncComplete(job)?'本次同步完成':'尚未全部完成',failed:job?.message==='syncer_update_required'?'请更新同步器':'本次同步失败',expired:'任务已过期',paused:'已暂停网页查询',unavailable:'任务已无法读取'})[status]||'等待同步器状态';}
   function stopPolling(){clearTimeout(syncTimer);syncTimer=0;syncEpoch++;}
   function clearLaunchTicket(){
     clearTimeout(launchExpiryTimer);launchExpiryTimer=0;launchTicket=null;
@@ -449,7 +449,8 @@
       main=`<span class="tag ${complete?'tag-lime':''}">${complete?'SYNC COMPLETE':'SYNC PARTIAL'}</span><h3 class="sync-status-title">${esc(title)}</h3><p>${esc(stopText(job.stop_reason))}</p>${syncWork(job)}${syncCounters(job)}<div class="sync-result">前往个人看板查看已保存的战绩。</div>`;
     }
     else if(status==='ready')main=`<p class="sync-ready-note">已收到启动回执 · ${esc(accountName(job.identity))}</p>${syncFeedback(job)}${syncCounters(job)}`;
-    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${syncWork(job)}${syncCounters(job)}`;
+    else if(status==='failed'&&job.message==='syncer_update_required')main=`<span class="tag tag-lime">UPDATE REQUIRED</span><h3 class="sync-status-title">先更新，再继续同步。</h3><p>${esc(failureText(job))}</p><div class="launch-notice"><strong>当前版本：${esc(job.client_version||'旧版（未上报）')} · 最低版本：${esc(job.required_version||'0.10.3')}</strong><p>如果同步器已弹出更新确认，请在窗口中允许更新。首次升级旧版：下载后双击安装，会覆盖原来的同步器，无需手动卸载。</p><a class="btn btn-lime" href="/downloads/haidou-setup.exe?v=0.10.3">下载并安装新版 ↗</a></div>`;
+    else if(status==='failed')main=`<span class="tag sync-failed-tag">SYNC STOPPED</span><h3 class="sync-status-title">本次同步未完成。</h3><p>${esc(failureText(job))}</p>${job.message==='invalid_data'?'<p><a class="btn" href="/downloads/haidou-setup.exe?v=0.10.3">下载新版同步器 ↗</a></p>':''}${syncWork(job)}${syncCounters(job)}`;
     else if(status==='expired')main=`<span class="tag">SESSION EXPIRED</span><h3 class="sync-status-title">本次同步任务已过期。</h3><p>已保存的战绩会保留。核对游戏客户端后，重新发起同步即可。</p>${syncWork(job)}${syncCounters(job)}`;
     else if(status==='paused')main='<span class="tag">CHECK PAUSED</span><h3 class="sync-status-title">已达到本次网页查询时限。</h3><p>网页已停止轮询。你可以重新查看任务状态；关闭此窗口不会取消同步器正在执行的工作。</p>';
     else if(status==='unavailable')main='<span class="tag">SESSION UNAVAILABLE</span><h3 class="sync-status-title">这条同步任务已无法读取。</h3><p>任务可能已过期或不属于当前登录账号。可以重新发起同步。</p>';
@@ -493,12 +494,19 @@
       const job=await api('sync/'+encodeURIComponent(id));if(current!==syncEpoch||!$('#syncDialog').open)return;
       // A polling response can arrive after a newer confirmation response.
       if(state.sync?.id===job.id&&Number.isFinite(state.sync.version)&&job.version<state.sync.version){syncTimer=setTimeout(()=>pollSync(id,current),3000);return;}
-      const wasDone=state.sync?.id===job.id&&state.sync?.state==='completed';state.sync=job;state.syncError='';
+      const wasTerminal=state.sync?.id===job.id&&state.sync?.state===job.state&&['completed','failed'].includes(job.state);state.sync=job;state.syncError='';
       // Follow the claimed task's fixed server deadline, including long backfills.
       // Reopening the dialog only resumes observation; it never renews the job.
       const expires=Date.parse(job.expires_at);if(Number(job.version)>0&&Number.isFinite(expires))syncDeadline=expires;
       const status=effectiveSyncState(job);if(status==='expired')state.sync={...job,state:'expired'};drawSync();if(state.view==='settings')render();
-      if(['completed','failed','expired'].includes(status)){if(status==='completed'&&!wasDone){await loadAccounts(job.account_id||state.account);const result=syncComplete(job)?'同步完成':'本次同步已结束，尚未全部完成';toast(state.error||state.profileError||state.matchError?result+'，网页数据暂未刷新，请稍后重试。':result+'，已刷新当前账号的数据。');}return;}
+      if(['completed','failed','expired'].includes(status)){
+        if(!wasTerminal&&(status==='completed'||status==='failed'&&job.account_id)){
+          await loadAccounts(job.account_id||state.account);
+          const result=status==='failed'?'本次同步未完成，已保存的战绩会保留':syncComplete(job)?'同步完成':'本次同步已结束，尚未全部完成';
+          toast(state.error||state.profileError||state.matchError?result+'，网页数据暂未刷新，请稍后重试。':result+'，已刷新当前账号的数据。');
+        }
+        return;
+      }
     }catch(error){
       if(current!==syncEpoch||!$('#syncDialog').open)return;
       if(error.status===401)return;
@@ -624,5 +632,8 @@
   const memberRanks=MemberRanks.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,sessionGeneration:()=>accountSessionVersion,onLogin:openAuth});
   function passwordReauthenticate(message){const username=state.user?.username||$('#username').value;saveSync('');state.sync=null;expireSession();$('#username').value=username;$('#toasts').replaceChildren();toast(message);openAuth();$('#authHelp').textContent=message;}
   document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});
-  initSession();
+  // A report-menu link requests the existing confirmation; only accepting it logs out.
+  const accountNavigation=new URL(location.href),requestLogout=accountNavigation.searchParams.get('logout')==='1';
+  if(requestLogout){accountNavigation.searchParams.delete('logout');history.replaceState(null,'',accountNavigation.pathname+accountNavigation.search+accountNavigation.hash);}
+  initSession().then(()=>{if(requestLogout&&state.auth==='signed-in')logout(document.querySelector('[data-account-menu-action="logout"]'));});
 })();

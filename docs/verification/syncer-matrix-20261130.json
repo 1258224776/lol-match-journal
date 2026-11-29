@@ -1,0 +1,156 @@
+{
+  "verified_at_utc": "2026-11-29T16:13:50Z",
+  "local_date": "2026-11-30",
+  "scope": "Synthetic client correctness, local HTTP fault injection, Windows update primitives, Linux cross-compilation, and a separately reported saved private-fixture compatibility run. This is not a test on the affected friends' computers or a live SGP throughput benchmark.",
+  "environment": {
+    "go_version": "go1.27.4 windows/amd64",
+    "os_version": "Microsoft Windows NT 10.0.26200.0",
+    "logical_processors_reported": 16,
+    "gomaxprocs_configurations": [1, 4],
+    "configuration_meaning": "Go scheduler CPU limits on the same Windows host, not separate physical machines or OS installations",
+    "race_detector": "not run; no GCC compiler was available in this host's command path"
+  },
+  "commands": {
+    "windows": "GOMAXPROCS=1 and then 4: go test -json ./internal/syncer ./internal/gameclient ./internal/updater ./internal/winapp ./cmd/syncer -count=1",
+    "linux": "GOOS=linux GOARCH=amd64 CGO_ENABLED=0: go test -c -o <temporary output> for each of the same five packages",
+    "final_native_followup": "After cleanup-mode error reporting changed, go test ./cmd/syncer ./internal/winapp -count=1 passed again at GOMAXPROCS=1 and 4"
+  },
+  "windows_runs": [
+    {
+      "gomaxprocs": 1,
+      "exit_code": 0,
+      "test_pass_events_including_subtests": 282,
+      "failed_tests": [],
+      "skipped_tests": ["TestPrivateHistoryCompatibility"],
+      "package_elapsed_seconds": {
+        "internal/syncer": 23.924,
+        "internal/gameclient": 9.361,
+        "internal/updater": 1.258,
+        "internal/winapp": 1.185,
+        "cmd/syncer": 0.846
+      }
+    },
+    {
+      "gomaxprocs": 4,
+      "exit_code": 0,
+      "test_pass_events_including_subtests": 282,
+      "failed_tests": [],
+      "skipped_tests": ["TestPrivateHistoryCompatibility"],
+      "package_elapsed_seconds": {
+        "internal/syncer": 21.286,
+        "internal/gameclient": 9.396,
+        "internal/updater": 0.830,
+        "internal/winapp": 0.668,
+        "cmd/syncer": 0.405
+      }
+    }
+  ],
+  "linux_cross_compile": {
+    "target": "linux/amd64",
+    "executed_on_linux": false,
+    "compiled_packages": ["internal/syncer", "internal/gameclient", "internal/updater", "internal/winapp", "cmd/syncer"],
+    "all_exit_codes": 0,
+    "all_test_executables_created": true
+  },
+  "new_tests": {
+    "file": "internal/syncer/environment_matrix_test.go",
+    "first_import_and_repeat": {
+      "test": "TestImportVolumeMatrixSerialAndPrefetch",
+      "prefetch_modes": [false, true],
+      "page_size": 200,
+      "cases": [
+        {"records": 800, "source_pages": 6, "upload_batches": 80, "unique_saved": 800, "repeat_source_pages": 1, "repeat_new_writes": 0},
+        {"records": 2000, "source_pages": 12, "upload_batches": 200, "unique_saved": 2000, "repeat_source_pages": 1, "repeat_new_writes": 0},
+        {"records": 20000, "source_pages": 102, "upload_batches": 2000, "unique_saved": 20000, "repeat_source_pages": 1, "repeat_new_writes": 0}
+      ],
+      "completion": "Each run persisted a complete checkpoint only after two empty source-boundary responses. All six mode/volume combinations passed."
+    },
+    "independent_concurrent_imports": {
+      "test": "TestConcurrentIndependentImportsKeepWritesAndCheckpointsScoped",
+      "simulated_clients": 8,
+      "records_per_client": 800,
+      "unique_saved_total": 6400,
+      "observed_aggregate_source_concurrency": 8,
+      "observed_max_source_concurrency_per_client": 1,
+      "observed_max_upload_concurrency_per_client": 1,
+      "checkpoint_scope": "Eight account/identity namespaces shared one test directory; each retained its own complete 800-record checkpoint.",
+      "result": "passed"
+    },
+    "lost_acknowledgement": {
+      "test": "TestConnectionLossAfterCommitRetriesWithoutDuplicateWrites",
+      "fault": "Local HTTP server committed the first ten-record batch, then hijacked and closed its TCP connection before replying.",
+      "batch_requests": 4,
+      "unique_commits": 30,
+      "stored_acknowledgements": 20,
+      "duplicate_acknowledgements": 10,
+      "complete_checkpoint_offset": 30,
+      "result": "passed"
+    }
+  },
+  "existing_scenario_coverage": [
+    {
+      "scenario": "Malformed future page preserves valid earlier pages and resumes",
+      "tests": ["TestPrefetchSourceFailurePreservesCurrentPageAndResumesHistory", "TestTwentyThousandImportDefersFutureSourceFailure"],
+      "evidence": "987-record and 20,000-record cases retain the first 600 records; recovery uploads exactly the remaining 387 or 19,400. A repeated source failure does not move the checkpoint beyond offset 600."
+    },
+    {
+      "scenario": "Partial batch commit, disconnection, new head records, and resume",
+      "tests": ["TestTwoThousandGameBackfillResumesAfterPartialBatch", "TestTwentyThousandInterruptedImportResumesAfterAcknowledgedBoundary", "TestResumeDoesNotAdvanceBeforeCloudReceipts", "TestResumeLaterUploadFailureKeepsLastAcknowledgedPage"],
+      "evidence": "The 20,000-record case stops after 12,345 partial commits, retains checkpoint 12,200, then incorporates five newer records and finishes with 20,005 unique saves."
+    },
+    {
+      "scenario": "Account, platform, authentication, game-state changes, and cancellation",
+      "tests": ["TestPrefetchIdentityFailureCancelsCurrentUploadAndPreservesCheckpoint", "TestRunChecksAccountBeforeEveryUpload", "TestPageSendsOnlyToFixedSGPAndDiscardsAccountSwitch", "TestPageDiscardsPlatformOrGameStateChange", "TestPageRejectsMismatchBeforeRemoteAndHonorsCancellation", "TestSyncFriendsStopsOnAccountChangeCancellationOrAuthorizationFailure"],
+      "evidence": "Observed identity/authentication changes cancel pending work without advancing an unacknowledged page; simulated source data from the changed account is discarded."
+    },
+    {
+      "scenario": "429 rate limiting, 503 busy responses, bounded retries, and interruption of backoff",
+      "tests": ["TestCounterReceiptRetryReportsObservedFailureAndRecoversWithoutRecursiveTelemetry", "TestFeedbackReportsObservedRetryAndRecoveryWithoutBlockingUploads", "TestBatchGzipPreservesPayloadAcrossRetryAndLeavesOtherRequestsPlain", "TestRemoteRetryIsBoundedAndCancellationInterruptsBackoff", "TestRetryStopsAfterThreeResponses", "TestPagePacingPreservesUpstreamRetryBackoff"],
+      "evidence": "Local HTTP simulations retain retry phase feedback, stable compressed payloads and bounded upstream attempts."
+    },
+    {
+      "scenario": "Duplicates, invalid acknowledgements, page caps, and budget boundaries",
+      "tests": ["TestRunDoesNotCallRepeatedPagesCompleteHistory", "TestRunBudgetAndUnexpectedDiffAreNotSuccess", "TestRunWorkAdvancesOnlyAfterValidatedBatchAcknowledgements", "TestTwoHundredPageBudgetCannotMarkIncompleteHistoryComplete", "TestRunRejectsMoreRecordsThanRequested", "TestSourceShortPagesDoNotMasqueradeAsEndOfHistory"],
+      "evidence": "Repeated/short pages and exhausted budgets cannot falsely mark the full history complete."
+    },
+    {
+      "scenario": "Old checkpoints and account isolation",
+      "tests": ["TestTwoHundredPageImportResumesLegacyAnchors", "TestResumeStoreIsolatesWebsiteAndAccounts", "TestResumeInvalidAnchorFallsBackWithoutLosingGames", "TestCompletedCheckpointStillChecksForOlderAccessibleGames"],
+      "evidence": "20/100-record anchors remain resumable after switching to 200-record pages; site/account/identity checkpoints do not cross scopes."
+    },
+    {
+      "scenario": "Upgrade gate, expired launch tickets, user decline, integrity failure, and native replacement",
+      "tests": ["TestClaimUpgradeResponseStopsBeforeTokenAndHasSpecificFailureCode", "TestClaimVersionSendsActualBuildAndAcceptsOnlySuccessToken", "TestUpdateBeforeGameRead", "TestCheckRejectsMalformedOrMaliciousManifest", "TestDownloadVerifiesLengthAndDigestBeforeKeepingStage", "TestUpdaterPreservesCancellationAndCleansPartialStage", "TestUpdateReplacementPreservesCheckpointAndOldImageOnFailure", "TestUpdateParentRequiresExactCreationAndPath", "TestUpdateChildReadinessHandshake", "TestUpdateReadinessRequiresParentContinuation", "TestUpdateCleanupScopeDoesNotTouchOtherFiles"],
+      "evidence": "No ticket is passed into the replacement helper. Windows tests use temporary images, real process/event APIs, an authenticated child and isolated cleanup targets; hash mismatch or locked-target failure preserves the old temporary image."
+    },
+    {
+      "scenario": "Safe source-field diagnostics without payload or credential persistence",
+      "tests": ["TestSourceDiagnosticKeepsFieldAndRowWithoutSourceValues", "TestFailWithDetailRejectsSecretsBeforeSending", "TestFailureDetailDropsAllUnreviewedInput", "TestLaunchDiagnosticFileContainsOnlyReviewedFields"],
+      "evidence": "Injected invalid schema values yield reviewed field/rule/page/row metadata without retaining the injected private text."
+    }
+  ],
+  "review_followup": {
+    "parent_handoff_race": "Corrected with ready plus explicit continue events. Child holds both handles before reporting ready and cannot replace until parent grants continuation.",
+    "post_commit_reporting": "Replacement success is retained when cleanup/browser steps fail; main suppresses the generic installation-failure dialog for cleanup mode.",
+    "final_native_and_cmd_tests": "Passed again with GOMAXPROCS=1 and 4 after reporting changes."
+  },
+  "private_fixture_followup": {
+    "test": "TestPrivateHistoryCompatibility",
+    "result": "passed",
+    "records": 933,
+    "pages": 48,
+    "distinct_raw_game_versions": 31,
+    "elapsed_seconds": 9.6,
+    "evidence_source": "Completed verification reported by the parent task after the two Windows matrix runs",
+    "scope": "Compatibility with the supplied saved fixtures only; no source identifiers or raw payloads are included. This does not reproduce the affected friends' current source response."
+  },
+  "limitations": [
+    "The exact field causing the reported failures on friends' computers remains unknown until a receipt from the diagnostic release is available. These results do not establish that the original production issue is resolved.",
+    "TestPrivateHistoryCompatibility was skipped in both Windows matrix runs because their fixture input was not configured. The separate subsequent private-fixture run is recorded above and does not change those historical skip results.",
+    "The import-volume and concurrent-client tests use synthetic records and simulated storage. They verify correctness and client bounds, not live SGP latency, service rate limits, or production database throughput.",
+    "Windows execution occurred on one host. GOMAXPROCS variants are scheduler configurations; Linux tests were cross-compiled but not executed here.",
+    "Native update tests exercise isolated temporary files and child processes, not replacement of the user's currently installed application or behavior of third-party antivirus on another computer.",
+    "No race-detector result is claimed. The concurrency tests assert bounded operations and isolated outcomes.",
+    "Go occasionally reported a telemetry upload-token access denial; all listed build/test commands returned exit code zero."
+  ]
+}

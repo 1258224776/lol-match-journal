@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"lol.local/arena/internal/backend"
+	"lol.local/arena/internal/gameclient"
 )
 
 type SyncCloud interface {
@@ -107,11 +108,17 @@ func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(conte
 		go func() {
 			page := pageResult{}
 			page.err = guard(ctx)
-			if page.err == nil {
-				page.games, page.count, page.err = fetch(ctx, offset, size)
-			}
 			if page.err != nil {
 				cancel(page.err)
+			} else {
+				page.games, page.count, page.err = fetch(ctx, offset, size)
+				// A malformed future page does not invalidate the current page.
+				// Finish its receipts and checkpoint, then return the pending error
+				// when that page is consumed. Identity/auth and unknown failures
+				// still cancel immediately, as do all guard failures above.
+				if page.err != nil && !errors.Is(page.err, gameclient.ErrSource) {
+					cancel(page.err)
+				}
 			}
 			result <- page
 		}()

@@ -1,0 +1,668 @@
+{
+  "date": "2026-11-30",
+  "server_version": "0.23",
+  "syncer_minimum_version": "0.10.3",
+  "synthetic_only": true,
+  "production_database_access": false,
+  "profile": {
+    "postgres_mib": 768,
+    "backend_mib": 256,
+    "backend_gomemlimit_mib": 192,
+    "host_ram_mib": 3723,
+    "postgres_cpus": 2,
+    "backend_cpus": 2,
+    "runner_cpus": 1,
+    "runner_mib": 256
+  },
+  "hashes": {
+    "server": "d187832a0672420dd96c60ca37d1f654d0a0eaeffea97c2de38b74456d6be967",
+    "backend.test": "1422fbd9d4d0e1ff98b811da9462b893b9b6cf7e669bd45e8a94ac0b693dc15e"
+  },
+  "baseline": {
+    "smoke": {
+      "exit_code": 0,
+      "seconds": 2.2690963745117188
+    },
+    "redis-version-gate": {
+      "exit_code": 0,
+      "seconds": 1.9198267459869385
+    }
+  },
+  "finished": true,
+  "containers_after": {
+    "haidou-sync-capacity-20261130-nginx-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    },
+    "haidou-sync-capacity-20261130-backend-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    },
+    "haidou-sync-capacity-20261130-redis-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    },
+    "haidou-sync-capacity-20261130-postgres-1": {
+      "oom_killed": false,
+      "restart_count": 0,
+      "status": "running"
+    }
+  },
+  "current": null,
+  "error": null,
+  "all_requested_rounds_passed": true,
+  "rounds": [
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "concurrent-10x800",
+      "uploaders": 10,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 800,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 142.547119263,
+      "jobs_completed": 10,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 142299.87,
+        "p95": 142546.82,
+        "p99": 142546.82,
+        "max": 142546.82
+      },
+      "http_attempts": 2267,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 2257,
+        "201": 10
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 1646.97,
+          "p95": 2232.63,
+          "p99": 2746.99,
+          "max": 3184.4
+        },
+        "claim": {
+          "p50": 9.26,
+          "p95": 56.59,
+          "p99": 56.59,
+          "max": 56.59
+        },
+        "collection": {
+          "p50": 29.58,
+          "p95": 156.39,
+          "p99": 156.39,
+          "max": 156.39
+        },
+        "complete": {
+          "p50": 8.86,
+          "p95": 154.77,
+          "p99": 154.77,
+          "max": 154.77
+        },
+        "diff": {
+          "p50": 70.11,
+          "p95": 162.76,
+          "p99": 202.07,
+          "max": 202.07
+        },
+        "friends": {
+          "p50": 80.19,
+          "p95": 228.38,
+          "p99": 228.38,
+          "max": 228.38
+        },
+        "identity": {
+          "p50": 12.9,
+          "p95": 61.63,
+          "p99": 61.63,
+          "max": 61.63
+        },
+        "phase": {
+          "p50": 83.65,
+          "p95": 199.4,
+          "p99": 264.15,
+          "max": 320.71
+        },
+        "progress": {
+          "p50": 92.19,
+          "p95": 229.13,
+          "p99": 303.36,
+          "max": 303.36
+        },
+        "receipt": {
+          "p50": 2.26,
+          "p95": 62.81,
+          "p99": 62.81,
+          "max": 62.81
+        },
+        "status_poll": {
+          "p50": 49.17,
+          "p95": 135.39,
+          "p99": 178.26,
+          "max": 214.06
+        },
+        "ticket": {
+          "p50": 18.22,
+          "p95": 66.96,
+          "p99": 66.96,
+          "max": 66.96
+        },
+        "verify_diff": {
+          "p50": 28.89,
+          "p95": 167.98,
+          "p99": 237.84,
+          "max": 237.84
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 8000,
+      "database_matches": 8000,
+      "database_participants": 80000,
+      "database_augments": 320000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "production_health_checks": 28,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "nginx-1": {
+          "memory_mib": 3.594,
+          "cpu_percent": 1.06
+        },
+        "backend-1": {
+          "memory_mib": 69.5,
+          "cpu_percent": 103.04
+        },
+        "redis-1": {
+          "memory_mib": 4.016,
+          "cpu_percent": 1.74
+        },
+        "postgres-1": {
+          "memory_mib": 652.8,
+          "cpu_percent": 110.59
+        },
+        "runner": {
+          "memory_mib": 34.95,
+          "cpu_percent": 30.22
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "concurrent-10x2000",
+      "uploaders": 10,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 2000,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 344.503567987,
+      "jobs_completed": 10,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 343609.05,
+        "p95": 344503.43,
+        "p99": 344503.43,
+        "max": 344503.43
+      },
+      "http_attempts": 5444,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 5434,
+        "201": 10
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 1632.82,
+          "p95": 2008.11,
+          "p99": 2205.95,
+          "max": 2537.36
+        },
+        "claim": {
+          "p50": 7.12,
+          "p95": 10.41,
+          "p99": 10.41,
+          "max": 10.41
+        },
+        "collection": {
+          "p50": 26.44,
+          "p95": 48.67,
+          "p99": 48.67,
+          "max": 48.67
+        },
+        "complete": {
+          "p50": 12.77,
+          "p95": 98.33,
+          "p99": 98.33,
+          "max": 98.33
+        },
+        "diff": {
+          "p50": 67.64,
+          "p95": 142.62,
+          "p99": 190.74,
+          "max": 224.29
+        },
+        "friends": {
+          "p50": 69.88,
+          "p95": 107.67,
+          "p99": 107.67,
+          "max": 107.67
+        },
+        "identity": {
+          "p50": 14.38,
+          "p95": 20.1,
+          "p99": 20.1,
+          "max": 20.1
+        },
+        "phase": {
+          "p50": 80.34,
+          "p95": 188.29,
+          "p99": 237.29,
+          "max": 387.67
+        },
+        "progress": {
+          "p50": 81.48,
+          "p95": 168.7,
+          "p99": 200.22,
+          "max": 225.9
+        },
+        "receipt": {
+          "p50": 3.68,
+          "p95": 44.44,
+          "p99": 44.44,
+          "max": 44.44
+        },
+        "status_poll": {
+          "p50": 61.63,
+          "p95": 160.68,
+          "p99": 210.02,
+          "max": 317.84
+        },
+        "ticket": {
+          "p50": 9.74,
+          "p95": 12.33,
+          "p99": 12.33,
+          "max": 12.33
+        },
+        "verify_diff": {
+          "p50": 25.84,
+          "p95": 127.36,
+          "p99": 206.98,
+          "max": 399.64
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 20000,
+      "database_matches": 20000,
+      "database_participants": 200000,
+      "database_augments": 800000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "production_health_checks": 68,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "nginx-1": {
+          "memory_mib": 3.668,
+          "cpu_percent": 1.11
+        },
+        "backend-1": {
+          "memory_mib": 74.32,
+          "cpu_percent": 106.24
+        },
+        "redis-1": {
+          "memory_mib": 3.824,
+          "cpu_percent": 1.67
+        },
+        "postgres-1": {
+          "memory_mib": 625.8,
+          "cpu_percent": 98.73
+        },
+        "runner": {
+          "memory_mib": 52.15,
+          "cpu_percent": 28.49
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "incremental-100x5-browse100",
+      "uploaders": 100,
+      "browsers": 100,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 5,
+      "page_size": 100,
+      "party_size": 1,
+      "arrival_spread_seconds": 0,
+      "seconds": 16.686183642,
+      "jobs_completed": 100,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 12021.46,
+        "p95": 16477.37,
+        "p99": 16640.5,
+        "max": 16684.45
+      },
+      "http_attempts": 2615,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 2515,
+        "201": 100
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 7376.65,
+          "p95": 10692.22,
+          "p99": 11040.9,
+          "max": 11077.05
+        },
+        "browse": {
+          "p50": 503.3,
+          "p95": 1785.95,
+          "p99": 2159.51,
+          "max": 3109.24
+        },
+        "claim": {
+          "p50": 89.96,
+          "p95": 102.57,
+          "p99": 104.32,
+          "max": 105.28
+        },
+        "collection": {
+          "p50": 945.27,
+          "p95": 1255.65,
+          "p99": 1277.5,
+          "max": 1278.27
+        },
+        "complete": {
+          "p50": 217.97,
+          "p95": 471.44,
+          "p99": 497.59,
+          "max": 500.78
+        },
+        "diff": {
+          "p50": 1278.94,
+          "p95": 1467.26,
+          "p99": 1714.45,
+          "max": 1876.35
+        },
+        "friends": {
+          "p50": 785.76,
+          "p95": 1289.12,
+          "p99": 1332.52,
+          "max": 1451.52
+        },
+        "identity": {
+          "p50": 166.71,
+          "p95": 253.86,
+          "p99": 259.33,
+          "max": 279.59
+        },
+        "phase": {
+          "p50": 613.73,
+          "p95": 1206.76,
+          "p99": 1283.3,
+          "max": 1305.12
+        },
+        "progress": {
+          "p50": 205.08,
+          "p95": 672.34,
+          "p99": 1082.09,
+          "max": 1088.52
+        },
+        "receipt": {
+          "p50": 87.11,
+          "p95": 169.73,
+          "p99": 218.63,
+          "max": 261.71
+        },
+        "status_poll": {
+          "p50": 306.57,
+          "p95": 682.96,
+          "p99": 945.16,
+          "max": 1180.78
+        },
+        "ticket": {
+          "p50": 84.21,
+          "p95": 123.43,
+          "p99": 128.31,
+          "max": 130.38
+        },
+        "verify_diff": {
+          "p50": 308.96,
+          "p95": 728.17,
+          "p99": 942.37,
+          "max": 975.21
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 500,
+      "database_matches": 500,
+      "database_participants": 5000,
+      "database_augments": 20000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "production_health_checks": 4,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "nginx-1": {
+          "memory_mib": 7.996,
+          "cpu_percent": 4.99
+        },
+        "backend-1": {
+          "memory_mib": 58.3,
+          "cpu_percent": 91.14
+        },
+        "redis-1": {
+          "memory_mib": 4.203,
+          "cpu_percent": 3.37
+        },
+        "postgres-1": {
+          "memory_mib": 593.9,
+          "cpu_percent": 148.42
+        },
+        "runner": {
+          "memory_mib": 201.4,
+          "cpu_percent": 37.99
+        }
+      }
+    },
+    {
+      "stop_on_failure": false,
+      "stopped_early": false,
+      "auxiliary_metadata": true,
+      "phase_telemetry": true,
+      "upload_gzip": true,
+      "compressed_ten_match_batch_bytes": 192807,
+      "name": "party5-duplicate",
+      "uploaders": 5,
+      "browsers": 0,
+      "backfill_browsers": 0,
+      "matches_per_uploader": 50,
+      "page_size": 100,
+      "party_size": 5,
+      "arrival_spread_seconds": 0,
+      "seconds": 6.548955021,
+      "jobs_completed": 5,
+      "jobs_failed": 0,
+      "job_latency_ms": {
+        "p50": 6374.05,
+        "p95": 6548.19,
+        "p99": 6548.19,
+        "max": 6548.19
+      },
+      "http_attempts": 103,
+      "retried_requests": 0,
+      "attempt_errors": 0,
+      "status_codes": {
+        "200": 98,
+        "201": 5
+      },
+      "endpoint_latency_ms": {
+        "batch": {
+          "p50": 1182.97,
+          "p95": 1658.71,
+          "p99": 1833.3,
+          "max": 1833.3
+        },
+        "claim": {
+          "p50": 3.77,
+          "p95": 4.62,
+          "p99": 4.62,
+          "max": 4.62
+        },
+        "collection": {
+          "p50": 5.54,
+          "p95": 6.38,
+          "p99": 6.38,
+          "max": 6.38
+        },
+        "complete": {
+          "p50": 3.83,
+          "p95": 74.29,
+          "p99": 74.29,
+          "max": 74.29
+        },
+        "diff": {
+          "p50": 7.74,
+          "p95": 14.92,
+          "p99": 14.92,
+          "max": 14.92
+        },
+        "friends": {
+          "p50": 45.42,
+          "p95": 52.34,
+          "p99": 52.34,
+          "max": 52.34
+        },
+        "identity": {
+          "p50": 4.46,
+          "p95": 13.18,
+          "p99": 13.18,
+          "max": 13.18
+        },
+        "phase": {
+          "p50": 18.24,
+          "p95": 60.77,
+          "p99": 60.77,
+          "max": 60.77
+        },
+        "progress": {
+          "p50": 2.87,
+          "p95": 63.31,
+          "p99": 63.31,
+          "max": 63.31
+        },
+        "receipt": {
+          "p50": 2.71,
+          "p95": 45.84,
+          "p99": 45.84,
+          "max": 45.84
+        },
+        "status_poll": {
+          "p50": 23.85,
+          "p95": 41.72,
+          "p99": 41.72,
+          "max": 41.72
+        },
+        "ticket": {
+          "p50": 3.56,
+          "p95": 6.88,
+          "p99": 6.88,
+          "max": 6.88
+        },
+        "verify_diff": {
+          "p50": 4.12,
+          "p95": 11.82,
+          "p99": 11.82,
+          "max": 11.82
+        }
+      },
+      "browser_errors": 0,
+      "expected_unique_matches": 50,
+      "database_matches": 50,
+      "database_participants": 500,
+      "database_augments": 2000,
+      "incomplete_matches": 0,
+      "participant_bytes": 12644,
+      "ten_match_batch_bytes": 1270743,
+      "production_health_checks": 2,
+      "production_healthy": true,
+      "restarts_or_oom": false,
+      "sampled_peaks": {
+        "nginx-1": {
+          "memory_mib": 3.617,
+          "cpu_percent": 0.57
+        },
+        "backend-1": {
+          "memory_mib": 65.93,
+          "cpu_percent": 138.09
+        },
+        "redis-1": {
+          "memory_mib": 4.203,
+          "cpu_percent": 1.09
+        },
+        "postgres-1": {
+          "memory_mib": 331.5,
+          "cpu_percent": 36.13
+        },
+        "runner": {
+          "memory_mib": 33.38,
+          "cpu_percent": 13.83
+        }
+      }
+    }
+  ],
+  "seed": {
+    "users": 200,
+    "matches": 40000,
+    "participants": 400000,
+    "augments": 1600000,
+    "seconds": 319.21
+  },
+  "limitations": [
+    "Synthetic server-side HTTP workload; excludes Tencent SGP/LCU read latency and Internet upload time.",
+    "Backfill rounds have 10 concurrent uploaders and no extra browsers; the 100-user incremental round adds 100 simultaneous browsers.",
+    "These runs validate the supplied server/test binary hashes, not the exact malformed historical records reported by individual players.",
+    "Resource peaks are sampled and may miss brief spikes."
+  ],
+  "retained_remote_evidence": "/var/backups/lol/sync-upload-capacity-20261130",
+  "cleanup": {
+    "status": "complete",
+    "disposable_containers_remaining": 0,
+    "disposable_volumes_remaining": 0,
+    "disposable_networks_remaining": 0,
+    "production_ready_http_status": 200,
+    "image_retained": "lol-backend:sync-verify-20261130",
+    "reports_retained": true
+  }
+}

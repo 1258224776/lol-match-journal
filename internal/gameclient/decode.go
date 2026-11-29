@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"strconv"
 	"time"
@@ -50,21 +49,21 @@ func DecodePage(raw []byte, expected backend.Identity, queue int) (Page, error) 
 		return Page{}, ErrSource
 	}
 	page := Page{Games: make([]backend.MatchUpload, 0, len(rows)), RawCount: len(rows)}
-	for _, row := range rows {
+	for rowIndex, row := range rows {
 		entry, ok := row.(map[string]any)
 		if !ok {
-			return Page{}, ErrSource
+			return Page{}, diagnosticAt(sourceField("record"), rowIndex)
 		}
 		game, ok := entry["json"].(map[string]any)
 		if !ok {
-			return Page{}, ErrSource
+			return Page{}, diagnosticAt(sourceField("source_json"), rowIndex)
 		}
 		if id, ok := game["gameId"].(json.Number); ok && id.String() == "0" {
 			continue
 		}
 		match, err := decodeGame(game, expected, queue)
 		if err != nil {
-			return Page{}, err
+			return Page{}, diagnosticAt(err, rowIndex)
 		}
 		page.Games = append(page.Games, match)
 	}
@@ -153,7 +152,7 @@ func decodeGame(g map[string]any, expected backend.Identity, queue int) (backend
 		participantSources = append(participantSources, p)
 	}
 	if u.NormalizeSettlementSource(g, participantSources) != nil {
-		return backend.MatchUpload{}, ErrSource
+		return backend.MatchUpload{}, normalizationDiagnostic(u, g, participantSources)
 	}
 	return u, nil
 }
@@ -255,4 +254,9 @@ func optionalInt(obj map[string]any, key string) (*int, error) {
 }
 
 // key is always a fixed schema field supplied by this package, never source data.
-func sourceField(key string) error { return fmt.Errorf("%w：%s 字段异常", ErrSource, key) }
+func sourceField(key string) error {
+	if !backend.SafeSourceField(key) {
+		key = "record"
+	}
+	return &SourceError{Field: key, Rule: "invalid"}
+}
