@@ -1926,7 +1926,9 @@
     "large_concurrent_capacity_passed": false,
     "limitations": "Large-history cold statistics still produce HTTP 503 under simultaneous imports. All tested upload jobs completed; this is not a 100-user zero-error capacity guarantee.",
     "disposable_capacity_stack_removed": true,
-    "protocol_target_verified": true
+    "protocol_target_verified": true,
+    "verified_release_files_mirrored": true,
+    "auxiliary_isolated_integration_passed": true
   },
   "ui_verification": {
     "progress": true,

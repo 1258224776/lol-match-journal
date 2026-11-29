@@ -40,9 +40,10 @@
     "migration_passed": true,
     "full_integration_passed": true,
     "temporary_containers_network_volume_removed": true,
-    "final_binary_sha256": "ca13741b6b8144e9e6dbea3f663f5365696ffe6e54e3f49bc52f1cce383d2989",
-    "seconds": 84
+    "final_binary_sha256": "b8b68c735fd9f7d259ab19e3472e569d39c32e8f12ce72bde09c9ff113e93593",
+    "seconds": 90
   },
   "data_acceptance_unit_tests": 11,
-  "note": "Point-in-time verification, not an uptime guarantee. Runtime addresses, credentials and private sample data are omitted. Capacity testing is reported separately."
+  "note": "Point-in-time verification, not an uptime guarantee. Runtime addresses, credentials and private sample data are omitted. Capacity testing is reported separately.",
+  "release_files_mirrored": true
 }
