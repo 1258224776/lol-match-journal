@@ -1,5 +1,6 @@
+# Deployment template: replace the example host and verify its host key locally.
 Host haidou-primary
-    HostName 43.156.179.215
+    HostName primary.example.invalid
     User haidou-replica
     IdentityFile /var/lib/haidou-standby/ssh/id_ed25519
     UserKnownHostsFile /var/lib/haidou-standby/ssh/known_hosts

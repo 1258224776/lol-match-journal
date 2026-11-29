@@ -8,7 +8,7 @@
 本项目使用 Go 开发 Windows 一次性同步工具与 Linux 后端，前端使用原生 HTML/CSS/JavaScript 和 Apache ECharts。
 系统支持一次性 Windows 战绩同步、十人结算、六维表现图、同队伙伴统计与分版本的海斗资料库。站长分发网站账号。同步前会检测客户端换号和绑定状态，由用户确认新增绑定或切换目标。首次导入可查历史，后续同步优先补录新对局。英雄与皮肤库存只在对应账号下展示。
 
-服务器定位为测试环境；本站通过本机 SSH 隧道访问。公网根路径返回 503、业务 API 返回 426。前端已接入 v2，旧共享 Token 的 v1 接口已停用。当前先服务这台电脑，朋友接入后续安排。
+支持个人、朋友群和小型社群自建部署。先按 [使用人数选择服务器](docs/cloud-environment.md)，再根据 [部署指南](deploy/README.md) 配置访问入口；需要备用机时参考 [主备部署指南](deploy/standby/README.md)。前端使用 v2 API。
 
 2026-11-27 更新（后端 0.7）：账号设置已支持修改密码，旧登录与同步凭据随改密失效；页面新增可在登录前查看的使用介绍。
 
@@ -21,7 +21,10 @@
 - [0.5 分析统计与验收](docs/insights-verification.md)
 
 - [完整项目方案与分阶段路线](docs/project-plan.md)
-- [云端运维与 SSH 隧道](deploy/README.md)
+- [按人数选择服务器与扩容](docs/cloud-environment.md)
+- [部署、备份与日常运维](deploy/README.md)
+- [可选主备方案](deploy/standby/README.md)
+- [服务器迁移](docs/server-migration.md)
 - [Windows 一次性历史探测说明](docs/collector.md)
 - [真实 LCU 字段与分页实测](docs/lcu-probe-2026-11-26.md)
 - [海克斯历史深度回溯验证](docs/history-depth-verification.md)
@@ -43,7 +46,7 @@
 | 页面与图表 | 原生 HTML/CSS/JavaScript + ECharts 6.1.0 | ECharts 文件已保存到 web/vendor/echarts |
 | 开发工具 | VS Code + Go 扩展、gopls、Delve、govulncheck | 详见 docs/environment.md |
 | 版本管理与上传 | Git、OpenSSH、scp | 使用本机现有安装 |
-| 云端运行 | Ubuntu + Docker Compose + Nginx + PostgreSQL + Redis | 已部署，详见 deploy/README.md |
+| 云端运行 | Linux + Docker Compose + Nginx + PostgreSQL + Redis | 按人数选配，详见 deploy/README.md |
 
 前端不需要 npm 安装或构建流程。使用 ECharts 时引用 `/vendor/echarts/echarts.min.js`，并由后续后端提供 web 目录静态资源。
 模块名 `lol.local/arena` 是本地项目名称；确定远程代码仓库后可统一调整。

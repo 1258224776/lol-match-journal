@@ -8,7 +8,7 @@
 
 Windows 安装一个 Go 单文件同步器，只在用户主动同步时启动；不注册启动项、服务或定时任务，不访问局内 2999，完成或失败后退出。未启动时没有同步器进程；“游戏时零占用”的前提是不同时手动运行同步器，不承诺运行同步时也无资源占用。
 
-云端继续使用 2GB 上海 ECS、Ubuntu、Docker Compose、Nginx、Go、PostgreSQL、Redis。前端保持原生 HTML/JS/ECharts。本地无需 WSL、Docker、PG/Redis。构建在 Windows 完成。
+云端使用 Linux、Docker Compose、Nginx、Go、PostgreSQL、Redis，服务器规格按 [使用人数与负载](cloud-environment.md) 选择。前端保持原生 HTML/JS/ECharts。本地无需 WSL、Docker、PG/Redis。构建在 Windows 完成。
 
 当前已实现：Windows 一次性 LCU 探测及 SGP 深度诊断，已验证933场真实海斗历史；后端 v2 已在云端测试环境部署，提供邀请注册、人工确认绑定、60秒 ticket、10分钟同步会话、差量上传、补全及按模式/版本查询。增量迁移保留旧数据，旧共享 Token API 已停用。协议注册、面向用户的同步器和网页接入仍未实现；详见 [v2 验证记录](backend-v2-verification.md)。
 
@@ -74,7 +74,7 @@ Windows 安装一个 Go 单文件同步器，只在用户主动同步时启动�
 | guides | 来源、英雄、适用版本、提炼版本和置信信息；按英雄/patch 检索；JSONB GIN 只用于支持的 JSON 包含/路径查询，中文关键词搜索另设计 |
 | sync_tasks | 持久后台任务与租约、重试、next_run_at；pending 部分索引；`FOR UPDATE SKIP LOCKED` 是跳过已锁行，不是无锁算法 |
 
-Redis 承担短期 ticket、用户/同步会话、进度与限流；Redis 重启后短期会话可失效，不能丢失已经提交的对局与数据库持久任务。2GB 资源配置沿用现有内存限制，密码验证并发需受限。
+Redis 承担短期 ticket、用户/同步会话、进度与限流；Redis 重启后短期会话可失效，不能丢失已经提交的对局与数据库持久任务。容器内存预算按服务器规格设置，密码验证并发需受限。
 
 新增版本化迁移机制，不能修改初始 schema 指纹后直接在已有库运行。先备份、在隔离库验证旧库升级与回滚路径，再加新表/列/索引；停止旧写入路径后才考虑删除 match_timelines。新主流程不产生时间轴，旧数据不在本轮清空。
 

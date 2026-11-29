@@ -1,71 +1,79 @@
-# 腾讯云主站 / 阿里云备用
+# 主备部署指南
 
-用户于 2026-11-29 选择持续同步、允许少量延迟、故障时人工切换。运行结果见 [验证记录](../../docs/verification/continuous-standby-20261129.json)。
+持续备用适合希望在主站故障后人工恢复服务的部署。主机提供网站与写入，备用机接收数据库变化和网站文件。云厂商与地域可以自由选择；配置先参考 [按人数选择服务器](../../docs/cloud-environment.md)。
 
-## 平时如何运行
+## 按需求选择
 
-- 腾讯云新加坡唯一负责网页、写入、采集上报、公告和资料更新。
-- 阿里云上海只运行 PostgreSQL 只读副本、SSH 隧道、文件复制与健康检查，不重复抓取资料、不接受用户写入。
-- PostgreSQL 17.12 通过物理流复制传递账号、密码变更、游戏绑定、战绩、库存和反馈等所有数据库变更。
-- 网站文件每两分钟检查一次并发布快照，备机每两分钟检查并拉取。无变化不重复复制正文；大文件耗时受链路影响。
-- 主库原有每日历史备份也复制到备用机。删除、错误修改也会进入实时副本，所以仍保留历史备份。
-- Redis 登录与同步会话不复制，切换后需要重新登录。没有自动提升、双向同步或自动 DNS 切换。
+| 需求 | 建议 |
+| --- | --- |
+| 少量用户，能够接受从备份恢复 | 先做定时异地备份，不必常开备用机 |
+| 希望保留较新的数据，允许短暂停机切换 | 主库持续异步复制 + 网站文件镜像 + 人工切换 |
+| 切换后仍要维持相同访问量 | 备用机按主机高峰负载配置并验证接管能力 |
 
-## 网络、目录与资源
+备用机可以降低 CPU 和内存预算，但磁盘仍需容纳完整数据库、复制日志、网站文件和备份。更小的备用机接管时可能要限流或先升配；主备数据库采用兼容的 PostgreSQL 主版本。
 
-腾讯云的 PostgreSQL 仍在 Docker 内网。Python 回环代理只监听 `127.0.0.1:15432`，每条连接重新查找固定 PG 容器地址，以兼容容器重建。公网不开放此端口或 5432。SSH 账号 `haidou-replica` 仅允许从阿里云 IP 登录、转发这个地址和只读 rsync 指定导出目录，不能运行任意命令或写入腾讯云文件。
+## 同步内容
 
-阿里云的数据库容器使用主机网络，但 PostgreSQL 明确只监听 `127.0.0.1:15433`。SSH 本机转发使用 `127.0.0.1:15432`；数据卷 `haidou_standby_pgdata` 独立于旧卷 `lol_postgres_data`。PG 内存上限 384MiB，旧站容器保持停止。
+- **数据库**：用 PostgreSQL 物理流复制持续传递账号、绑定、战绩、收藏和反馈等变化。
+- **网站文件**：定时发布程序、配置、图片和镜像的校验清单；备用机增量拉取，校验成功才替换当前快照。
+- **历史备份**：一起复制到备用机，保留误删除或错误修改前的恢复点。
+- **临时会话**：本方案不复制 Redis 登录和同步会话，切换后重新登录。
 
-- 腾讯云：`/opt/lol/standby` 存运维脚本；`/var/lib/haidou-replica/export` 是受保护的文件导出区。
-- 阿里云：`/opt/lol/standby` 存备用配置；`/var/lib/haidou-standby/current.json` 指向最新已验证快照，`snapshots` 保存资料和备份，`images` 保存本机尚无的镜像包。
-- 导出目录仅 root 和专用读取账号可访问。密码、SSH 私钥、真实文件快照不提交 Git。
-- 主库复制槽 `haidou_aliyun` 最多保留 1GB WAL。长时间断线超过保留量后需要重新执行基础备份，不能将旧副本当作仍已追平。
-- 跨地域链路实测丢包较多，腾讯云使用内核自带 BBR；首次 PG 备份使用 `--compress=server-gzip:1`。正常异步复制不等待备用机确认，不承诺网络故障时零数据损失。
+异步复制不等待备用机确认，主机故障时可能缺少尚未传递的最新变更；复制频率和恢复目标要按需求确定。[PostgreSQL 流复制说明](https://www.postgresql.org/docs/17/warm-standby.html)
+
+## 使用仓库模板
+
+`compose.yaml`、`standby.conf`、Python 脚本和 systemd 单元提供一个起步实现，不是自动安装器。部署前完成以下配置：
+
+1. 在主机创建仅用于复制的 PostgreSQL 角色与物理复制槽，在受保护文件中保存凭据。
+2. 创建专用 SSH 身份，将 [ssh_config](ssh_config) 的示例主机名替换成自己的地址，并配置经过核对的主机公钥。
+3. 限定 SSH 来源、允许转发的回环端口和只读文件目录，数据库不开放公网访问。
+4. 使用独立数据卷执行基础备份并校验，再启动只读副本；保留任何已有数据库卷。
+5. 先成功生成并拉取一次文件快照，再启用复制、文件同步和健康检查任务。
+
+示例目录统一约定为 `/opt/lol/standby`；文件快照在 `/var/lib/haidou-standby`。主库回环入口和备用监听端口、服务名、容器名均需与脚本一致；更改时一起调整。该实现的代理和文件发布器按 `lol` Compose 项目定位容器，改变项目名或目录时也要修改相应脚本。
+
+文件模板每两分钟检查一次变化，健康检查每分钟运行一次；可调整相应 timer。资源限制、WAL 保留量及监测阈值按写入速率、断线恢复窗口和磁盘空间设置，不是固定的服务器采购规格。为复制槽设置有限的日志保留量；超过保留范围后需要重建副本。
 
 ## 查看状态
 
-阿里云执行：
+备用机：
 
 ```sh
 python3 /opt/lol/standby/status.py
 systemctl status haidou-replication-tunnel.service haidou-standby.service
 systemctl list-timers 'haidou-standby-*.timer'
-cat /var/lib/haidou-standby/status.json
 ```
 
-`ok=true` 要求数据库处于恢复模式、接收器 streaming、消息间隔小于 120 秒、主备数据库标识一致、备用重放位置距本次采样的主库日志位置少于 16MB，且文件检查近 10 分钟成功。检查使用原有复制账号的 `IDENTIFY_SYSTEM`，不新增主库业务数据读取权限。它是运维健康条件，不是“任何时刻落后小于几秒”的承诺。失败会写入本机状态和 systemd 日志，目前没有新增邮件告警。
-
-腾讯云执行：
+主机：
 
 ```sh
 cd /opt/lol
-docker compose exec -T postgres psql -X -U postgres -d postgres -c "SELECT application_name,state,sync_state,sent_lsn,write_lsn,flush_lsn,replay_lsn FROM pg_stat_replication;"
+docker compose exec -T postgres psql -X -U postgres -d postgres -c "SELECT application_name,state,sync_state,sent_lsn,replay_lsn FROM pg_stat_replication;"
 systemctl status haidou-primary-replication-proxy.service
 systemctl list-timers haidou-replica-publish.timer
 ```
 
-## 人工切换手册
+健康检查核对只读恢复状态、接收连接、主备数据库身份、日志位置差距及文件快照新鲜度。结果写入本机状态文件和 systemd 日志；需要通知时，再接入部署者的告警渠道。
 
-以下步骤由站长执行。不要因为主站暂时连接不上就直接提升备机；必须先确认旧主站已停止写入或已通过云控制台关机/隔离，否则可能产生两份独立数据。
+## 人工切换
 
-1. **隔离腾讯云写入**：停止后端及全部资料更新任务；若主机失联，通过云控制台关机/隔离。保留主库，不删除卷。
-2. **核对数据位置**：如果主站仍可访问，记录停止写入后的 `pg_current_wal_flush_lsn()`，等待阿里云 `pg_last_wal_replay_lsn()` 追到该位置。若主站完全损坏，记录最后接收位置并接受尚未复制的变更可能丢失。
-3. **准备已验证程序**：在阿里云执行 `python3 /opt/lol/standby/prepare-failover.py --destination /opt/haidou-failover-ready`。目录必须尚不存在；脚本只校验、复制文件和准备镜像，不提升数据库。确认所用快照与最新发布版本相符。
-4. **停止文件复制和监测**：`systemctl stop haidou-standby-pull.timer haidou-standby-pull.service haidou-standby-check.timer`。随后停止复制隧道，防止继续连到旧主站。
-5. **提升数据库**：在 `/opt/lol/standby` 执行 `docker compose exec -T postgres psql -X -p 15433 -U postgres -d postgres -c "SELECT pg_promote(true,60);"`，确认返回 true。
-6. **切换应用卷**：停止并禁用 `haidou-standby.service` 和 `haidou-replication-tunnel.service`；备份旧 `/opt/lol` 配置，将准备目录内容复制到 `/opt/lol/`。保留 `standby-runtime.override.json`，它让正式应用使用已提升的 `haidou_standby_pgdata`，不会误用旧卷。恢复 `web/data-catalog` 的 haidou-data 所有权，secrets 目录维持 0700。
-7. **启动指定配置**：安装准备目录生成的 `lol-stack-after-failover.service` 为 `/etc/systemd/system/lol-stack.service`，daemon-reload 后 enable --now。该单元同时读取 compose.yaml 与 standby-runtime.override.json。后续手工 compose 操作也必须带上这个 override。
-8. **恢复访问与备份**：确认四服务健康、账号和战绩正常后，将本机测试隧道改到阿里云；重新配置备份脚本使用同一 override，再启用备份和资料任务。未完成大陆备案前，不把这个上海节点开放成公网网站。
-9. **故障恢复后**：保留现任主库，重建腾讯云副本；再次人工计划切回。禁止直接启动腾讯云旧副本接受写入。
+1. **隔离旧主机写入**：停止业务及后台任务；主机失联时通过云控制台关闭或隔离，避免两个主库同时写入。
+2. **核对数据位置**：旧主机可用时记录停止写入后的日志位置，等待副本追平；不可用时确认最后复制位置和可能缺失的变化。
+3. **准备应用**：执行 `prepare-failover.py --destination <新的绝对目录>`，验证文件和镜像。脚本只准备文件，不提升数据库。
+4. **停止拉取和监测任务**：停止相关 timer、正在执行的文件拉取及复制隧道，避免切换期间继续变更。
+5. **人工提升副本**：在确认隔离和数据位置后执行 PostgreSQL 提升操作，并确认成功。
+6. **启用正确数据卷**：停止备用数据库容器，将准备好的程序和配置放入应用目录，保留生成的 `standby-runtime.override.json`，让应用使用刚提升的数据卷。
+7. **启动并检查**：模板生成的 `lol-stack-after-failover.service` 同时加载 Compose 与 override；同步核对文件所有者、secret 权限、域名与证书。
+8. **恢复入口和任务**：验证登录、同步、静态资源及备份后，恢复访问与后台任务。所有 Compose 运维、备份命令均需使用同一 override。
+9. **重新建立备用**：旧主机恢复后，先重建为当前主库的副本；如需切回，再安排一次有验证的人工切换。
 
-已经验证文件准备流程；本次不实际提升生产备用库，避免改变主备角色。切换后的公网域名/TLS与备案、故障回切属于需要当时核实的操作。
+不要直接启动旧站的数据卷接受新写入。正式故障切换前，应在独立测试环境验证提升、应用启动和备份恢复。
 
-## 复制断线或文件失败
+## 断线与异常
 
-- SSH 服务每 5 秒重连，PG 持续重试；短暂断网恢复后应自动补齐。
-- 文件复制失败不会替换 current.json；日志只输出错误类型，避免泄露配置。
-- 若复制槽显示 lost 或日志已被清理，先保持主站运行，备份/保留现有备用卷，再向新卷执行 pg_basebackup，校验后切换备用卷，不能删除旧阿里云业务卷。
-- 如果停用这个备用方案，应先停备用任务，再在主库删除专用复制槽并撤销专用账号/SSH 公钥，避免无用日志占盘。
+SSH 和数据库服务可自动重连；短暂断线后由 PostgreSQL 补齐日志。文件校验失败时继续保留上一次成功快照。
 
-技术依据：[PostgreSQL 17 流复制](https://www.postgresql.org/docs/17/warm-standby.html)、[基础备份与服务端压缩](https://www.postgresql.org/docs/17/app-pgbasebackup.html)。
+若日志已被清理或复制槽失效，保留现有副本，向新卷重新执行基础备份并校验后替换。停用备用方案时，清理不再使用的复制槽和专用访问权限，避免日志长期占盘。
+
+参考：[PostgreSQL 基础备份](https://www.postgresql.org/docs/17/app-pgbasebackup.html)。

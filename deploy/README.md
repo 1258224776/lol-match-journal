@@ -1,42 +1,59 @@
-> 已配置腾讯云主站与阿里云持续备用，详见 [主备说明](standby/README.md)。主机增加本地复制代理 127.0.0.1:15432，数据库公网端口仍关闭；PG 复制槽日志保留上限 1GB。
+# 部署指南
 
-# 云端基础设施
+先看 [按人数选择服务器](../docs/cloud-environment.md)，再按实际访问量调整资源。项目使用 Go 后端、Nginx、PostgreSQL 和 Redis，可部署在支持 Docker Compose 的 Linux 服务器上，不限定云厂商或地域。
 
-部署目录为服务器 `/opt/lol`。本目录保存无密钥配置，适用于 Linux amd64。
-当前目标为腾讯云新加坡，迁移和回退步骤见 [迁移记录](../docs/tencent-migration.md)。部署 Nginx、Go 后端 v2、PostgreSQL 和 Redis。Windows 同步器通过本机入口上传战绩，后端按绑定账号保存游戏库存与好友快照。
+## 部署方式
 
-## 固定版本与资源预算
+| 使用场景 | 推荐方式 |
+| --- | --- |
+| 个人或少量朋友试用 | 单台服务器运行四个服务，配合定期异地备份 |
+| 需要持续备用 | 单台主服务器提供网站，另一台保留只读数据库副本与文件镜像 |
+| 用户和高峰负载增加 | 先调整资源与查询，再根据瓶颈拆分数据库或静态资源 |
 
-| 服务 | 版本 | 内存硬上限 | 主要设置 |
-| --- | --- | --- | --- |
-| PostgreSQL | 17.12 Alpine | 384MiB | shared_buffers 96MiB，30 连接，work_mem 2MiB |
-| Redis | 7.4.12 Alpine | 128MiB | maxmemory 64MiB，noeviction，需密码 |
-| Nginx | 1.30.8 Alpine | 64MiB | 单 worker，非 root 运行，只读根文件系统 |
-| Go 后端 | lol-backend:0.18 | 128MiB | 本地静态编译，scratch 镜像，非 root，GOMEMLIMIT 96MiB |
+具体起步配置、磁盘和扩容判断见 [服务器选型表](../docs/cloud-environment.md)。备用方案见 [主备部署指南](standby/README.md)，换服务器见 [服务器迁移指南](../docs/server-migration.md)。
 
-总容器内存上限 704MiB，不代表实际常驻内存；真实业务负载仍需压测。
-腾讯云服务器保留镜像预设的约 2GiB Swap；阿里云旧环境保留 4GiB。不安装编译器、Node.js、VS Code Server。
+## 本地与服务器的分工
 
-新加坡环境直接从 Docker Hub 下载，沿用原部署的固定摘要。镜像按 Docker 官方 repo-info 发布的 linux/amd64 manifest SHA-256 锁定，并核对下载后的 manifest 摘要与架构。
-参考：[PostgreSQL](https://raw.githubusercontent.com/docker-library/repo-info/master/repos/postgres/remote/17-alpine.md)、[Redis](https://raw.githubusercontent.com/docker-library/repo-info/master/repos/redis/remote/7.4-alpine.md)、[Nginx](https://raw.githubusercontent.com/docker-library/repo-info/master/repos/nginx/remote/stable-alpine.md)。
-升级时需要重新核对版本、摘要并运行验证，不能只改成 latest。
+- **Windows 本地**：开发、Git 版本管理、Go 构建，以及按需运行的游戏同步器。
+- **服务器**：运行 Nginx、Go 后端、PostgreSQL、Redis、资料更新和备份任务。
+- **静态资源**：可以由 Nginx 提供；图片和安装包访问量增加后，可迁移到对象存储或 CDN。
+- **部署参数**：服务器地址、SSH 身份、域名、邮件授权码等由部署者填写，保存在本地或服务器的受保护配置中。
 
-## 网络与账号
+## 配置文件
 
-- Nginx 宿主机 80 映射到容器 8080；`/healthz` 返回 200，根路径返回 503，`/readyz` 检查后端依赖，公网 `/api/` 返回 426。
-- 宿主机 `127.0.0.1:18080` 映射到 Nginx 8081，提供页面和完整鉴权 API，仅通过 SSH 隧道使用。
-- PostgreSQL 和 Redis 不发布宿主机端口，位于 `lol_data` 内部网络。
-- Nginx 只连接 `lol_edge`；Go 后端连接 `lol_edge` 和 `lol_data`，不发布宿主机端口。
-- 应用数据库为 `lol`，应用账号为 `lol_app`，不是超级用户，没有创建角色、创建数据库权限。
-- 数据库/Redis 密码和 `api_token` 文件位于服务器 `/opt/lol/secrets/`，目录权限 0700，凭据不进入项目 Git。
-- 文件在受保护目录内为 0444，以供容器内不同 UID 通过只读 secret 挂载读取；宿主机普通用户不能遍历 secrets 目录。
-- 腾讯云入站当前开放 TCP 22、80 与 ICMP；正式 HTTPS 上线时再配置 443 及证书。阿里云旧环境原先还预留了 443。
-- 主机 UFW 保持原状态；公网边界由安全组控制，数据库同时通过不发布端口和内部网络隔离。
+| 文件 | 用途 |
+| --- | --- |
+| [compose.yaml](compose.yaml) | 服务、网络、数据卷与容器资源的起步模板 |
+| [postgres/postgresql.conf](postgres/postgresql.conf) | 数据库内存、连接与日志参数 |
+| [nginx/nginx.conf](nginx/nginx.conf) | 网站入口与反向代理 |
+| [systemd](systemd) | 开机启动、备份和资料更新任务 |
+| [standby](standby) | 可选的持续复制与备用机运维脚本 |
 
-Redis 当前保存登录/同步会话、一次性票据、短期进度和限流，关闭持久化；容器重建会清空 Redis，需要重新登录或重新开始同步。持久业务与任务存 PostgreSQL。
-noeviction 避免内存满时悄悄淘汰限流键，业务必须处理 Redis 写入失败及缓存 TTL。
+镜像版本与摘要以仓库配置为准。升级依赖时固定新的版本并验证兼容性，不直接使用浮动的 latest。
 
-## 常用操作（在服务器执行）
+仓库中的路径、端口和资源限制是模板约定，不是每台服务器都必须照抄的规格。示例脚本约定应用目录为 `/opt/lol`；如需更换，必须同步修改 Compose 挂载、systemd 单元、运维脚本和访问权限。增加服务器资源后，也要对应调整容器限制及数据库/Go 的内存预算。
+
+## 部署流程
+
+1. 按人数和高峰负载选服务器，安装 Docker Engine、Compose 和 OpenSSH。
+2. 在本地运行 `scripts/build.ps1` 构建应用；上传 Linux 产物、网页与审核过的部署配置。
+3. 在目标机生成独立的数据库、Redis 和邮件凭据，限制配置目录访问权限；不要提交到 Git。
+4. 配置 Nginx、域名、HTTPS 和防火墙。仅开放网站及受限管理入口，PostgreSQL、Redis 留在内部网络。
+5. 先备份已有数据，再执行适用于当前版本的迁移与启动流程；不要修改已应用的迁移文件。
+6. 验证登录、账号归属、同步、资料页面、静态资源和备份恢复，再提供给用户访问。
+7. 启用需要的开机服务和定时任务，按业务增长检查资源与磁盘。
+
+`ops/deploy-bootstrap.py` 是初次部署工具，不是任意版本通用的升级器。后续发布应保留旧镜像、配置及数据库备份，核对迁移后再更新服务。后端接口见 [后端文档](../docs/backend-v2.md)。
+
+## 访问方式
+
+仓库的 Nginx 起步配置使用本机 SSH 隧道入口提供完整 API，公网入口仅用于健康检查及测试提示。部署者可在验证阶段使用此方式；正式网址需完成 HTTPS、同源/跨站防护和同步器服务地址配置，并将 `COOKIE_SECURE` 设为 `true`。
+
+数据库使用普通应用账号；密码通过只读 secret 文件提供。Redis 保存短期登录、同步进度和限流状态，持久业务数据保存到 PostgreSQL。Redis 重建后可能需要重新登录或重新发起同步。
+
+## 日常运维
+
+在采用示例目录的服务器执行：
 
 ```sh
 cd /opt/lol
@@ -44,66 +61,16 @@ docker compose ps
 docker compose logs --tail=100
 docker stats --no-stream
 systemctl status lol-stack.service
-systemctl list-timers lol-backup.timer
 ```
 
-服务设置 `unless-stopped` 并由 `lol-stack.service` 在开机时启动。
-发布升级使用 `docker compose up -d --wait`；数据库存储卷 `lol_postgres_data` 独立于容器。
-不要运行 `docker compose down -v`，这会删除数据库卷。
+发布时可使用 `docker compose up -d --wait`。数据库数据卷独立于容器；维护和升级时保留数据卷，不使用会删除卷的 `docker compose down -v`。
 
-## 备份
+## 备份与验证
 
-每日北京时间 03:30 加随机延迟 0～5 分钟执行 PostgreSQL 逻辑备份，保留约 14 天。
-备份目录：`/var/backups/lol/postgres`，权限 0700，备份文件及校验文件权限 0600。
+- 按可接受的数据损失窗口安排备份；小规模可从每日备份、保留 7～14 天起步。
+- 保留一份主服务器之外的备份，校验文件完整性，并定期实际恢复到独立测试库。
+- PostgreSQL 逻辑备份不包含全部集群角色配置；恢复时同时准备角色、凭据、应用配置和对应程序版本。
+- 主备复制会传播删除与错误修改，因此持续副本仍需配合历史备份。
+- 测试使用独立数据库和 Redis 命名空间，不能指向正在使用的业务库。
 
-手动执行：
-
-```sh
-systemctl start lol-backup.service
-journalctl -u lol-backup.service -n 30 --no-pager
-```
-
-备份采用 pg_dump 自定义格式，写入完成、通过 pg_restore 目录检查后再替换临时文件。
-首次部署会实际恢复到临时数据库，核对样本行后删除测试库和样本表，再生成干净备份。
-当前是同盘备份，不能应对系统盘损坏；异地/OSS 备份尚未配置。
-`pg_dump` 不备份集群角色和密码；重建环境先运行初始化脚本，再恢复业务数据库。
-
-## v2 版本验收
-
-```sh
-python3 /opt/lol/ops/verify-v2.py
-```
-
-此脚本创建独立 `lol_verify_http_*` 数据库及临时 Go/Nginx 容器，通过带 Origin 的真实代理请求检查注册/登录、CSRF、绑定归属、票据重放、差量补全、并发幂等、冲突、分页和模式/版本过滤，最后删除测试库、容器及其 Redis 命名空间。需要 `lol-backend:0.2` 镜像与 `/opt/lol/releases/backend-v2-20261126/nginx.conf`，预留一个后端和一个 Nginx 容器的内存；应在空闲期运行。
-
-结果写入 `/opt/lol/releases/backend-v2-20261126/http-verification.json`。另有编译好的 `backend/backend.test`，使用独立 `TEST_DATABASE=lol_verify_*` 与 `TEST_REDIS_PREFIX=lol_verify_*` 可运行真实 PG/Redis 测试；这些测试库必须新建、运行后删除，不能指向 `lol`。
-旧 `verify-app.py` 只适用于退役的 v1，不用于当前版本。
-旧 `verify-infra.py` 只供未建业务表时使用，建表后会拒绝执行，避免重建正常业务容器。
-
-Docker 日志每容器限制为 10MiB × 3 文件；journald 限制持久日志 100MiB、运行时日志 32MiB、保留 7 天。
-
-## SSH 隧道访问
-
-在本机项目目录运行已配置密钥和服务器主机校验的入口脚本：
-
-```powershell
-& '.\scripts\open-test-site.ps1'
-```
-
-网页使用 v2 API，基址为 `http://127.0.0.1:18080/api/v2`。管理员凭据保存在服务端。接口接入见 [后端文档](../docs/backend-v2.md)。
-当前 `COOKIE_SECURE=false` 仅支持本机 SSH 隧道 HTTP 测试；部署 HTTPS 时必须设为 true。Nginx 保留原始 Host 供同源验证使用。
-本次部署使用的临时 SSH 公钥会在验收后撤销，不能把它当长期登录凭据；用户现有登录方式不受影响。
-
-## 构建与发布
-
-Windows 执行 `scripts/build.ps1` 后上传静态二进制。Dockerfile 的 FROM scratch / COPY 只负责打包，不在服务器编译 Go。镜像约为二进制自身大小。
-初次上线使用 `ops/deploy-bootstrap.py /opt/lol/staging/<release>`，会先备份数据库与 Nginx/Compose 配置，再启动新服务。该脚本是初次部署工具，不是通用零停机升级/回滚系统；后续版本需使用独立镜像版本、审核迁移并保留上一版本。
-基础六表迁移保留 public schema comment 摘要；v2增量迁移在 `backend_migrations` 保存文件版本和校验和，事务与 advisory lock 防止并发迁移。禁止修改已经应用的迁移文件；后续新增迁移。
-
-## 后续接入
-
-Windows 一次性同步器与网页账号、绑定和同步流程已接通，上传使用短期同步会话。当前镜像为 `lol-backend:0.18`。游戏素材在 `web/game-assets`，Nginx 为 JSON、JS 和 CSS 启用 gzip。
-
-国服公告由 `deploy/systemd/haidou-announcements.timer` 每 15 分钟检查一次。将 `tools/haidou-data` 模块内的 `./cmd/haidou-data` 构建为 Linux 程序并安装到 `/opt/lol/tools/haidou-data`。创建归 `haidou-data` 系统用户所有的 `/opt/lol/web/data-catalog/announcements`，将同名 service 与 timer 安装到 `/etc/systemd/system/`，再执行 `systemctl daemon-reload` 和 `systemctl enable --now haidou-announcements.timer`。首次可用 `systemctl start haidou-announcements.service` 回填。通过 `journalctl -u haidou-announcements.service` 检查最近一次结果。
-
-`tools/enrich_history` 是运维专用离线补全工具，不放入 Windows 安装器或 HTTP API。仅接受与现有绑定一致的源身份、现有海斗对局，经标准归一化和幂等合并后补齐详情；私有导出文件在完成后删除。用户平时只需点击网页同步。
+资料更新、公告检查与备份的执行时间可按需要修改 systemd timer。保留日志轮转和磁盘余量，避免定时任务集中占用资源。
