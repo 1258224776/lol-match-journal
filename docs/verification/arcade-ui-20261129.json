@@ -1,0 +1,30 @@
+{
+  "date": "2026-11-29",
+  "release": "website-0.21",
+  "scope": "Frontend presentation only; existing authentication and synchronization APIs retained.",
+  "checks": {
+    "arcade_browser": "passed",
+    "sync_progress_browser": "passed",
+    "sync_feedback_browser": "passed",
+    "long_sync_browser": "passed",
+    "sync_identity_browser": "passed",
+    "javascript_syntax": "passed",
+    "viewports": [1440, 375, 320],
+    "carousel": ["four local images", "keyboard selection", "hover/focus pause", "manual pause", "reduced motion", "failed image retains current frame"],
+    "authentication": ["empty form does not submit", "busy state", "inline error", "success stamp", "logout cancel makes no request", "logout confirmation submits once", "logout notice survives session cleanup"],
+    "system_notice": ["versioned content", "normal users do not see admin entries", "per-user dismissal", "footer reopen", "Escape close"],
+    "sync": ["partial completion does not fill or auto-close", "actual completion stamp and auto-close", "reopen result", "existing estimates and account isolation"],
+    "toasts": ["hover pauses expiry", "resume countdown", "clickable result action"],
+    "page_errors": []
+  },
+  "deployment": {
+    "primary_static_files_updated": true,
+    "previous_files_backed_up": true,
+    "six_served_asset_hashes_match": true,
+    "live_guest_login_notice_and_four_images": "passed",
+    "backend_database_cache_proxy_healthy": true,
+    "temporary_upload_route_removed": true,
+    "runtime_snapshot_published": true
+  },
+  "test_boundary": "Login and synchronization behavior use synthetic browser fixtures. Live verification only reads pages/assets, opens dialogs and switches art; no real login or sync request was submitted. No new database performance claim is made."
+}

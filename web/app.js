@@ -86,9 +86,9 @@
     accountTools.reset();authAssist.reset();emailBinding.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();siteSupport.invalidate();
     state.insights=null;
     stopHistoryLoading();stopPolling(); epoch++; detailEpoch++; state.csrf=''; state.user=null; state.auth='guest'; state.accounts=[]; state.account=''; state.matches=[]; state.profile=null; state.sync=null;state.patches=[];state.version='all';state.cursor='';state.error='';state.profileError='';state.matchError='';state.loading=false;
-    $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。');
+    $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。',{kind:'error'});
   }
-  function toast(message) { const box=document.createElement('div'); box.className='toast'; box.textContent=message; $('#toasts').append(box); setTimeout(()=>box.remove(),5500); }
+  function toast(message,options) { return ArcadeUI.toast(message,options); }
   function imageFailure(event) { if(event.target instanceof HTMLImageElement && event.target.classList.contains('data-image')) event.target.remove(); }
   document.addEventListener('error', imageFailure, true);
   const champion=(id,patch)=>GameUI.asset('champion',id,patch);
@@ -155,6 +155,8 @@
   const navigation=SiteNavigation.create();
   let mountedPublicScope='', publicTab='';
   function render() {
+    ArcadeUI.session(state.auth==='signed-in'?state.user:null,!state.loading&&!state.user?.setup_required);
+    queueMicrotask(()=>EntryComic.mount($('#viewContent .entry-screen'),{profile:state.profile}));
     if(!['about','feedback','admin'].includes(state.view)||state.user?.setup_required)siteSupport.invalidate();
     if(state.view!=='settings'||state.user?.setup_required)memberCenter.invalidate();
     if(state.view!=='rankings'||state.user?.setup_required)memberRanks.invalidate();
@@ -339,22 +341,26 @@
   const loginButton=()=>'<span>登录并查看战绩</span>'+icon('arrow',16);
   function openAuth() {
     if(state.auth==='signed-in'){navigate('settings');return;}
-    if(!state.authBusy){$('#authError').textContent='';$('#authSubmit').innerHTML=loginButton();}
+    if(!state.authBusy){ArcadeUI.auth('reset');$('#authError').textContent='';$('#authSubmit').innerHTML=loginButton();}
     $('#authHelp').textContent='请使用站长提供的网站账号登录。';
     $('#authDialog').showModal();
   }
   async function submitAuth(event) {
     event.preventDefault();if(state.authBusy)return;
+    $('#username').value=$('#username').value.trim();
+    if(!$('#authForm').checkValidity()){const invalid=$('#authForm :invalid');ArcadeUI.auth('error',invalid?.id==='username'?'请输入 3–32 位字母、数字或下划线组成的网站账号。':'请输入网站密码。');invalid?.focus();return;}
     const body={username:$('#username').value.trim(),password:$('#password').value,remember:$('#rememberPassword').checked};
-    state.authBusy=true;$('#authSubmit').disabled=true;$('#authError').textContent='';$('#authSubmit').textContent='正在登录…';
-    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';authAssist.loginSucceeded(body.username,body.password,body.remember&&!state.user.setup_required);$('#password').value='';$('#authDialog').close();if(state.user.setup_required){state.loading=false;render();if(state.user.must_change_password)accountTools.openPassword();else emailBinding.open();return;}await loadAccounts();if(storedSync())resumeSync();}
-    catch(error){$('#authError').textContent=error.status===401?'用户名或密码不正确，请重新输入。':error.message;}
+    state.authBusy=true;$('#authSubmit').disabled=true;$('#authError').textContent='';ArcadeUI.auth('busy');
+    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';authAssist.loginSucceeded(body.username,body.password,body.remember&&!state.user.setup_required);$('#password').value='';await ArcadeUI.auth('success');await ArcadeUI.close($('#authDialog'));if(state.user.setup_required){state.loading=false;render();if(state.user.must_change_password)accountTools.openPassword();else emailBinding.open();return;}await loadAccounts();if(storedSync())resumeSync();}
+    catch(error){ArcadeUI.auth('error',error.status===401?'用户名或密码不正确，请重新输入。':error.message);}
     finally{body.password='';state.authBusy=false;$('#authSubmit').disabled=false;$('#authSubmit').innerHTML=loginButton();}
   }
   async function logout(button) {
+    const session=accountSessionVersion;
+    if(!await ArcadeUI.confirm({message:'退出后需要重新登录，已保存的账号和战绩都会保留。',accept:'退出登录'})||session!==accountSessionVersion)return;
     button.disabled=true;
     try{await api('auth/logout',{method:'POST',body:{}});accountSessionVersion++;saveSync('');state.sync=null;expireSession();$('#toasts').replaceChildren();toast('已退出网站登录。');}
-    catch(error){button.disabled=false;toast(error.message);}
+    catch(error){button.disabled=false;toast(error.message,{kind:'error'});}
   }
   const failures={account_bound_elsewhere:'当前游戏账号已绑定其他网站账号，本次同步已停止。请使用对应的网站账号登录，或联系站长处理绑定。',game_unavailable:'未读取到可用的游戏客户端。请先登录英雄联盟，停留在客户端首页后重试。',identity_changed:'客户端游戏身份发生变化。请核对网页选中账号，并重新发起同步。',game_in_progress:'检测到正在进行的对局。请结束对局、回到客户端首页后重试。',binding_timeout:'等待绑定确认超时。请重新发起同步，并在网页确认游戏身份。',network_error:'同步器未能完成网络请求。已入库的数据会保留，请检查网络后重试。',unsupported_platform:'当前客户端区服暂不支持，请联系管理员检查适配。',invalid_data:'客户端返回的数据未通过校验。已保存记录会保留，请联系管理员检查。',conflict:'检测到身份或结算数据冲突，本次同步已停止。请核对账号后重试。',cancelled:'同步器已结束本次任务。可以重新发起同步。',internal_error:'同步器出现内部错误，请重新发起；若重复出现请联系管理员。'};
   Object.assign(failures,{
@@ -425,7 +431,7 @@
     const launchAction=hasLaunchTicket()?`<div class="launch-notice" data-sync-launch><a class="btn btn-lime" data-action="launch-sync" href="${esc(launchTicket.url)}">打开同步器 ↗</a><p>若自动启动未弹出提示，请直接点击上方按钮，再允许浏览器打开同步器。此启动票据 60 秒内有效。</p></div>`:'';
     const focusAction=document.activeElement?.closest('#syncDialog [data-action]')?.dataset.action;
     let main='';
-    if(state.syncCreating)main='<div class="loading-state"><span class="loader"></span> 正在建立本次同步任务…</div>';
+    if(state.syncCreating)main='<div class="loading-state"><div class="arcade-loading" role="progressbar" aria-label="正在建立同步任务"></div>正在建立本次同步任务…</div>';
     else if(!job)main=`<p>${esc(state.syncError||'正在读取同步任务…')}</p>`;
     else if(status==='needs_binding')main=`${bindingReceipt(job)||'<span class="tag tag-lime">首次绑定 · 需要你确认</span>'}<h3 class="sync-status-title">${job.binding_status==='bound_here'?'同步这个已绑定账号？':'绑定当前游戏账号并同步？'}</h3>${job.binding_status?'':`<div class="binding-identity"><strong>${esc(accountName(job.identity))}</strong><span>${esc(job.identity?.platform_id||'')}</span></div>`}<p>${job.binding_status==='bound_here'?'当前客户端登录的是你绑定的另一个游戏账号。确认后，本次战绩会保存到这个账号。':'确认后将新增此游戏账号的绑定，并把本次战绩保存到它名下。已有绑定和战绩会保留。'}</p><button class="btn btn-lime confirm-binding" data-action="confirm-binding"${confirmBusy?' disabled':''}>${confirmBusy?'正在确认…':job.binding_status==='bound_here'?'确认切换到此账号并同步':'确认绑定此账号并同步'}</button>`;
     else if(status==='completed'){
@@ -440,6 +446,7 @@
     else main=`<div class="sync-step ${Number(job.version)>0?'done':'running'}"><span class="step-number num">01</span><div><h3>${Number(job.version)>0?'已收到同步器启动回执':'等待同步器启动回执'}</h3><small>浏览器可能会询问是否打开海斗同步器</small></div></div><div class="sync-step ${job.identity?'done':Number(job.version)>0?'running':''}"><span class="step-number num">02</span><div><h3>${job.identity?'已识别 '+esc(accountName(job.identity)):'读取当前游戏身份'}</h3><small>${job.identity?esc(job.identity.platform_id):'先在英雄联盟客户端登录目标游戏账号'}</small></div></div><div class="sync-step ${status==='ready'?'running':''}"><span class="step-number num">03</span><div><h3>${status==='ready'?'正在读取并保存战绩':'等待同步结算'}</h3><small>补齐缺失记录，保留已保存的对局</small></div></div>${status==='ready'?syncFeedback(job)+syncCounters(job):''}${launchAction}${noReceipt?`<div class="launch-notice"><strong>尚未收到启动回执</strong><p>${hasLaunchTicket()?'可以直接点击“打开同步器”再次尝试，无需新建任务。':'启动票据已过期或无法恢复，请重新发起同步。'} 也请检查浏览器的外部应用提示及游戏客户端。</p><a class="text-link" href="/downloads/haidou-setup.exe">下载 Windows 同步器 ↗</a><button class="text-link" data-action="retry-sync">重新发起 →</button></div>`:''}`;
     $('#syncContent').innerHTML=`<div class="dialog-head"><div><span class="eyebrow">ONE SHOT. ZERO STAY.</span><h2 id="syncTitle">${state.syncCreating?'准备同步':esc(syncStateLabel(job))}</h2></div><button class="close-button" data-action="close-sync" aria-label="关闭同步状态">×</button></div><div class="dialog-body"><div class="sync-live" role="status" aria-live="polite">${state.syncCreating?'正在申请一次性启动票据':esc(syncStateLabel(job))}</div>${status!=='needs_binding'?bindingReceipt(job):''}${main}${state.syncError&&job?`<p class="inline-error" role="alert">${esc(state.syncError)}</p>`:''}<div class="dialog-actions"><button class="btn" data-action="close-sync">${status==='completed'?'查看战绩':'关闭状态窗口'}</button>${['failed','expired','unavailable'].includes(status)||(!job&&!state.syncCreating)?'<button class="btn btn-lime" data-action="retry-sync">重新发起同步 ↻</button>':status==='paused'?'<button class="btn btn-lime" data-action="resume-sync">重新查看状态 ↻</button>':''}</div><p class="sync-subnote">关闭窗口只停止网页查询，不会向同步器发送取消。${job?.expires_at?'任务有效期至 '+date(job.expires_at,true)+'。':''}</p></div>`;
     if(focusAction){const same=[...$('#syncDialog').querySelectorAll('[data-action]')].find(b=>b.dataset.action===focusAction);same?.focus({preventScroll:true});}
+    ArcadeUI.sync(job,{onClose:()=>$('#syncDialog').close(),onReopen:resumeSync});
   }
   function syncCounters(job){return `<div class="sync-counters"><span>已扫描<strong class="num">${fmt(job.scanned,0)}</strong></span><span>已读页数<strong class="num">${fmt(job.pages,0)}</strong></span><span>已确认保存<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>已存在 / 跳过<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="sync-subnote">本次任务已确认的数量，不代表全部历史。已保存的战绩会保留，重新同步会识别已有记录。</p>`;}
   async function createSync(fresh=false) {
@@ -520,7 +527,7 @@
       case 'login':openAuth();break;
       case 'account-settings':navigate('settings');break;
       case 'change-password':navigation.closeMenu();accountTools.openPassword();break;
-      case 'close-auth':$('#authDialog').close();break;
+      case 'close-auth':ArcadeUI.close($('#authDialog'));break;
       case 'close-detail':detailEpoch++;$('#detailDialog').close();break;
       case 'close-sync':stopPolling();clearLaunchTicket();$('#syncDialog').close();if(state.sync?.state==='completed')navigate('dashboard');break;
       case 'sync':createSync(false);break;
