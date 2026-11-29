@@ -14,6 +14,12 @@ function save(b,prefix=''){
 const latest=bundle('16.23',20);latest.official={game_patch:'16.23',stat_date:'2026-11-26',augments:[{id:1001,win_rate:55,pick_rate:12}]};
 const index={schema:'haidou-data-index/v1',current:save(latest),history:[]};
 const history={schema:'haidou-data-history/v1',snapshots:['16.23','16.22','16.21','16.20','16.19'].map((p,i)=>save(bundle(p,20-i),'history/'))};
+// Mix compact projections with legacy exports in the same version selector.
+for(const entry of history.snapshots.filter(e=>['16.22','16.19'].includes(e.game_patch))){
+ const full=JSON.parse(files.get('/data-catalog/history/'+entry.file));
+ const summary={...full,community:{...full.community,champion_augments:{}}};
+ files.set('/data-catalog/history/browser-v1/'+entry.sha256+'.json',Buffer.from(JSON.stringify({schema:'haidou-browser-views/v1',source_sha256:entry.sha256,summary:save(summary,'history/'),notes:save(full.patches,'history/'),heroes:{14:save(full.community.champion_augments[14],'history/')}})));
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,executablePath:'C:/Users/admin/AppData/Local/ms-playwright/chromium-1217/chrome-win64/chrome.exe'});
  try{
@@ -27,7 +33,7 @@ const history={schema:'haidou-data-history/v1',snapshots:['16.23','16.22','16.21
     </script><script src="/ui/public-data.js"></script><script src="/ui/public-views.js"></script><script>window.ctx={section:'leaderboard',tab:'overall',navigate(s,t){ctx.section=s;ctx.tab=t;PublicDataViews.mount(ctx)}};PublicDataViews.mount(ctx);</script>`});
    if(p==='/data-catalog/index.json')return route.fulfill({json:index});
    if(p==='/data-catalog/history/index.json')return route.fulfill(offline?{status:503,body:''}:{json:history});
-   if(files.has(p))return route.fulfill({contentType:'application/json',body:corrupt&&p.startsWith('/data-catalog/history/')?Buffer.from('{}'):files.get(p)});
+   if(files.has(p))return route.fulfill({contentType:'application/json',body:corrupt&&p.startsWith('/data-catalog/history/snapshots/')?Buffer.from('{}'):files.get(p)});
    if(['/ui/public-data.js','/ui/public-views.js','/ui/public-views.css'].includes(p))return route.fulfill({contentType:p.endsWith('.js')?'text/javascript':'text/css',body:fs.readFileSync(path.join(root,'web',p))});
    return route.fulfill({status:404,body:''});
   });

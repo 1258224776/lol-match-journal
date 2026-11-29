@@ -106,7 +106,8 @@
   }
   function drawRadar(){
     profileChart?.dispose();profileChart=null;
-    const el=$('#profileRadar'),radar=state.profile?.radar;if(!el||!window.echarts||!Array.isArray(radar?.dimensions))return;
+    const el=$('#profileRadar'),radar=state.profile?.radar;if(!el||!Array.isArray(radar?.dimensions))return;
+    if(!window.echarts){if(!el.dataset.chartLoading){el.dataset.chartLoading='true';window.PagePerformance?.charts().then(()=>{if(el.isConnected)drawRadar();}).catch(()=>{if(el.isConnected){el.innerHTML='<button class="text-link" type="button">重新加载六维图 →</button>';el.firstElementChild.onclick=()=>{delete el.dataset.chartLoading;drawRadar();};}});}return;}
     const axes=[['damage','输出'],['taken','承伤'],['participation','参团'],['gold','经济'],['healing_shielding','治疗护盾'],['control','控制']];
     const dimensions=axes.map(([key,label])=>radar.dimensions.find(d=>d.key===key)||{key,label,score:null,samples:0});
     if(dimensions.some(d=>typeof d.score!=='number')){el.innerHTML='<div class="radar-empty"><span>⬡</span><strong>部分维度待补齐</strong><p>可先查看下方各项均分。</p></div>';return;}
@@ -294,6 +295,7 @@
       state.accounts=Array.isArray(data.items)?data.items:[];
       state.account=state.accounts.some(a=>a.id===(preferred||state.account))?(preferred||state.account):(state.accounts[0]?.id||'');
       if(!state.account){state.patches=[];state.version='all';state.loading=false;render();return;}
+      Promise.resolve(window.HextechAssets?.ready()).then(()=>{if(state.auth==='signed-in'&&state.view==='dashboard')render();}).catch(()=>{});
       await loadScope(true);
     } catch(error){if(version!==epoch)return;state.loading=false;state.error=error.message;render();}
   }
@@ -306,8 +308,10 @@
         state.patches=(Array.isArray(data.items)?data.items:[]).filter(v=>typeof v==='string');
         if(state.version!=='all'&&!state.patches.includes(state.version)&&!(state.version.endsWith('.*')&&numericPatches().some(p=>majorOf(p)===majorOf(state.version))))state.version='all';
       }
-      const q=query(), results=await Promise.allSettled([api('profile?'+q),api('matches?'+q),api('insights?'+q)]);if(version!==epoch)return;
-      if(results[2].status==='fulfilled')state.insights=results[2].value;else state.insightError=results[2].reason.message;
+      const q=query();
+      // Historical honours may be slower; current matches and the profile remain usable.
+      api('insights?'+q).then(data=>{if(version===epoch){state.insights=data;render();}}).catch(error=>{if(version===epoch){state.insightError=error.message;render();}});
+      const results=await Promise.allSettled([api('profile?'+q),api('matches?'+q)]);if(version!==epoch)return;
       if(results[0].status==='fulfilled') state.profile=results[0].value;else state.profileError=results[0].reason.message;
       if(results[1].status==='fulfilled'){state.matches=results[1].value.items||[];state.cursor=results[1].value.next_cursor||'';}else state.matchError=results[1].reason.message;
     } catch(error){if(version!==epoch)return;state.matchError=error.message;state.profileError=error.message;state.insightError=error.message;}
@@ -615,7 +619,4 @@
   function passwordReauthenticate(message){const username=state.user?.username||$('#username').value;saveSync('');state.sync=null;expireSession();$('#username').value=username;$('#toasts').replaceChildren();toast(message);openAuth();$('#authHelp').textContent=message;}
   document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});
   initSession();
-  Promise.resolve(window.HextechAssets?.ready()).then(()=>{
-    if(state.auth!=='checking'&&state.view==='dashboard')render();
-  }).catch(()=>{});
 })();

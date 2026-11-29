@@ -106,7 +106,6 @@
     target.onchange=e=>{const key=e.target.dataset.public;if(key&&key!=='search'&&Object.hasOwn(state,key)){state[key]=e.target.value;mount(ctx);}};
     target.oninput=e=>{if(b&&e.target.dataset.public==='search'){exactAugment='';state.search=e.target.value;target.querySelector('#publicResults').innerHTML=rates(b);}};
     try{
-      await window.PatchLabels?.ready;
       if(!current())return;
       if(tabID==='catalog'||tabID==='rules'){
         await MayhemEras.ready();
@@ -119,23 +118,23 @@
         await GameAtlas.mount(body,tabID,ctx,null,id);
         if(current())target.setAttribute('aria-busy','false');return;
       }
-      const latest=await PublicData.ready(),idx=await PublicData.catalog();
+      const [latest,idx,historyIndex]=await Promise.all([PublicData.ready(),PublicData.catalog(),['overall','hero'].includes(tabID)?PublicData.historyCatalog().catch(()=>({snapshots:[]})):null,window.HextechAssets?.ready()]);
       let history=[];
       if(['overall','hero'].includes(tabID)){
-        history=(await PublicData.historyCatalog().catch(()=>({snapshots:[]}))).snapshots;
+        history=historyIndex.snapshots;
         if(!current())return;
         const patch=state.patch==='latest'?idx.current.game_patch:state.patch;
-        const official=await PublicData.snapshot(patch);
+        const official=await PublicData.snapshot(patch,tabID==='hero'?'hero-'+state.hero:'summary');
         const hasOfficial=official?.official?.game_patch===patch&&arr(official.official.augments).length>0;
         const community=tabID==='hero'||state.source==='community'||state.source==='auto'&&!hasOfficial;
         if(community){
-          b=history.some(e=>e.game_patch===patch)?await PublicData.communitySnapshot(patch):
+          b=history.some(e=>e.game_patch===patch)?await PublicData.communitySnapshot(patch,tabID==='hero'?'hero-'+state.hero:'summary'):
             tabID==='hero'&&official?.community?.game_patch===patch?official:null;
         }else b=hasOfficial?official:null;
         if(b)b={...b,statsSource:community?'community':'official'};
         if(community&&state.sort==='pick_rate')state.sort='win_rate';
         if(b)await window.MayhemEras?.ready();
-      }else b=tabID==='notes'?latest:await PublicData.snapshot(state.patch);
+      }else b=await PublicData.snapshot(tabID==='notes'?'latest':state.patch,tabID==='notes'?'notes':'summary');
       if(!current())return;
       if(tabID==='personal'){
         body.innerHTML=ctx.account?'<div id="personalPublicView">'+InsightsUI.leaderboardShell()+'</div>':'<div class="public-empty">登录并绑定游戏账号后查看自己的样本。</div>';

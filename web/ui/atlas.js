@@ -220,5 +220,6 @@
     image.dataset.failed='1';image.src=fallback;
     if(image.closest('figure')){image.closest('figure').classList.add('atlas-art-unavailable');image.alt='原画暂时无法加载';}
   },true);
-  window.GameAtlas=Object.freeze({mount});
+  async function prefetch(tab='heroes'){if(tab==='notices')return archive();const index=await json(root+'index.json');return json(localPath(index,'positions'));}
+  window.GameAtlas=Object.freeze({mount,prefetch});
 })();

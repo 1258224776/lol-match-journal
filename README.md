@@ -48,7 +48,9 @@
 | 版本管理与上传 | Git、OpenSSH、scp | 使用本机现有安装 |
 | 云端运行 | Linux + Docker Compose + Nginx + PostgreSQL + Redis | 按人数选配，详见 deploy/README.md |
 
-前端不需要 npm 安装或构建流程。使用 ECharts 时引用 `/vendor/echarts/echarts.min.js`，并由后续后端提供 web 目录静态资源。
+前端不需要 npm 构建。修改样式、脚本或 `web/app.js` 后运行 `python scripts/build-web-bundles.py`，生成带内容指纹的资源包并更新首页；`--check` 可检查产物是否与源码一致。`scripts/build.ps1` 已包含此步骤。ECharts 仅在需要绘制图表时加载。
+
+页面性能复测见 [加载性能说明](docs/page-loading-performance.md)。
 模块名 `lol.local/arena` 是本地项目名称；确定远程代码仓库后可统一调整。
 
 ## 验证环境

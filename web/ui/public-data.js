@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   let index = null, indexRequest = null, historyRequest = null, current = null;
-  const bundles = new Map(), requests = new Map();
+  const bundles = new Map(), requests = new Map(), viewRequests = new Map();
   const pathPattern = /^snapshots\/[a-f0-9]{64}\.json$/;
   async function json(path, limit, hash) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
@@ -34,34 +34,57 @@
       return value;
     }).catch(error=>{historyRequest=null;throw error;}));
   }
-  async function communitySnapshot(patch) {
+  async function communitySnapshot(patch,view='summary') {
     const manifest=await historyCatalog();
     const entry=manifest.snapshots.find(e=>e.game_patch===patch);
     if(!entry)return null;
-    const value=await read(entry,'history/');
+    const value=await read(entry,'history/',view);
     if(value.community?.game_patch!==patch||value.community?.ruleset!==entry.ruleset) throw Error('历史统计范围不一致。');
     return value;
   }
-  async function read(entry,prefix='') {
-    if(bundles.has(entry.sha256)) return bundles.get(entry.sha256);
-    if(requests.has(entry.sha256)) return requests.get(entry.sha256);
-    const request = json(prefix+entry.file,40*1024*1024,entry.sha256).then(value=>{
-      if(value.schema !== 'haidou-data/v1' || !value.catalogue || !value.official || !Array.isArray(value.patches)) throw Error('资料快照格式不支持。');
-      if(entry.game_patch && value.game_patch !== entry.game_patch) throw Error('资料目录与快照版本不一致。');
-      bundles.set(entry.sha256,value);return value;
-    }).finally(()=>requests.delete(entry.sha256));
-    requests.set(entry.sha256,request);return request;
+  function browserViews(entry,prefix) {
+    const key=prefix+entry.sha256;
+    if(!viewRequests.has(key))viewRequests.set(key,fetch('/data-catalog/'+prefix+'browser-v1/'+entry.sha256+'.json',{signal:AbortSignal.timeout(10000)}).then(async r=>{
+      if(r.status===404)return null; // Older exports remain compatible.
+      if(!r.ok)throw Error('资料索引暂时无法读取');
+      const v=await r.json();
+      if(v.schema!=='haidou-browser-views/v1'||v.source_sha256!==entry.sha256||!validEntry(v.summary)||!validEntry(v.notes)||Object.values(v.heroes||{}).some(e=>!validEntry(e)))throw Error('资料视图校验失败');
+      return v;
+    }).catch(error=>{viewRequests.delete(key);throw error;}));
+    return viewRequests.get(key);
+  }
+  async function read(entry,prefix='',view='summary') {
+    const key=entry.sha256+':'+view;
+    if(bundles.has(key))return bundles.get(key);
+    if(requests.has(key))return requests.get(key);
+    const request=(async()=>{
+      const views=await browserViews(entry,prefix);
+      let value;
+      if(!views){value=await json(prefix+entry.file,40*1024*1024,entry.sha256);}
+      else if(view==='summary'){value=await json(prefix+views.summary.file,4*1024*1024,views.summary.sha256);}
+      else {
+        const base=await read(entry,prefix,'summary');
+        const part=view==='notes'?views.notes:views.heroes[view.replace(/^hero-/, '')];
+        const rows=part?await json(prefix+part.file,8*1024*1024,part.sha256):[];
+        if(!Array.isArray(rows))throw Error('资料分项格式不支持');
+        value=view==='notes'?{...base,patches:rows}:{...base,community:base.community?{...base.community,champion_augments:{[view.replace(/^hero-/, '')]:rows}}:null};
+      }
+      if(value.schema!=='haidou-data/v1'||!value.catalogue||!value.official||!Array.isArray(value.patches))throw Error('资料快照格式不支持。');
+      if(entry.game_patch&&value.game_patch!==entry.game_patch)throw Error('资料目录与快照版本不一致。');
+      bundles.set(key,value);if(bundles.size>24)bundles.delete(bundles.keys().next().value);return value;
+    })().finally(()=>requests.delete(key));
+    requests.set(key,request);return request;
   }
   async function ready() {
     const manifest=await catalog();
     current=await read(manifest.current);
     return current;
   }
-  async function snapshot(patch) {
+  async function snapshot(patch,view='summary') {
     const manifest=await catalog();
-    if(!patch || patch==='latest') return ready();
+    if(!patch || patch==='latest') return read(manifest.current,'',view);
     const entry=[manifest.current,...manifest.history].find(e=>e.game_patch===patch);
-    return entry?read(entry):null;
+    return entry?read(entry,'',view):null;
   }
   function augment(id,patch) {
     const normalized=/^\d+\.\d+$/.test(String(patch))?String(patch):'';

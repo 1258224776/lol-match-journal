@@ -366,5 +366,6 @@
     book.innerHTML=empty('正在读取装备版本目录…');
     try{index=await indexData();if(!alive())return;byVersion=new Map(index.builds.map(b=>[b.v,b]));await load(byVersion.has(savedVersion)?savedVersion:index.builds[0].v);}catch{if(alive())renderFailure(()=>mount(host));}
   }
-  window.ItemsBook=Object.freeze({mount});
+  async function prefetch(){const index=await indexData();const entry=index.builds.find(b=>b.v===savedVersion)||index.builds[0];await recordsFor(index,entry);}
+  window.ItemsBook=Object.freeze({mount,prefetch});
 })();

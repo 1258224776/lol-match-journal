@@ -267,6 +267,9 @@ def pull(config):
             fetch(remote + 'files/', str(files_root) + '/', sorted(expected))
             verify(snapshot, pointer, channel)
             stage = prepare(live, snapshot, manifest)
+            if channel == 'catalog':
+                from web_views import materialize
+                materialize(stage)
             next_accepted = {**accepted, channel: {**pointer, 'created_at': manifest['created_at'], 'accepted_at': int(time.time())}}
             commit(stage, live, status_file, next_accepted)
             accepted = next_accepted

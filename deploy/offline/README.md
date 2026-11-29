@@ -35,7 +35,7 @@ systemctl start haidou-offline@publish.service
 
 1. 辅助节点创建专用 SSH 用户，仅允许公钥执行 `rrsync -ro /var/lib/haidou-offline/export`；禁用交互终端、密码和端口转发。
 2. 主节点配置 SSH 别名 `haidou-offline`，使用单独密钥、已核验的 `known_hosts`、严格主机校验。不要复用管理员登录。
-3. 主节点安装 `exchange.py`，复制 `pull.example.json` 为 `pull.json`，安装 `haidou-offline-pull.service/.timer`。
+3. 主节点安装 `exchange.py` 与 `web_views.py`，复制 `pull.example.json` 为 `pull.json`，安装 `haidou-offline-pull.service/.timer`。导入资料时会生成整体榜、单英雄和公告分片，供浏览器按需读取；完整数据仍保留。
 4. 初次资料拉取成功后，停用主节点旧 `haidou-data/history/announcements` 定时生产任务，避免两个节点同时发布同一目录。复制/独立备份定时器继续保留。
 
 每份发布包含不可变清单和 SHA-256。主节点先验证路径、文件数量/大小和时间，再按白名单拉取 JSON 与位图；复用未变化的文件。完成校验后用 Linux `renameat2(RENAME_EXCHANGE)` 原子切换整个资料目录。主节点网站应挂载 `web` 父目录，不能把 `data-catalog` 本身作为固定 inode 的独立 bind mount。主节点不接受脚本、HTML、凭据或符号链接。

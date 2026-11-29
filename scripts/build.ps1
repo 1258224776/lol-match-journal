@@ -5,6 +5,8 @@ $savedOS = $env:GOOS; $savedArch = $env:GOARCH; $savedCGO = $env:CGO_ENABLED
 function Invoke-Go { & $go @args; if ($LASTEXITCODE -ne 0) { throw "Go failed: $args" } }
 Push-Location $root
 try {
+    python scripts/build-web-bundles.py
+    if ($LASTEXITCODE -ne 0) { throw 'Web bundle build failed' }
     New-Item -ItemType Directory -Force dist/release/backend | Out-Null
     $env:GOARCH = 'amd64'; $env:CGO_ENABLED = '0'; $env:GOOS = 'windows'
     Invoke-Go test ./...
