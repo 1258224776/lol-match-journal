@@ -16,3 +16,5 @@
 *.css text eol=lf
 *.js text eol=lf
 Dockerfile text eol=lf
+# Published content-addressed snapshots must retain their exact digest bytes.
+web/game-assets/snapshots/** -text

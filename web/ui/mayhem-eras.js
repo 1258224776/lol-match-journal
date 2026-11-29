@@ -40,7 +40,7 @@
   let archive, request;
   const bandIntroductions=new Map();
   function ready() {
-    if (!request) request = fetch('/ui/mayhem-archive.json',{cache:'no-cache'}).then(r=>{
+    if (!request) request = fetch(window.SiteResources?.['/ui/mayhem-archive.json']||'/ui/mayhem-archive.json',{signal:AbortSignal.timeout(15000)}).then(r=>{
       if(!r.ok) throw Error('模式图鉴暂时读取失败');
       return r.json();
     }).then(value=>{

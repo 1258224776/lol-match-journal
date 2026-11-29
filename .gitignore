@@ -13,3 +13,5 @@ __pycache__/
 /web/data-catalog/
 /web/skin-art/
 /bin/
+/web/bundles/*.gz
+/web/game-assets/snapshots/*.gz

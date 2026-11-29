@@ -8,7 +8,7 @@
     const match=/^(15|16|25|26)\.(\d+)(?:\.\d+)*$/.exec(String(value));
     return match ? seasons[match[1]]+'.'+Number(match[2]) : '';
   }
-  const ready = fetch('/data-catalog/announcements/patches.json', {cache:'no-cache',signal:AbortSignal.timeout(5000)})
+  const ready = fetch('/data-catalog/announcements/patches.json', {signal:AbortSignal.timeout(5000)})
     .then(response => response.ok ? response.json() : null)
     .then(patches => {
       for (const [key, label] of Object.entries(patches || {})) {

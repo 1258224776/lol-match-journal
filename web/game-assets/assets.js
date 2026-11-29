@@ -4,10 +4,10 @@
   const names = {champion:'英雄',item:'装备',augment:'强化',spell:'召唤师技能',rune:'符文'};
   let data = null;
   let load = null;
-  const ready = () => load || (load = Promise.all([window.MayhemEras?.ready(), fetch('/game-assets/manifest.json', {credentials:'same-origin'})
+  const ready = () => load || (load = Promise.all([window.MayhemEras?.ready(), fetch(window.SiteResources?.['/game-assets/manifest.json']||'/game-assets/manifest.json', {credentials:'same-origin',signal:AbortSignal.timeout(15000)})
     .then(response => { if (!response.ok) throw new Error('游戏素材暂不可用'); return response.json(); })
     .then(value => { if (value.schemaVersion !== 1 || !value.current) throw new Error('游戏素材格式不支持'); data = value; return true; })
-    .catch(() => false)]).then(([,ok])=>ok));
+    .catch(() => false)]).then(([,ok])=>{if(!ok)load=null;return ok;}));
   function lookup(kind, id, patch) {
     const key = String(Number(id) || 0);
     const rawPatch = String(patch || '');
@@ -26,6 +26,8 @@
     const historical = data?.versions?.[normalizedPatch]?.[kind]?.[key];
     const exact = normalizedPatch && (historical || normalizedPatch === current.sourcePatch);
     const result = {...current,...historical,fallback:Boolean(normalizedPatch&&!exact),unknown:false};
+    // Client label is “标记”; use the familiar snowball name while retaining its exact meaning.
+    if(kind==='spell' && key==='32') result.name='雪球（标记）';
     if(reference && (!historical?.description || reference.sourcePatch===normalizedPatch)) {
       const description=reference.description||reference.tooltip;
       if(description){

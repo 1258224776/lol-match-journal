@@ -1,0 +1,24 @@
+{
+  "css": [
+    "/style.css",
+    "/ui/game-ui.css",
+    "/match.css",
+    "/ui/mayhem-eras.css",
+    "/ui/comic.css",
+    "/ui/user-notice.css",
+    "/ui/site-navigation.css"
+  ],
+  "js": [
+    "/ui/patch-labels.js",
+    "/ui/mayhem-eras.js",
+    "/game-assets/assets.js",
+    "/ui/game-ui.js",
+    "/ui/match-fields.js",
+    "/ui/comic.js",
+    "/ui/user-notice.js",
+    "/ui/site-navigation.js",
+    "/ui/page-performance.js",
+    "/ui/icons.js",
+    "/match.js"
+  ]
+}

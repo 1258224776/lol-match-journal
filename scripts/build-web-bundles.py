@@ -8,20 +8,29 @@ import argparse
 import hashlib
 import json
 import re
+import gzip
 
 ROOT = Path(__file__).resolve().parents[1] / 'web'
 
 
-def build(check=False):
-    sources = json.loads((ROOT / 'ui/bundle-sources.json').read_text(encoding='utf-8'))
+def write_asset(target, content, check):
+    if check:
+        assert target.exists() and target.read_bytes() == content, 'Rebuild web assets: ' + target.name
+    else:
+        target.parent.mkdir(exist_ok=True, parents=True)
+        target.write_bytes(content)
+        target.with_name(target.name + '.gz').write_bytes(gzip.compress(content, mtime=0))
+
+
+def bundle(sources, check, resources):
     tags = []
     for kind in ('css', 'js'):
-        chunks = []
+        chunks = ['window.SiteResources=Object.freeze(' + json.dumps(resources) + ');'] if kind == 'js' else []
         for name in sources[kind]:
             source = (ROOT / name.lstrip('/')).resolve()
             if not source.is_relative_to(ROOT.resolve()) or source.suffix != '.' + kind:
                 raise ValueError('Invalid bundle source: ' + name)
-            text = source.read_text(encoding='utf-8').replace('\r\n', '\n')
+            text = source.read_text(encoding='utf-8-sig').replace('\r\n', '\n')
             if kind == 'css':
                 # Relative CSS resources must keep resolving from the source directory.
                 def url(match):
@@ -34,26 +43,48 @@ def build(check=False):
         content = ('\n'.join(chunks) + '\n').encode('utf-8')
         name = 'site.' + hashlib.sha256(content).hexdigest()[:20] + '.' + kind
         target = ROOT / 'bundles' / name
-        if check:
-            assert target.exists() and target.read_bytes() == content, 'Rebuild web bundles: ' + name
-        else:
-            target.parent.mkdir(exist_ok=True)
-            target.write_bytes(content)
+        write_asset(target, content, check)
         tags.append('<link rel="stylesheet" href="/bundles/' + name + '">' if kind == 'css' else
                     '<script src="/bundles/' + name + '" defer></script>')
-    app_hash = hashlib.sha256((ROOT / 'app.js').read_text(encoding='utf-8').encode('utf-8')).hexdigest()[:20]
-    tags.append('<script src="/app.js?v=' + app_hash + '" defer></script>')
-    page = ROOT / 'index.html'
+    return tags
+
+
+def entry(name, tags, marker, check):
+    page = ROOT / name
     original = page.read_text(encoding='utf-8')
-    rendered, count = re.subn(r'<!-- site-bundle:start -->.*?<!-- site-bundle:end -->',
-                             '<!-- site-bundle:start -->\n' + '\n'.join(tags) + '\n<!-- site-bundle:end -->',
+    rendered, count = re.subn('<!-- ' + marker + ':start -->.*?<!-- ' + marker + ':end -->',
+                             '<!-- ' + marker + ':start -->\n' + '\n'.join(tags) + '\n<!-- ' + marker + ':end -->',
                              original, flags=re.S)
     assert count == 1, 'Missing bundle markers'
     if check:
         assert original == rendered, 'Rebuild web entry point'
     else:
         page.write_text(rendered, encoding='utf-8', newline='\n')
-    print('PASS: bundles match sources' if check else 'Built CSS + UI bundles; app remains independently testable.')
+
+
+def build(check=False):
+    # Only shipped public game references, never sessions or account/match records.
+    resources = {}
+    for source in ('game-assets/manifest.json', 'ui/mayhem-archive.json'):
+        # Canonical LF bytes keep the same digest on Windows and Linux checkouts.
+        content = (ROOT / source).read_text(encoding='utf-8').encode('utf-8')
+        target = ROOT / 'game-assets/snapshots' / (hashlib.sha256(content).hexdigest() + '.json')
+        write_asset(target, content, check)
+        resources['/' + source] = '/' + target.relative_to(ROOT).as_posix()
+    sources = json.loads((ROOT / 'ui/bundle-sources.json').read_text(encoding='utf-8'))
+    tags = bundle(sources, check, resources)
+    app_hash = hashlib.sha256((ROOT / 'app.js').read_text(encoding='utf-8').encode('utf-8')).hexdigest()[:20]
+    tags.append('<script src="/app.js?v=' + app_hash + '" defer></script>')
+    entry('index.html', tags, 'site-bundle', check)
+    match_sources = json.loads((ROOT / 'ui/match-bundle-sources.json').read_text(encoding='utf-8'))
+    match_tags = bundle(match_sources, check, resources)
+    match_tags += ['<link rel="preload" as="fetch" crossorigin href="' + url + '">' for url in resources.values()]
+    entry('match.html', match_tags, 'match-bundle', check)
+    # Keep the same menu on both pages without an extra fragment fetch or duplicated source.
+    homepage = (ROOT / 'index.html').read_text(encoding='utf-8')
+    drawer = re.search(r'<dialog id="navDrawer".*?</dialog>', homepage, flags=re.S)[0]
+    entry('match.html', [drawer], 'shared-navigation', check)
+    print('PASS: bundles match sources' if check else 'Built homepage + match bundles and immutable public references.')
 
 
 if __name__ == '__main__':

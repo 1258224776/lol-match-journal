@@ -7,7 +7,7 @@
   async function json(path, limit, hash) {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 15000);
     try {
-      const response = await fetch('/data-catalog/' + path, {credentials:'same-origin', cache:hash?'default':'no-store', signal:controller.signal});
+      const response = await fetch('/data-catalog/' + path, {credentials:'same-origin', cache:'default', signal:controller.signal});
       if (!response.ok) throw Error('资料快照暂未就绪，请稍后重试。');
       if (Number(response.headers.get('content-length')) > limit) throw Error('资料文件超过大小限制。');
       const buffer = await response.arrayBuffer();

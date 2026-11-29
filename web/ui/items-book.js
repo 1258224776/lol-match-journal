@@ -15,7 +15,7 @@
 
   async function fetchJSON(url) {
     if (requests.has(url)) return requests.get(url);
-    const request = fetch(url, {signal:AbortSignal.timeout(25000),...(url.endsWith('/index.json')?{cache:'no-cache'}:{})}).then(r => {
+    const request = fetch(url, {signal:AbortSignal.timeout(25000)}).then(r => {
       if (!r.ok) throw Error('资料未能载入');
       return r.json();
     });

@@ -1,0 +1,103 @@
+{
+  "fixture_only_for_match": true,
+  "network_model": {
+    "latency_ms": 150,
+    "download_mbps": 10
+  },
+  "match_before": [
+    {
+      "run": 0,
+      "cold": 2400,
+      "warm": 2376,
+      "criticalRequests": 16,
+      "criticalBytes": 442184
+    },
+    {
+      "run": 1,
+      "cold": 2400,
+      "warm": 2391,
+      "criticalRequests": 16,
+      "criticalBytes": 442184
+    },
+    {
+      "run": 2,
+      "cold": 2398,
+      "warm": 2388,
+      "criticalRequests": 16,
+      "criticalBytes": 442184
+    }
+  ],
+  "match_after": [
+    {
+      "run": 0,
+      "cold": 1355,
+      "warm": 411,
+      "criticalRequests": 2,
+      "criticalBytes": 66471
+    },
+    {
+      "run": 1,
+      "cold": 1348,
+      "warm": 417,
+      "criticalRequests": 2,
+      "criticalBytes": 66471
+    },
+    {
+      "run": 2,
+      "cold": 1357,
+      "warm": 412,
+      "criticalRequests": 2,
+      "criticalBytes": 66471
+    }
+  ],
+  "public_modules_live": {
+    "timings": [
+      {
+        "module": "guest",
+        "ms": 11336
+      },
+      {
+        "module": "library/heroes",
+        "ms": 6905
+      },
+      {
+        "module": "library/items",
+        "ms": 8468
+      },
+      {
+        "module": "guides/catalog",
+        "ms": 5405
+      },
+      {
+        "module": "library/notices",
+        "ms": 5912
+      },
+      {
+        "module": "leaderboard/overall",
+        "ms": 7953
+      },
+      {
+        "module": "leaderboard/hero",
+        "ms": 7460
+      },
+      {
+        "module": "library/items",
+        "ms": 53
+      }
+    ],
+    "errors": [],
+    "publicModulesMeasured": true
+  },
+  "visual_checks": [
+    "desktop sidebar and mobile drawer",
+    "320/375/768/1440 widths",
+    "7 item slots with empty slot preserved",
+    "no overlapping item and spell text",
+    "snowball label retains client name",
+    "runes retained",
+    "chart lazy load",
+    "authentication required",
+    "unfinished account setup redirects before data errors"
+  ],
+  "private_api_cached": false
+}

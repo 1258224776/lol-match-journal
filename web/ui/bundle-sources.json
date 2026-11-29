@@ -29,6 +29,7 @@
     "/ui/arcade-ui.css"
   ],
   "js": [
+    "/ui/icons.js",
     "/ui/patch-labels.js",
     "/ui/public-data.js",
     "/game-assets/assets.js",

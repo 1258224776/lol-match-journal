@@ -176,12 +176,12 @@ const deferred = () => {let resolve; const promise = new Promise(r => {resolve =
     // Old 401 after logout/login cannot expire the next identity.
     const oldUser = deferred(); handlers.set('FIXTURE:6', () => oldUser.promise);
     await toggle(6).click(); await page.locator('#sessionButton').click();
-    await page.locator('[data-action="logout"]').click(); await page.waitForFunction(() => document.querySelector('#sessionButton').textContent === '账号登录');
+    await page.locator('[data-member-tab=security]').click(); await page.locator('[data-action="logout"]').click(); await page.locator('#arcadeConfirm [data-decision=accept]').click(); await page.waitForFunction(() => document.querySelector('#sessionButton').textContent === '账号登录');
     user = 'fixture-user-next'; await page.locator('#sessionButton').click();
     await page.locator('#username').fill('fixture_next'); await page.locator('#password').fill('fixture-password'); await page.locator('#authSubmit').click();
     await page.locator('.desktop-nav [data-view="dashboard"]').click(); await ready();
     oldUser.resolve({status: 401, json: {error: 'old expired session'}}); await page.waitForTimeout(100);
-    assert.equal(await page.locator('#sessionButton').innerText(), '账号设置');
+    assert.equal(await page.locator('#sessionButton').getAttribute('data-action'), 'account-settings');
     assert.equal(await toggle(0).getAttribute('aria-expanded'), 'false');
     await toggle(0).click(); await rows(0).first().waitFor(); assert.equal(count(0), 3);
 
