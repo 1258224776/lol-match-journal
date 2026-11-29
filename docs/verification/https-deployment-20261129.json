@@ -1,0 +1,68 @@
+{
+  "verified_at": "2026-11-29",
+  "certificate_domains": [
+    "haidoudata.top",
+    "www.haidoudata.top"
+  ],
+  "certificate_expires": "2027-02-27",
+  "http_redirect": 308,
+  "www_https_redirect": 308,
+  "http2": true,
+  "certbot_renew_dry_run_with_deploy_hook": true,
+  "certbot_timer_active": true,
+  "business_counts_unchanged": true,
+  "replica_streaming": true,
+  "syncer_version": "0.10.1",
+  "syncer_sha256": "524e5667253f6829e5aa147368b09e971869808751b01c560b75235817fef49a",
+  "auth_checks": {
+    "httpsLogin": true,
+    "secureHttpOnlyStrictCookie": true,
+    "remember30Days": true,
+    "reopenSession": true,
+    "noAutomaticSyncModal": true,
+    "regularUserAdminDenied": true,
+    "csrfProtection": true,
+    "oneTimeSyncTicket": true,
+    "nativeClaimAndBrowserReceipt": true,
+    "logoutRevokesSession": true
+  },
+  "browser_timings_ms": [
+    {
+      "module": "guest",
+      "ms": 2036
+    },
+    {
+      "module": "library/heroes",
+      "ms": 815
+    },
+    {
+      "module": "library/items",
+      "ms": 833
+    },
+    {
+      "module": "guides/catalog",
+      "ms": 814
+    },
+    {
+      "module": "library/notices",
+      "ms": 816
+    },
+    {
+      "module": "leaderboard/overall",
+      "ms": 1344
+    },
+    {
+      "module": "leaderboard/hero",
+      "ms": 1345
+    },
+    {
+      "module": "library/items",
+      "ms": 46
+    }
+  ],
+  "limitations": [
+    "Timings are a single real network sample, not a latency guarantee.",
+    "Native HTTPS ticket claim and browser receipt tested; no real game import was initiated for the validation account.",
+    "Old desktop shortcut and SSH tunnel were not changed because local automation was rejected."
+  ]
+}

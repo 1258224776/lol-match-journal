@@ -1,3 +1,4 @@
+param([string]$SiteUrl = 'http://127.0.0.1:18080', [string]$SyncerVersion = '0.10.1')
 $ErrorActionPreference = 'Stop'
 $go = 'C:/Program Files/Go/bin/go.exe'
 $root = Split-Path -Parent $PSScriptRoot
@@ -12,7 +13,7 @@ try {
     Invoke-Go test ./...
     Invoke-Go vet ./...
     Invoke-Go build -trimpath -ldflags '-s -w' -o dist/collector-windows-amd64.exe ./cmd/collector
-    Invoke-Go build -trimpath -ldflags '-s -w -H windowsgui' -o dist/haidou-setup.exe ./cmd/syncer
+    & "$PSScriptRoot/build-syncer.ps1" -SiteUrl $SiteUrl -Version $SyncerVersion
     $env:GOOS = 'linux'
     Invoke-Go build -trimpath -ldflags '-s -w' -o dist/release/backend/server ./cmd/server
     Invoke-Go test -c -o dist/release/backend/store.test ./internal/store
