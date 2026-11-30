@@ -33,7 +33,7 @@
   --rank-columns:76px minmax(0,1fr) minmax(128px,23%) minmax(64px,11%);
 }
 .member-rank-categories {
-  display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:2px;
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:2px;
   padding:2px 11px; margin-bottom:16px; background:var(--rank-ink);
   box-shadow:4px 4px 0 var(--rank-ink); isolation:isolate;
 }
@@ -56,15 +56,47 @@
 }
 .member-rank-summary:empty {display:none}
 .rank-splash {
-  position:absolute;z-index:-1;left:39%;right:16%;inset-block:0;background:var(--rank-accent);
+  position:absolute;z-index:-1;left:35%;right:19%;inset-block:0;background:var(--rank-accent);
   clip-path:polygon(18% 0,100% 0,82% 100%,0 100%);pointer-events:none;
 }
+/* Each metric has one local splash. Focal points are tuned for the shallow banner. */
+.member-ranks[data-rank-metric="games"] .rank-splash { /* Ryze */
+  --rank-art:url("/game-assets/images/dc0c5f1ce93c0d32bdf5f5b4.webp");--rank-focus:61% 25%;
+}
+.member-ranks[data-rank-metric="damage_total"] .rank-splash { /* Jinx */
+  --rank-art:url("/game-assets/images/a46945795e27ccf96fa25b65.webp");--rank-focus:49% 14%;
+}
+.member-ranks[data-rank-metric="damage_avg"] .rank-splash { /* Brand */
+  --rank-art:url("/game-assets/images/66e5edb6974d8f8ee6762562.webp");--rank-focus:52% 19%;
+}
+.member-ranks[data-rank-metric="taken_total"] .rank-splash { /* Sion */
+  --rank-art:url("/game-assets/images/766e0fe2e160c43551b5912a.webp");--rank-focus:54% 16%;
+}
+.member-ranks[data-rank-metric="taken_avg"] .rank-splash { /* Braum */
+  --rank-art:url("/game-assets/images/40d5f6b48b013fc509304abe.webp");--rank-focus:52% 15%;
+}
+.member-ranks[data-rank-metric="assists_peak"] .rank-splash { /* Soraka */
+  --rank-art:url("/game-assets/images/391a9ede55a2dec6b6dd62dd.webp");--rank-focus:50% 19%;
+}
+.member-ranks[data-rank-metric="longest_game"] .rank-splash { /* Zilean */
+  --rank-art:url("/game-assets/images/61536fa1d1b08d489517c715.webp");--rank-focus:49% 27%;
+}
+.member-ranks[data-rank-metric="champion_pool"] .rank-splash { /* Neeko */
+  --rank-art:url("/game-assets/images/9aac8b411fa06f9cd4400e47.webp");--rank-focus:47% 16%;
+}
+.member-ranks[data-rank-metric="skin_count"] .rank-splash { /* Pulsefire Ezreal */
+  --rank-art:url("/skin-art/8e/8e661bdcb3c388cc28f9d85d8cec493cc41b095a326a8d9f4cbf27a0cbc06b2d.webp");--rank-focus:50% 26%;
+}
+.member-ranks[data-rank-metric="skin_value"] .rank-splash { /* Elementalist Lux */
+  --rank-art:url("/skin-art/36/368aec527682808b49396195199088b00fd6db1f32d7c78a6aac5c98a7cc0c7f.webp");--rank-focus:47% 10%;
+}
 .rank-splash::before {
-  content:"";position:absolute;inset:0 4px;background:#777 url("/ui/hero.jpg") 64% 14% / cover no-repeat;
-  background-blend-mode:luminosity;clip-path:inherit;
+  content:"";position:absolute;inset:0 3px;clip-path:inherit;
+  background-color:#33352c;background-image:var(--rank-art,none);background-position:var(--rank-focus,center);
+  background-size:cover;background-repeat:no-repeat;filter:saturate(.72) contrast(1.06);
 }
 .rank-splash::after {
-  content:"";position:absolute;inset:0 4px;clip-path:inherit;opacity:.3;
+  content:"";position:absolute;inset:0 3px;clip-path:inherit;opacity:.18;
   background:radial-gradient(circle,#111 1px,transparent 1.3px) 0 0 / 4px 4px;
 }
 .member-rank-summary::before {
@@ -109,6 +141,15 @@
 .rank-kinds button {min-height:36px;padding:5px 12px;border:1px solid transparent;background:transparent;color:var(--rank-ink);font:inherit;font-size:13px;font-weight:800;cursor:pointer}
 .rank-kinds button.active {color:var(--rank-accent);background:var(--rank-ink);box-shadow:2px 2px 0 var(--rank-accent)}
 .rank-kinds button:hover:not(.active) {border-color:var(--rank-ink)}
+.rank-score-rules {
+  padding:0 var(--rank-edge);border-bottom:1px solid var(--rank-ink);
+  background:var(--rank-paper);color:var(--rank-ink);font-size:12px;line-height:1.65;
+}
+.rank-score-rules summary {width:fit-content;padding:7px 0;cursor:pointer;font-weight:800}
+.rank-score-rules summary:focus-visible {outline:2px solid var(--rank-ink);outline-offset:1px}
+.rank-score-rules p {margin:0 0 8px;max-width:68ch}
+.rank-score-rules ul {display:flex;flex-wrap:wrap;gap:5px 16px;list-style:none;padding:0;margin:0 0 10px}
+.rank-score-rules li {border-left:3px solid var(--rank-accent);padding-left:7px;font-weight:700}
 .member-rank-list>header,.member-rank-row {display:grid;grid-template-columns:var(--rank-columns);align-items:center;gap:16px;padding-inline:var(--rank-edge)}
 .member-rank-list>header {min-height:36px;background:var(--rank-ink);color:#fff;font-size:11px;font-weight:800}
 .member-rank-list>header>span:nth-child(n+3),.rank-value,.rank-samples {text-align:right}
@@ -151,14 +192,15 @@
   .member-rank-categories button span {font-size:15px}
   .member-rank-categories button strong {display:none}
   .member-rank-summary {align-items:stretch;flex-direction:column;gap:12px;padding:18px 15px}
-  .rank-metric {max-width:64%}
-  .rank-splash {left:69%;right:0;bottom:38%}
+  .rank-metric {max-width:57%}
+  .rank-splash {left:55%;right:0;bottom:auto;height:55%;max-height:100px}
   .rank-metric h2 {margin-bottom:5px}
   .rank-own-card {align-self:stretch;max-width:none;min-width:0;padding:7px 10px}
   .member-rank-controls {gap:7px 10px;padding-block:9px}
   .member-rank-controls label {flex:1;min-width:0;flex-direction:column;align-items:stretch;gap:3px}
   .member-rank-controls [data-rank-refresh] {align-self:end;font-size:12px}
   .rank-kinds {width:100%}
+  .member-ranks[data-rank-metric^="skin_"] .rank-kinds {width:auto}
   .rank-kinds button {min-height:34px;padding-inline:8px}
   .member-rank-list>header,.member-rank-row {gap:8px}
   .member-rank-row {min-height:67px}

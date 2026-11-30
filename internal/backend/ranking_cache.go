@@ -14,8 +14,12 @@ type rankedAccount struct {
 }
 
 type rankingSnapshot struct {
-	Members []rankedAccount `json:"members"`
-	Patches []string        `json:"patches"`
+	Members                          []rankedAccount `json:"members"`
+	Patches                          []string        `json:"patches"`
+	PriceUnit, PriceBasis, PriceAsOf string          `json:"-"`
+	ScoreBasis                       string          `json:"-"`
+	ScoreTiers                       []SkinScoreTier `json:"-"`
+	ScoreLimitedBonus                int             `json:"-"`
 }
 type rankingCacheKey struct{ Metric, Period, Patch string }
 type rankingCacheEntry struct {

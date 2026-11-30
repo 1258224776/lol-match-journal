@@ -11,30 +11,37 @@ type RankingFilter struct {
 	Page                  int
 }
 type MemberRank struct {
-	GameName   string   `json:"game_name"`
-	TagLine    string   `json:"tag_line"`
-	PlatformID string   `json:"platform_id"`
-	Nickname   string   `json:"nickname"` // Display alias for older clients.
-	Rank       *int     `json:"rank"`
-	Value      *float64 `json:"value"`
-	Games      int64    `json:"games"`
-	Samples    int64    `json:"samples"`
-	Wins       int64    `json:"wins"`
-	IsSelf     bool     `json:"is_self"`
+	GameName   string            `json:"game_name"`
+	TagLine    string            `json:"tag_line"`
+	PlatformID string            `json:"platform_id"`
+	Nickname   string            `json:"nickname"` // Display alias for older clients.
+	Rank       *int              `json:"rank"`
+	Value      *float64          `json:"value"`
+	Games      int64             `json:"games"`
+	Samples    int64             `json:"samples"`
+	Wins       int64             `json:"wins"`
+	IsSelf     bool              `json:"is_self"`
+	Collection *RankedCollection `json:"collection,omitempty"`
 }
 type MemberRanking struct {
-	Items        []MemberRank `json:"items"`
-	MyAccounts   []MemberRank `json:"my_accounts"`
-	Mine         *MemberRank  `json:"mine"`
-	Metric       string       `json:"metric"`
-	Period       string       `json:"period"`
-	Patch        string       `json:"patch"`
-	Patches      []string     `json:"patches"`
-	Page         int          `json:"page"`
-	PageSize     int          `json:"page_size"`
-	Total        int          `json:"total"`
-	Participants int          `json:"participants"`
-	MinimumGames int          `json:"minimum_games"`
+	Items             []MemberRank    `json:"items"`
+	MyAccounts        []MemberRank    `json:"my_accounts"`
+	Mine              *MemberRank     `json:"mine"`
+	Metric            string          `json:"metric"`
+	Period            string          `json:"period"`
+	Patch             string          `json:"patch"`
+	Patches           []string        `json:"patches"`
+	Page              int             `json:"page"`
+	PageSize          int             `json:"page_size"`
+	Total             int             `json:"total"`
+	Participants      int             `json:"participants"`
+	MinimumGames      int             `json:"minimum_games"`
+	PriceUnit         string          `json:"price_unit,omitempty"`
+	PriceBasis        string          `json:"price_basis,omitempty"`
+	PriceAsOf         string          `json:"price_as_of,omitempty"`
+	ScoreBasis        string          `json:"score_basis,omitempty"`
+	ScoreTiers        []SkinScoreTier `json:"score_tiers,omitempty"`
+	ScoreLimitedBonus int             `json:"score_limited_bonus,omitempty"`
 }
 
 // These fixed SQL fragments select only the columns required by the active board.
@@ -56,8 +63,14 @@ var rankingMetrics = map[string]rankingMetric{
 }
 
 func validRanking(f RankingFilter) bool {
+	if f.Page < 1 || f.Page > 10000 {
+		return false
+	}
+	if skinMetric(f.Metric) {
+		return f.Period == "all" && f.Patch == ""
+	}
 	_, ok := rankingMetrics[f.Metric]
-	return ok && (f.Period == "all" || f.Period == "30d") && (f.Patch == "" || storePatchPattern.MatchString(f.Patch)) && f.Page >= 1 && f.Page <= 10000
+	return ok && (f.Period == "all" || f.Period == "30d") && (f.Patch == "" || storePatchPattern.MatchString(f.Patch))
 }
 
 func (s *Store) MemberRankings(ctx context.Context, user string, f RankingFilter) (MemberRanking, error) {
@@ -67,6 +80,9 @@ func (s *Store) MemberRankings(ctx context.Context, user string, f RankingFilter
 	}
 	out.MinimumGames = rankingMetrics[f.Metric].minimum
 	fetch := func(ctx context.Context) (rankingSnapshot, error) {
+		if skinMetric(f.Metric) {
+			return s.skinRankingSnapshot(ctx, f.Metric)
+		}
 		return s.memberRankingSnapshot(ctx, f, out.MinimumGames)
 	}
 	var snapshot rankingSnapshot
@@ -86,6 +102,9 @@ func (snapshot rankingSnapshot) forMember(out MemberRanking, user string) Member
 	out.Patches = append([]string{}, snapshot.Patches...)
 	out.MyAccounts = []MemberRank{}
 	start := (out.Page - 1) * out.PageSize
+	out.PriceUnit, out.PriceBasis, out.PriceAsOf = snapshot.PriceUnit, snapshot.PriceBasis, snapshot.PriceAsOf
+	out.ScoreBasis, out.ScoreTiers = snapshot.ScoreBasis, snapshot.ScoreTiers
+	out.ScoreLimitedBonus = snapshot.ScoreLimitedBonus
 	for _, account := range snapshot.Members {
 		row := account.MemberRank
 		row.IsSelf = account.OwnerID == user
@@ -95,7 +114,7 @@ func (snapshot rankingSnapshot) forMember(out MemberRanking, user string) Member
 				out.Mine = &row
 			}
 		}
-		if row.Games > 0 {
+		if row.Games > 0 || row.Collection != nil {
 			out.Participants++
 		}
 		if row.Rank != nil {
@@ -154,13 +173,18 @@ func (s *Store) memberRankingSnapshot(ctx context.Context, f RankingFilter, mini
 	}
 	for i := range out.Members {
 		row := &out.Members[i]
-		row.Nickname = row.GameName
-		if row.Nickname == "" {
-			row.Nickname = "游戏账号"
-		}
-		if row.TagLine != "" {
-			row.Nickname += "#" + row.TagLine
-		}
+		row.Nickname = row.displayAlias()
 	}
 	return out, nil
+}
+
+func (row MemberRank) displayAlias() string {
+	name := row.GameName
+	if name == "" {
+		name = "游戏账号"
+	}
+	if row.TagLine != "" {
+		name += "#" + row.TagLine
+	}
+	return name
 }

@@ -26,6 +26,22 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
      const metric=u.searchParams.get('metric'),n=({zero:0,one:1,two:2,many:8,highlights:5})[scenario],avg=metric.endsWith('avg');
      rankCalls.push(u.searchParams);
      const pageSize=5,pageNumber=Number(u.searchParams.get('page'));
+     if (['skin_count','skin_value'].includes(metric)) {
+      assert.equal(u.searchParams.get('period'),'all');
+      assert.equal(u.searchParams.has('patch'),false);
+      const valued=metric==='skin_value', identities=[
+       ['冻雨','A3',16,13,525.75,1,320],['风廊','C2',8,0,null,0,480],['海风','B1',0,0,0,0,0],['苍蓝','UU',0,0,null,2,null],['空格','TT',null,0,null,0,null]
+      ];
+      const all=identities.map(([game_name,tag_line,skin_count,priced_count,market_value,unknown_count,points])=>({
+       game_name,tag_line,platform_id:'HN1',is_self:true,
+       collection:skin_count===null?null:{skin_count,priced_count,market_value,unknown_count,observed_at:'2026-11-29T10:00:00Z'},
+       value:valued?points:skin_count===0&&unknown_count?null:skin_count,rank:null
+      }));
+      const exposed=scenario==='no-inventory'?all.slice(-1):scenario==='no-prices'?[all[1]]:all;
+      const items=exposed.filter(row=>row.value!==null).sort((a,b)=>b.value-a.value);
+      items.forEach((row,i)=>{row.rank=i+1});
+      return route.fulfill({json:{metric,period:'all',patch:'',page:1,page_size:50,total:items.length,participants:exposed.filter(row=>row.collection).length,minimum_games:0,patches:[],items,my_accounts:exposed,price_unit:'Q币',price_basis:'腾讯道聚城永久皮肤公开标价',price_as_of:'2026-11-30',score_basis:'每款永久皮肤按品质计分，待补品质采用基础分。',score_limited_bonus:10,score_tiers:[{label:'基础',points:10},{label:'稀有',points:15},{label:'史诗',points:25},{label:'传说',points:40},{label:'神话',points:60},{label:'终极',points:80},{label:'圣堂',points:120},{label:'殿堂典藏',points:160}]}});
+     }
      const rows=Array.from({length:n},(_,i)=>({
       game_name:i<2?'同名<队友>':'长名字测试游戏账号'+i,tag_line:i<2?'A1':'XYZ'+i,platform_id:i===1?'HN2':'HN1',
       rank:i<2?1:i+1,value:metric==='longest_game'?3751:metric==='champion_pool'?25:metric==='assists_peak'?67:100-(i<2?0:i),
@@ -88,6 +104,51 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
   await page.locator('[data-rank-kind=longest_game]').click();await page.waitForFunction(()=>document.querySelector('.rank-value')?.textContent==='62:31分:秒');
   await page.locator('[data-rank-kind=champion_pool]').click();await page.waitForFunction(()=>document.querySelector('.rank-value')?.textContent==='25位英雄');
   await page.locator('[data-rank-category=damage]').click();await page.waitForFunction(()=>document.querySelector('#memberRanks').getAttribute('aria-busy')==='false');await page.locator('[data-rank-kind=damage_avg]').click();await page.waitForFunction(()=>document.querySelector('.member-rank-summary')?.textContent.includes('5 场'));await page.selectOption('[data-rank-period]','30d');await page.waitForFunction(()=>document.querySelector('#memberRanks').getAttribute('aria-busy')==='false');await page.selectOption('[data-rank-patch]','15.24');await page.waitForFunction(()=>document.querySelector('.member-rank-summary')?.textContent.includes('15.24'));
+  const switchRank = async selector => {
+   await ranks.locator(selector).click();
+   await page.waitForFunction(()=>document.querySelector('#memberRanks').getAttribute('aria-busy')==='false');
+  };
+  const artURLs=new Set();
+  for(const [category,kinds] of Object.entries({games:['games'],damage:['damage_total','damage_avg'],taken:['taken_total','taken_avg'],highlights:['assists_peak','longest_game','champion_pool'],skins:['skin_count','skin_value']})) {
+   await switchRank('[data-rank-category="'+category+'"]');
+   for(const [index,kind] of kinds.entries()) {
+    if(index) await switchRank('[data-rank-kind="'+kind+'"]');
+    assert.equal(await ranks.getAttribute('data-rank-metric'),kind);
+    const imageURL=await ranks.locator('.rank-splash').evaluate(async el=>{
+     const css=getComputedStyle(el,'::before').backgroundImage;
+     const href=/url\(["']?([^"')]+)["']?\)/.exec(css)?.[1];
+     if (!href) throw new Error('Missing leaderboard artwork: '+css);
+     const image=new Image(); image.src=href; await image.decode(); return href;
+    });
+    assert(!artURLs.has(imageURL),'Repeated representative splash: '+kind);artURLs.add(imageURL);
+   }
+  }
+  assert.equal(artURLs.size,10);
+  assert.equal(await ranks.locator('[data-rank-period],[data-rank-patch]').count(),0);
+  assert.equal(await ranks.locator('.member-rank-row').count(),3);
+  assert.deepEqual(await ranks.locator('.rank-value').allTextContents(),['480分','320分','0分']);
+  assert.match(await ranks.locator('.rank-player').first().innerText(),/暂无商城参考价/);
+  assert.match(await ranks.locator('.rank-player').nth(1).innerText(),/525.75 Q币 · 13 \/ 16 款有标价/);
+  await ranks.locator('.rank-score-rules summary').click();
+  assert.match(await ranks.locator('.rank-score-rules').innerText(),/腾讯道聚城永久皮肤公开标价/);
+  assert.equal(await ranks.locator('.rank-score-rules li').count(),8);assert.match(await ranks.locator('.rank-score-rules').innerText(),/额外加 10 分/);
+  await ranks.locator('.rank-score-rules summary').click();
+  await ranks.locator('.rank-own-card summary').click();
+  const ownSummary=await ranks.locator('.rank-own-card').innerText();
+  assert.match(ownSummary,/尚未同步藏品/);assert.match(ownSummary,/藏品待识别/);
+  assert.equal(await ranks.locator('.rank-own-card time[datetime="2026-11-29T10:00:00Z"]').count(),4);
+  assert.match(ownSummary,/最近采集\s+2026\/11\/29 \d{2}:\d{2}/);
+  await ranks.locator('.rank-own-card summary').click();
+  await ranks.screenshot({path:path.join(root,'output/playwright/rankings-skin-value-desktop.png')});
+  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  assert.match(await ranks.locator('.rank-player').first().innerText(),/暂无商城参考价/);
+  await ranks.screenshot({path:path.join(root,'output/playwright/rankings-skin-value-mobile.png'),style:'.topbar,.mobile-nav,#navToggle {visibility:hidden!important}'});
+  await switchRank('[data-rank-kind="skin_count"]');
+  assert.deepEqual(await ranks.locator('.rank-value').allTextContents(),['16款','8款','0款']);
+  scenario='no-inventory';await switchRank('[data-rank-refresh]');assert.match(await ranks.locator('.rank-empty-callout').innerText(),/还没有游戏账号同步藏品/);
+  scenario='no-prices';await switchRank('[data-rank-kind="skin_value"]');assert.equal(await ranks.locator('.rank-value').first().textContent(),'480分');
+  scenario='many';await page.setViewportSize({width:1440,height:1024});await switchRank('[data-rank-category="damage"]');await switchRank('[data-rank-kind="damage_avg"]');
+  assert.equal(await ranks.locator('[data-rank-period]').inputValue(),'30d');assert.equal(await ranks.locator('[data-rank-patch]').inputValue(),'15.24');
   scenario='many';await page.locator('[data-rank-refresh]').click();await page.waitForFunction(()=>document.querySelectorAll('.member-rank-row').length===5);await page.locator('[data-rank-next]').click();await page.waitForFunction(()=>document.querySelectorAll('.member-rank-row').length===3);assert.equal(await page.locator('.member-rank-row.is-me').count(),0);await page.locator('.rank-own-card summary').click();assert.equal(await page.locator('.rank-own-card li:visible').count(),2);await page.screenshot({path:path.join(root,'output/playwright/member-ranks-desktop.png'),fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));await page.screenshot({path:path.join(root,'output/playwright/member-ranks-mobile.png'),fullPage:true});
   scenario='zero';await page.locator('[data-rank-refresh]').click();await page.locator('.rank-empty-callout').waitFor();assert.equal(await page.locator('.member-rank-row').count(),0);assert.match(await page.locator('.rank-own-card').innerText(),/还差 5 场有效记录/);
@@ -95,6 +156,6 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
   await page.locator('[data-clear-avatar]').click();await page.locator('.member-profile-form [type=submit]').click();await page.waitForFunction(()=>!document.querySelector('#sessionButton img'));assert.equal(avatar,null);
   await page.locator('[data-member-tab=security]').click();await page.locator('[data-member-revoke]').click();await page.locator('[data-member-revoke]').click();await page.locator('#authDialog[open]').waitFor();assert.equal(await page.locator('#sessionButton').innerText(),'账号登录');assert.equal(await page.locator('.member-security').count(),0);assert.deepEqual(errors,[]);
   assert(rankCalls.some(q=>q.get('metric')==='damage_avg'&&q.get('period')==='30d'&&q.get('patch')==='15.24'&&q.get('page')==='2'));
-  console.log('PASS: profile save/escaping, avatar persistence/clear, error state, shared security, 0/1/2/8 game accounts, two owned game accounts, tied ranks, three highlights, pagination and scopes, mobile width and logout cleanup; '+calls.length+' profile writes');
+  console.log('PASS: member profiles, tied game accounts, scoped metrics, ten distinct decoded splashes, permanent skin counts, partial pricing, unpriced vs zero vs unsynced collections, mobile width and logout; '+calls.length+' profile writes');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

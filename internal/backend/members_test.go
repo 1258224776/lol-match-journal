@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"image"
 	"image/png"
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -106,13 +107,22 @@ func TestMemberHTTPBoundaries(t *testing.T) {
 	if w.Code != 200 || w.Header().Get("Content-Type") != "image/png" {
 		t.Fatal(w.Code)
 	}
-	for _, q := range []string{"metric=password_hash", "period=forever", "patch=16.23%27", "page=0"} {
+	for _, q := range []string{"metric=password_hash", "period=forever", "patch=16.23%27", "page=0", "metric=skin_count&patch=16.23", "metric=skin_value&period=30d"} {
 		if w = httpRequest(h, "GET", "/api/v2/member-rankings?"+q, "", "browser1", "", ""); w.Code != 400 {
 			t.Fatal(q, w.Code)
 		}
 	}
 	if w = httpRequest(h, "GET", "/api/v2/member-rankings?metric=damage_avg&period=30d&patch=16.23&page=2", "", "browser1", "", ""); w.Code != 200 || r.filter.Metric != "damage_avg" || r.filter.Page != 2 {
 		t.Fatal(w.Code, r.filter)
+	}
+	for _, metric := range []string{"skin_count", "skin_value"} {
+		path := "/api/v2/member-rankings?metric=" + metric
+		if w = httpRequest(h, "GET", path, "", "", "", ""); w.Code != http.StatusUnauthorized {
+			t.Fatal(metric, w.Code)
+		}
+		if w = httpRequest(h, "GET", path, "", "browser1", "", ""); w.Code != http.StatusOK || r.filter.Metric != metric {
+			t.Fatal(metric, w.Code, r.filter)
+		}
 	}
 	if w = httpRequest(h, "POST", "/api/v2/auth/logout-all", `{}`, "browser1", "", ""); w.Code != 403 {
 		t.Fatal(w.Code)

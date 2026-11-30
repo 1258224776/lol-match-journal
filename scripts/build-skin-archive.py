@@ -4,6 +4,7 @@ python scripts/build-skin-archive.py --refresh-metadata   # regenerate pinned so
 python scripts/build-skin-archive.py --originals tmp/wardrobe/originals
 python scripts/build-skin-archive.py --inventory-variants --originals tmp/wardrobe/originals
 python scripts/build-skin-archive.py --verify --package dist/skin-art.tar
+python scripts/build-skin-archive.py --ranking-catalog    # offline, from the published wardrobe index
 
 The checked-in source recipe permits rebuilds after a live Tencent hero file
 advances. --originals stores (and reuses) unmodified source bytes by SHA-256.
@@ -30,6 +31,13 @@ ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "web"
 OUT = WEB / "ui/skin-data"
 ART = WEB / "skin-art"
+RANK_IDS = ROOT / "internal/backend/skin_rank_ids.json"
+RANK_SCORES = ROOT / "internal/backend/skin_rank_scores.json"
+SCORE_TIERS = {"kNoRarity": ("基础", 10), "kRare": ("稀有", 15), "kEpic": ("史诗", 25),
+               "kLegendary": ("传说", 40), "kMythic": ("神话", 60), "kUltimate": ("终极", 80),
+               "kExalted": ("圣堂", 120), "kTranscendent": ("殿堂典藏", 160)}
+LIMITED_EMBLEMS = {"Limited", "Champion Limited", "Hextech Limited", "Superior Warrior Limited", "LPL Limited"}
+LIMITED_BONUS = 10
 CACHE = ROOT / "tmp/wardrobe"
 TENCENT = "https://game.gtimg.cn/images/lol/act/img"
 RIOT = "https://ddragon.leagueoflegends.com/cdn/img/champion/splash"
@@ -53,6 +61,35 @@ def write(path, data):
 
 def save(path, data):
     write(path, (json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
+
+
+def ranking_ids(index):
+    # A positive value is the wearable skin's canonical ID. Zero distinguishes
+    # a known base appearance or chroma from a newly released, unknown item.
+    ids = {skin["id"]: skin["id"] if skin["kind"] == "skin" else 0 for skin in index["skins"]}
+    ids.update({int(key): ids[link["target"]] for key, link in index["aliases"].items()})
+    return {str(key): value for key, value in sorted(ids.items())}
+
+
+def ranking_scores(index):
+    base = SCORE_TIERS["kNoRarity"]
+    scores = {}
+    for skin in index["skins"]:
+        if skin["kind"] == "skin":
+            points = SCORE_TIERS.get(skin.get("rarity"), base)[1]
+            if skin.get("emblem") in LIMITED_EMBLEMS:
+                points += LIMITED_BONUS
+            scores[str(skin["id"])] = points
+    return {"version": "v1", "catalog_version": index["version"], "basis": "本站藏品分 v1 · 按永久皮肤品质累计，指定国服限定徽章每款另加一次分。",
+            "reference": "https://www.leagueoflegends.com/en-us/news/dev/skins-101/",
+            "archive": "web/ui/skin-data/index.json", "base_points": base[1],
+            "tiers": [{"label": label, "points": points} for label, points in SCORE_TIERS.values()],
+            "limited_bonus": LIMITED_BONUS, "limited_emblems": sorted(LIMITED_EMBLEMS), "scores": scores}
+
+
+def write_ranking_catalog(index):
+    save(RANK_IDS, ranking_ids(index))
+    save(RANK_SCORES, ranking_scores(index))
 
 
 def get(url):
@@ -306,10 +343,15 @@ def build(meta, workers, originals):
     save(OUT / "integrity.json", manifest)
     save(OUT / "classics.json", {str(s["hero"]): s["image"] for s in inventory if s["kind"] == "base" and s.get('edition') != 'classic'})
     save(OUT / "index.json", index)
+    write_ranking_catalog(index)
 
 
 def verify(package=None, originals=None):
     index = read(OUT / "index.json")
+    if read(RANK_IDS) != ranking_ids(index):
+        raise ValueError("Skin ranking IDs do not match the wardrobe")
+    if read(RANK_SCORES) != ranking_scores(index):
+        raise ValueError("Skin scores do not match the wardrobe and scoring rules")
     manifest = read(OUT / "integrity.json")
     source_file = read(OUT / "sources.json")
     images = manifest["images"]
@@ -365,6 +407,7 @@ def verify(package=None, originals=None):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ranking-catalog", action="store_true", help="Rebuild ranking identities and scores from the current wardrobe index")
     parser.add_argument("--refresh-metadata", action="store_true", help="Refresh pinned source recipe only")
     parser.add_argument("--inventory-variants", action="store_true", help="Include verified client inventory variants and explicit artwork links")
     parser.add_argument("--verify", action="store_true", help="Verify the existing archive without network I/O")
@@ -372,7 +415,9 @@ if __name__ == "__main__":
     parser.add_argument("--originals", type=Path, help="Keep source bytes or verify an existing raw archive")
     parser.add_argument("--workers", type=int, default=8)
     args = parser.parse_args()
-    if args.refresh_metadata:
+    if args.ranking_catalog:
+        write_ranking_catalog(read(OUT / "index.json"))
+    elif args.refresh_metadata:
         meta = inventory_metadata(metadata())
         print("Saved", len(meta["skins"]), "source recipes")
     else:
