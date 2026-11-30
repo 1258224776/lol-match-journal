@@ -4,15 +4,53 @@
   const U=GameUI, {esc,fmt}=U;
   let generation=0;
   const ranking=profile=>Array.isArray(profile?.champions)?profile.champions:[];
+  const minimumDecided = 6;
+  const orderKey = 'haidou.champions.sort';
+  let order = 'games';
+  try { if (sessionStorage.getItem(orderKey) === 'winrate') order = 'winrate'; } catch {}
+  function rankedChampions(profile) {
+    const list = ranking(profile);
+    if (order === 'games') return list;
+    return list.filter(c => c.decided_games >= minimumDecided).sort((a,b) =>
+      b.wins * a.decided_games - a.wins * b.decided_games ||
+      b.decided_games - a.decided_games || a.champion_id - b.champion_id);
+  }
   const href=id=>'#/champions/'+id;
   const portrait=(id,patch)=>{const hero=U.asset('champion',id,patch);return `<img src="${esc(U.local(hero.icon))}" alt="" loading="lazy">`;};
   function rankEntry(c,i,patch,wide=false){
     const hero=U.asset('champion',c.champion_id,patch);
-    return `<a class="champion-rank-entry${wide?' champion-rank-wide':''}" data-champion-history="${esc(c.champion_id)}" href="${href(c.champion_id)}"><span class="champion-rank-number num">${String(i+1).padStart(2,'0')}</span>${portrait(c.champion_id,patch)}<span class="champion-rank-name">${esc(hero.name)}</span><strong class="num">${fmt(c.games)}<small> 场</small></strong></a>`;
+    const winrate = order === 'winrate';
+    const record = winrate ? `<small class="champion-rank-record">${fmt(c.wins)} 胜 · ${fmt(c.decided_games - c.wins)} 负</small>` : '';
+    const value = winrate ? `${fmt(100*c.wins/c.decided_games,1)}<small>%</small>` : `${fmt(c.games)}<small> 场</small>`;
+    return `<a class="champion-rank-entry${wide?' champion-rank-wide':''}" data-champion-history="${esc(c.champion_id)}" href="${href(c.champion_id)}"><span class="champion-rank-number num">${String(i+1).padStart(2,'0')}</span>${portrait(c.champion_id,patch)}<span class="champion-rank-name">${esc(hero.name)}${record}</span><strong class="num">${value}</strong></a>`;
   }
-  function sidebar(profile,patch,{loading=false,error=''}={}){
-    const list=ranking(profile);
-    return `<aside class="champion-sidebar panel" aria-label="英雄使用场数榜"><header><span class="eyebrow">YOUR CHAMPIONS</span><h2>常用英雄<span class="champion-rank-stamp">TOP ${Math.min(8,list.length)}</span></h2><small>${esc(PatchLabels.name(patch))} · 按场数排序</small></header><div class="champion-ranking">${loading?'<p class="champion-rank-empty">正在统计…</p>':error?'<p class="champion-rank-empty">统计暂时未能读取。<button class="text-link" data-action="refresh">重试 ↻</button></p>':list.length?list.slice(0,8).map((c,i)=>rankEntry(c,i,patch)).join(''):'<p class="champion-rank-empty">这个范围还没有英雄战绩</p>'}</div><a class="champion-rank-all" data-champion-history="0" href="${href(0)}">全部 ${list.length} 位英雄 <span aria-hidden="true">→</span></a></aside>`;
+  function rankContents(profile,patch,wide,{loading=false,error=''}={}) {
+    const list = rankedChampions(profile), winrate = order === 'winrate';
+    const title = wide ? (winrate?'我的英雄胜率榜':'你玩过的英雄') : (winrate?'英雄胜率':'常用英雄');
+    const count = wide ? `${fmt(list.length)} 位` : `TOP ${Math.min(8,list.length)}`;
+    const badge = list.length ? `<span class="champion-rank-stamp">${count}</span>` : '';
+    const scope = esc(PatchLabels.name(patch))+' · '+(winrate?`至少 ${minimumDecided} 场有胜负的对局`:'按出场次数排序');
+    const toggle = `<div class="champion-sort" role="group" aria-label="个人英雄排名方式">${[['games','场数榜'],['winrate','胜率榜']].map(([key,label]) =>
+      `<button type="button" data-champion-order="${key}" aria-pressed="${key===order}"><span>${label}</span></button>`).join('')}</div>`;
+    let rows;
+    if (loading) rows = '<p class="champion-rank-empty">正在统计…</p>';
+    else if (error) rows = '<p class="champion-rank-empty">统计暂时未能读取。<button class="text-link" data-action="refresh">重试 ↻</button></p>';
+    else if (list.length) rows = (wide?list:list.slice(0,8)).map((c,i)=>rankEntry(c,i,patch,wide)).join('');
+    else rows = `<p class="champion-rank-empty">${winrate?`还没有英雄在此范围内打满 ${minimumDecided} 场有胜负的对局。`:'这个范围还没有英雄战绩。'}</p>`;
+    const footer = wide || loading || error || !list.length ? '' : `<a class="champion-rank-all" data-champion-history="0" href="${href(0)}">全部 ${list.length} 位${winrate?'上榜英雄':'英雄'} <span aria-hidden="true">→</span></a>`;
+    return `<header><div><span class="eyebrow">YOUR CHAMPIONS</span><h2>${title}${badge}</h2><small>${scope}</small></div>${toggle}</header><div class="${wide?'champion-all-grid':'champion-ranking'}">${rows}</div>${footer}`;
+  }
+  function sidebar(profile,patch,status) {
+    return `<aside class="champion-sidebar panel" data-personal-champions aria-label="个人英雄排行榜">${rankContents(profile,patch,false,status)}</aside>`;
+  }
+  function changeOrder(button, profile, patch, status) {
+    const board = button.closest('[data-personal-champions]');
+    const next = button.dataset.championOrder;
+    if (!board || next === order || !['games','winrate'].includes(next)) return;
+    order = next;
+    try { sessionStorage.setItem(orderKey,order); } catch {}
+    board.innerHTML = rankContents(profile,patch,board.classList.contains('champion-all'),status);
+    board.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
   }
   function invalidate(){generation++;}
   async function mount(root,{api,profile,account,patch,championId=0,onUnauthorized}){
@@ -25,7 +63,7 @@
     const hero=U.asset('champion',championId,patch);
     const back='<a class="champion-back" href="#/dashboard" data-champion-back>← 返回个人看板</a>';
     if(!championId){
-      root.innerHTML=`${back}<section class="panel champion-all"><header><h2>你玩过的英雄 <span class="tag tag-lime">${list.length} 位</span></h2><span>${esc(PatchLabels.name(patch))} · 场数从高到低</span></header><div class="champion-all-grid">${list.map((c,i)=>rankEntry(c,i,patch,true)).join('')||'<p class="champion-rank-empty">当前范围还没有对局</p>'}</div></section>`;
+      root.innerHTML=`${back}<section class="panel champion-all" data-personal-champions aria-label="完整个人英雄排行榜">${rankContents(profile,patch,true)}</section>`;
       return;
     }
     const decided=Number(selected?.decided_games),winRate=decided>0?fmt(selected.wins/decided*100,1)+'%':'—';
@@ -66,5 +104,5 @@
     root.onchange=e=>{if(e.target.matches('[data-champion-select]'))location.hash=href(e.target.value);};
     (async()=>{await more();if(!restore)return;const count=Math.min(1000,Number(restore.count)||0);while(current()&&!error&&!finished&&items.length<count)await more();if(current())requestAnimationFrame(()=>{if(current())scrollTo(0,Math.max(0,Number(restore.scroll)||0));});})();
   }
-  window.ChampionHistory={sidebar,mount,invalidate};
+  window.ChampionHistory={sidebar,mount,invalidate,changeOrder};
 })();

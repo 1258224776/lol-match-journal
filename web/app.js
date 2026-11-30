@@ -574,6 +574,7 @@
     const launch=event.target.closest('a[data-action="launch-sync"]');
     if(launch){if(!hasLaunchTicket()){event.preventDefault();clearLaunchTicket();drawSync();toast('启动票据已过期，请重新发起同步。');}return;}
     const button=event.target.closest('button');if(!button||button.disabled)return;
+    if(button.dataset.championOrder){ChampionHistory.changeOrder(button,state.profile,state.version,{loading:state.loading,error:state.profileError});return;}
     if(button.dataset.view){historyLoadRun++;state.allLoading=false;navigate(button.dataset.view,button.dataset.sectionTab);return;}
     if(button.dataset.history){state.history=button.dataset.history;render();return;}
     if(button.dataset.account){selectAccount(button.dataset.account);return;}

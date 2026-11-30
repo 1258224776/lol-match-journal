@@ -20,11 +20,14 @@ func TestChampionHistoryDatabaseScopes(t *testing.T) {
 	}
 	// Equal timestamps exercise the game_id tie-breaker. More than 20 champions
 	// verifies that ranking counts do not depend on the dashboard's first page.
-	for i := 0; i < 28; i++ {
+	for i := 0; i < 31; i++ {
 		owner := a
 		version, queue, champion := "16.23.1", 2400, i+1
-		if i < 3 {
+		if i < 3 || i >= 28 {
 			champion = 136
+		}
+		if i == 30 {
+			version = "16.22.1"
 		}
 		if i == 25 {
 			version, champion = "15.24.1", 136
@@ -38,6 +41,8 @@ func TestChampionHistoryDatabaseScopes(t *testing.T) {
 		m := databaseFixture(fmt.Sprint(919100+i), queue, version)
 		m.PlatformID, m.CollectorPUUID, m.Participants[0].PUUID = owner.PlatformID, owner.PUUID, owner.PUUID
 		m.Participants[0].ChampionID = champion
+		won := i != 0 && i != 30
+		m.Participants[0].Win = &won
 		if _, err = s.Ingest(ctx, u.ID, owner.ID, m); err != nil {
 			t.Fatal(i, err)
 		}
@@ -58,7 +63,7 @@ func TestChampionHistoryDatabaseScopes(t *testing.T) {
 			if err = json.Unmarshal(raw, &m); err != nil {
 				t.Fatal(err)
 			}
-			if m.Champion != 136 || m.Patch != "16.23" || seen[m.ID] {
+			if m.Champion != 136 || (m.Patch != "16.23" && m.Patch != "16.22") || seen[m.ID] {
 				t.Fatal("scope or pagination", m)
 			}
 			seen[m.ID] = true
@@ -82,12 +87,12 @@ func TestChampionHistoryDatabaseScopes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(seen) > 3 {
+		if len(seen) > 6 {
 			t.Fatal("cursor loop")
 		}
 	}
-	if len(seen) != 3 {
-		t.Fatal("expected 3 champion games", len(seen))
+	if len(seen) != 6 {
+		t.Fatal("expected 6 champion games", len(seen))
 	}
 	f.Cursor, f.ChampionID = "", 0
 	raw, err := s.Profile(ctx, f)
@@ -99,6 +104,8 @@ func TestChampionHistoryDatabaseScopes(t *testing.T) {
 		Champions []struct {
 			Champion int `json:"champion_id"`
 			Games    int `json:"games"`
+			Wins     int `json:"wins"`
+			Decided  int `json:"decided_games"`
 		} `json:"champions"`
 	}
 	if err = json.Unmarshal(raw, &profile); err != nil {
@@ -108,8 +115,20 @@ func TestChampionHistoryDatabaseScopes(t *testing.T) {
 	for _, c := range profile.Champions {
 		total += c.Games
 	}
-	if profile.Games != 25 || total != 25 || len(profile.Champions) != 23 || profile.Champions[0].Champion != 136 || profile.Champions[0].Games != 3 {
+	if profile.Games != 28 || total != 28 || len(profile.Champions) != 23 || profile.Champions[0].Champion != 136 || profile.Champions[0].Games != 6 || profile.Champions[0].Wins != 4 || profile.Champions[0].Decided != 6 {
 		t.Fatal("full ranking", string(raw))
+	}
+	patchFilter := f
+	patchFilter.Patch = "16.23"
+	raw, err = s.Profile(ctx, patchFilter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = json.Unmarshal(raw, &profile); err != nil {
+		t.Fatal(err)
+	}
+	if len(profile.Champions) != 23 || profile.Champions[0].Champion != 136 || profile.Champions[0].Games != 5 || profile.Champions[0].Decided != 5 || profile.Champions[0].Wins != 4 {
+		t.Fatal("champion crossed six-game threshold outside selected patch", string(raw))
 	}
 	f.ChampionID = 99999
 	page, err = s.ListMatches(ctx, f)

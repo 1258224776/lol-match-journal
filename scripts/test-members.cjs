@@ -23,7 +23,7 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
     }
     if(p.endsWith('/avatar'))return route.fulfill(avatar?{contentType:'image/png',body:avatar}:{status:404,body:''});
     if(p.endsWith('/member-rankings')){
-     const metric=u.searchParams.get('metric'),n=({zero:0,one:1,two:2,many:8})[scenario],avg=metric.endsWith('avg');
+     const metric=u.searchParams.get('metric'),n=({zero:0,one:1,two:2,many:8,highlights:5})[scenario],avg=metric.endsWith('avg');
      rankCalls.push(u.searchParams);
      const pageSize=5,pageNumber=Number(u.searchParams.get('page'));
      const rows=Array.from({length:n},(_,i)=>({
@@ -32,6 +32,10 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
       games:100-i,wins:50-i,samples:100-i,is_self:i<2
      }));
      const unranked={game_name:'待上榜的号',tag_line:'T',platform_id:'HN1',rank:null,samples:0,games:0,wins:0,is_self:true};
+     if (scenario==='highlights') {
+      const names=['深巷猫','午后晴空','银河漫游','纸飞机','野莓汽水'];
+      rows.forEach((row,i)=>Object.assign(row,{game_name:names[i],tag_line:['0712','CC28','X095','LUNE','8110'][i],rank:i+1,value:[76,72,68,64,58][i],is_self:i===1}));
+     }
      return route.fulfill({json:{metric,period:u.searchParams.get('period'),patch:u.searchParams.get('patch')||'',page:pageNumber,page_size:pageSize,total:n,participants:n,minimum_games:avg?5:1,patches:['16.23','16.22','15.24'],items:rows.slice((pageNumber-1)*pageSize,pageNumber*pageSize),my_accounts:rows.length?rows.filter(r=>r.is_self):[unranked]}});
     }
     if(p.endsWith('/auth/email'))return route.fulfill({json:{configured:true,bound:false,can_send:true}});
@@ -71,6 +75,16 @@ const root=path.resolve(__dirname,'..'),{chromium}=require('../tmp/browser/node_
   assert.deepEqual(await page.locator('.rank-platform').allTextContents(),['HN1','HN2']);assert.equal(await page.locator('.member-rank-row.is-me').count(),2);
   await page.locator('.rank-own-card summary').click();assert.equal(await page.locator('.rank-own-card li:visible').count(),2);
   await page.locator('[data-rank-category=highlights]').click();await page.waitForFunction(()=>document.querySelector('.rank-value')?.textContent==='67助攻');
+  scenario='highlights';await page.locator('[data-rank-refresh]').click();await page.waitForFunction(()=>document.querySelectorAll('.member-rank-row').length===5);
+  assert.equal(await page.locator('.member-rank-row.is-first').count(),1);
+  const ranks=page.locator('#memberRanks');
+  assert.equal(await ranks.locator('.rank-metric h2').innerText(),'助攻之王');
+  assert.equal(await ranks.locator('.member-rank-list>header').evaluate(el=>getComputedStyle(el).backgroundColor),'rgb(17, 17, 17)');
+  await ranks.screenshot({path:path.join(root,'output/playwright/rankings-highlights-desktop.png')});
+  await page.setViewportSize({width:390,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  // Fixed page navigation belongs outside a screenshot clipped to this component.
+  await ranks.screenshot({path:path.join(root,'output/playwright/rankings-highlights-mobile.png'),style:'.topbar,.mobile-nav,#navToggle {visibility:hidden!important}'});
+  await page.setViewportSize({width:1440,height:1024});scenario='two';
   await page.locator('[data-rank-kind=longest_game]').click();await page.waitForFunction(()=>document.querySelector('.rank-value')?.textContent==='62:31分:秒');
   await page.locator('[data-rank-kind=champion_pool]').click();await page.waitForFunction(()=>document.querySelector('.rank-value')?.textContent==='25位英雄');
   await page.locator('[data-rank-category=damage]').click();await page.waitForFunction(()=>document.querySelector('#memberRanks').getAttribute('aria-busy')==='false');await page.locator('[data-rank-kind=damage_avg]').click();await page.waitForFunction(()=>document.querySelector('.member-rank-summary')?.textContent.includes('5 场'));await page.selectOption('[data-rank-period]','30d');await page.waitForFunction(()=>document.querySelector('#memberRanks').getAttribute('aria-busy')==='false');await page.selectOption('[data-rank-patch]','15.24');await page.waitForFunction(()=>document.querySelector('.member-rank-summary')?.textContent.includes('15.24'));

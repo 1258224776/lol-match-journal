@@ -49,7 +49,7 @@
 
   function rankRow(row, metric) {
     return `<article class="member-rank-row${row.is_self?' is-me':''}${row.rank===1?' is-first':''}">
-      <div class="rank-number num"><span aria-hidden="true">${row.rank===1?'★':''}</span>${String(row.rank).padStart(2,'0')}</div>
+      <div class="rank-number num" aria-label="第 ${row.rank} 名"><span aria-hidden="true">${row.rank===1?'★':''}</span>${String(row.rank).padStart(2,'0')}</div>
       <div class="rank-player"><div><strong title="${esc(gameName(row))}">${esc(gameName(row))}</strong><small><b class="rank-platform">${esc(row.platform_id||'区服待同步')}</b>${row.is_self?'<b class="rank-you">我的账号</b>':''}${fmt(row.wins)} 胜 / ${fmt(row.games)} 场</small></div></div>
       <div class="rank-value num">${score(row.value,metric)}<small>${metrics[metric].unit}</small></div>
       <div class="rank-samples num">${fmt(row.samples)}<small> 场</small></div>
@@ -74,10 +74,11 @@
       el.className='member-ranks';
       el.setAttribute('aria-busy','true');
       el.innerHTML=`<nav class="member-rank-categories" aria-label="排行榜类型">${Object.entries(groups).map(([key,v])=>`<button data-rank-category="${key}" class="${key===group?'active':''}" aria-pressed="${key===group}"><span>${v.label}</span><strong aria-hidden="true">${v.symbol}</strong></button>`).join('')}</nav>
+        <div class="member-rank-content"><div class="member-rank-summary"></div>
         <div class="member-rank-controls"><div class="rank-kinds"${g.metrics.length===1?' hidden':''} role="group" aria-label="排名指标">${g.metrics.map(key => `<button data-rank-kind="${key}" class="${metric===key?'active':''}" aria-pressed="${key===metric}">${metrics[key].title}</button>`).join('')}</div>
         <label>时间范围<select data-rank-period><option value="all"${period==='all'?' selected':''}>全部时间</option><option value="30d"${period==='30d'?' selected':''}>近 30 天</option></select></label>
         <label>游戏版本<select data-rank-patch><option value="">全部版本</option></select></label><button class="text-link" data-rank-refresh>刷新 ↻</button></div>
-        <div class="member-rank-content" role="status">正在读取排行榜…</div>`;
+        <div class="rank-results" role="status"><p class="rank-loading">正在读取排行榜…</p></div></div>`;
       el.querySelectorAll('[data-rank-category]').forEach(b=>b.onclick=()=>{
         if (group===b.dataset.rankCategory) return;
         group=b.dataset.rankCategory; metric=groups[group].metrics[0]; page=1; mount(el);
@@ -86,7 +87,7 @@
       el.querySelector('[data-rank-period]').onchange=e=>{period=e.target.value;page=1;mount(el)};
       el.querySelector('[data-rank-patch]').onchange=e=>{patch=e.target.value;page=1;mount(el)};
       el.querySelector('[data-rank-refresh]').onclick=()=>mount(el);
-      const body=el.querySelector('.member-rank-content');
+      const body=el.querySelector('.rank-results');
       try {
         const q=new URLSearchParams({metric,period,page:String(page)});
         if (patch) q.set('patch',patch);
@@ -100,9 +101,8 @@
         const choices=el.querySelector('[data-rank-patch]'), patches=[...new Set([...r.patches,...(patch?[patch]:[])])];
         choices.innerHTML='<option value="">全部版本</option>'+patches.map(p=>`<option value="${esc(p)}"${p===patch?' selected':''}>${esc(window.PatchLabels?.name(p)||p)}</option>`).join('');
         const measure=m.measure||m.title;
-        const heading=m.measure ? m.title+' · '+measure : m.title;
-        body.innerHTML=`<div class="member-rank-summary"><div><h2>${heading}</h2><p><b>${fmt(r.total)}</b> 个游戏账号上榜 · ${period==='30d'?'近 30 天':'全部时间'}${patch?' · '+esc(window.PatchLabels?.name(patch)||patch):''}${r.minimum_games>1?' · 至少 '+fmt(r.minimum_games)+' 场有效记录':''}</p></div>${myStanding(r.my_accounts,r.minimum_games)}</div>
-          ${r.items.length?`<div class="member-rank-list"><header><span>名次</span><span>游戏账号 / 区服</span><span>${measure}</span><span>有效场数</span></header>${r.items.map(row=>rankRow(row,metric)).join('')}</div>`:
+        el.querySelector('.member-rank-summary').innerHTML=`<span class="rank-splash" aria-hidden="true"></span><div class="rank-metric"><h2>${m.title}</h2><p><b>${fmt(r.total)} 个游戏账号上榜</b> · ${period==='30d'?'近 30 天':'全部时间'}${patch?' · '+esc(window.PatchLabels?.name(patch)||patch):''}${r.minimum_games>1?' · 至少 '+fmt(r.minimum_games)+' 场有效记录':''}</p></div>${myStanding(r.my_accounts,r.minimum_games)}`;
+        body.innerHTML=`${r.items.length?`<div class="member-rank-list"><header><span>名次</span><span>游戏账号 / 区服</span><span>${measure}</span><span>有效场数</span></header>${r.items.map(row=>rankRow(row,metric)).join('')}</div>`:
           `<div class="rank-empty-callout"><h3>${r.participants?'本榜暂无达标账号':'当前范围还没有海斗战绩'}</h3><p>${r.participants?'可以切换榜单或扩大时间范围。':'同步战绩，或切换版本和时间范围。'}</p><button class="btn btn-lime" data-action="sync">同步战绩 ↗</button></div>`}
           <div class="member-rank-bottom"><span>每个绑定游戏账号独立排名 · 同分并列</span><div><button class="btn" data-rank-prev${page<=1?' disabled':''} aria-label="上一页">←</button><span class="num">${page} / ${pages}</span><button class="btn" data-rank-next${page>=pages?' disabled':''} aria-label="下一页">→</button></div></div>`;
         body.querySelector('[data-rank-prev]').onclick=()=>{page--;mount(el)};

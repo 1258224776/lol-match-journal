@@ -5,13 +5,20 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||path.join(root,'tmp/brow
 const base='http://champion-fixture.test';
 const accounts=[{id:'owner-a',puuid:'player-a',platform_id:'HN1',game_name:'玩家甲',tag_line:'TEST'},{id:'owner-b',puuid:'player-b',platform_id:'HN1',game_name:'玩家乙',tag_line:'TEST'}];
 const matches=Array.from({length:82},(_,i)=>({game_id:'FIXTURE:'+i,champion_id:i<60?14:i-59,patch:i<55?'16.23':'15.24',game_created_at:new Date(Date.UTC(2026,10,27,0,-i)).toISOString(),duration_seconds:1200,queue_id:2400,is_win:i%2===0,kills:12,deaths:4,assists:25,items:[3006,3031,0,0,0,0,0],payload:{augments:[{augment_id:1001},{augment_id:1002}]},damage_to_champions:12345,data_complete:true}));
+// Six wins must beat the initial eight most-played heroes. One pending game
+// cannot take a 5/5 hero over the six-decided-game threshold.
+for(const [id,decided,wins,pending] of [[51,6,6,0],[55,5,5,1],[56,6,0,0],[57,8,4,0],[58,6,3,0],[59,6,3,1],...[60,61,62,63,64,65,66,67].map(id=>[id,9,1,0])]){
+ for(let i=0;i<decided+pending;i++)matches.push({...matches[0],game_id:'FIXTURE:'+matches.length,champion_id:id,is_win:i>=decided?null:i<wins});
+}
 const scope=u=>{const b=u.searchParams.get('account_id')===accounts[1].id,patch=u.searchParams.get('patch');return (b?[{...matches[0],champion_id:136}]:matches).filter(m=>!patch||m.patch===patch||patch.endsWith('.*')&&m.patch.startsWith(patch.slice(0,-1)));};
-const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(m.champion_id))groups.set(m.champion_id,{champion_id:m.champion_id,games:0,wins:0,decided_games:0});const c=groups.get(m.champion_id);c.games++;c.decided_games++;c.wins+=Number(m.is_win);}const champions=[...groups.values()].sort((a,b)=>b.games-a.games||a.champion_id-b.champion_id);return {games:list.length,wins:list.filter(m=>m.is_win).length,complete_games:list.length,champions,favorite_champion:champions[0]};};
+const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(m.champion_id))groups.set(m.champion_id,{champion_id:m.champion_id,games:0,wins:0,decided_games:0});const c=groups.get(m.champion_id);c.games++;if(m.is_win!=null)c.decided_games++;c.wins+=Number(m.is_win);}const champions=[...groups.values()].sort((a,b)=>b.games-a.games||a.champion_id-b.champion_id);return {games:list.length,wins:list.filter(m=>m.is_win).length,complete_games:list.length,champions,favorite_champion:champions[0]};};
 (async()=>{
  const chrome='C:/Users/admin/AppData/Local/ms-playwright/chromium-1217/chrome-win64/chrome.exe';
  const browser=await chromium.launch({headless:true,...(fs.existsSync(chrome)?{executablePath:chrome}:{})});
  const context=await browser.newContext({viewport:{width:1440,height:1000}}),errors=[],queries=[];
- let delayed=null,signedIn=true,assetDelay=0;
+ let delayed=null,signedIn=true,assetDelay=0,profileReads=0;
+ const noticeVersion=JSON.parse(fs.readFileSync(path.join(root,'web/ui/site-updates.json'),'utf8')).version;
+ await context.addInitScript(v=>localStorage.setItem('haidou.notice.'+v+'.fixture-user','hidden'), noticeVersion);
  await context.route(base+'/**',async route=>{
   const u=new URL(route.request().url()),p=u.pathname;
   if(p.startsWith('/api/v2/')){
@@ -20,7 +27,7 @@ const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(
    if(p.endsWith('/auth/me'))data={user_id:'fixture-user',csrf:'fixture'};
    else if(p.endsWith('/accounts'))data={items:accounts};
    else if(p.endsWith('/patches'))data={items:['16.23','15.24']};
-   else if(p.endsWith('/profile'))data=profile(scope(u));
+   else if(p.endsWith('/profile')){profileReads++;data=profile(scope(u));}
    else if(p.endsWith('/insights'))data={games:82,companions:[],highlights:{},records:{longest:[],damage:[],taken:[]},heroes:[]};
    else if(p.endsWith('/matches')){
     queries.push(Object.fromEntries(u.searchParams));
@@ -35,6 +42,11 @@ const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(
   const file=path.resolve(root,'web',p==='/'?'index.html':decodeURIComponent(p).slice(1));
   if(p==='/game-assets/manifest.json'&&assetDelay)await new Promise(r=>setTimeout(r,assetDelay));
   assert(file.startsWith(path.join(root,'web')+path.sep));
+  if(p==='/'&&process.env.CHAMPION_TEST_SOURCE){
+   const manifest=JSON.parse(fs.readFileSync(path.join(root,'web/ui/bundle-sources.json'),'utf8'));
+   const tags=[...manifest.css.map(src=>'<link rel="stylesheet" href="'+src+'">'),...manifest.js.concat('/app.js').map(src=>'<script defer src="'+src+'"></script>')];
+   return route.fulfill({contentType:'text/html',body:fs.readFileSync(file,'utf8').replace(/<!-- site-bundle:start -->[\s\S]*?<!-- site-bundle:end -->/,tags.join('\n'))});
+  }
   if(!fs.existsSync(file)||!fs.statSync(file).isFile())return route.fulfill({status:404,body:''});
   const types={'.js':'application/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg','.ttf':'font/ttf'};
   return route.fulfill({body:fs.readFileSync(file),contentType:types[path.extname(file)]||'text/html'});
@@ -47,6 +59,34 @@ const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(
   assert.equal(await page.locator('.real-sync-note').count(),0);
   assert.equal(await page.locator('.champion-sidebar .champion-rank-entry').count(),8);
   assert((await page.locator('.champion-rank-entry').first().innerText()).includes('61'),'counts include every page');
+  const readsBefore=profileReads, matchesBefore=queries.length;
+  assert.equal(await page.locator('.champion-sidebar [data-champion-history="51"]').count(),0);
+  await page.getByRole('button',{name:'胜率榜',exact:true}).click();
+  assert.equal(await page.locator('.champion-sidebar .champion-rank-entry').first().getAttribute('data-champion-history'),'51');
+  assert.match(await page.locator('.champion-sidebar .champion-rank-entry').first().innerText(),/100%/);
+  await page.locator('.champion-sidebar').screenshot({path:path.join(out,'champion-winrate-sidebar.png')});
+  await page.locator('.champion-rank-all').click();
+  await page.locator('.champion-all [data-champion-order=winrate][aria-pressed=true]').waitFor();
+  const winOrder=await page.locator('.champion-all-grid [data-champion-history]').evaluateAll(rows=>rows.map(r=>Number(r.dataset.championHistory)));
+  assert.deepEqual(winOrder.slice(0,4),[51,57,58,59]);
+  assert(!winOrder.includes(55));assert.equal(winOrder.at(-1),56);
+  assert.match(await page.locator('.champion-all-grid [data-champion-history="56"]').innerText(),/0%/);
+  assert.equal(profileReads,readsBefore);assert.equal(queries.length,matchesBefore);
+  await page.selectOption('#majorVersionSelect','15');
+  await page.waitForFunction(()=>document.querySelectorAll('.champion-all-grid .champion-rank-entry').length===1);
+  assert.equal(await page.locator('.champion-all-grid .champion-rank-entry').getAttribute('data-champion-history'),'14');
+  await page.selectOption('#accountSelect',accounts[1].id);
+  await page.locator('.champion-all .champion-rank-empty').waitFor();
+  assert.match(await page.locator('.champion-all .champion-rank-empty').innerText(),/6 场有胜负/);
+  await page.setViewportSize({width:390,height:844});
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await page.selectOption('#accountSelect',accounts[0].id);
+  await page.locator('.champion-all-grid [data-champion-history="51"]').waitFor();
+  await page.locator('.champion-all>header').screenshot({path:path.join(out,'champion-winrate-mobile.png')});
+  await page.setViewportSize({width:1440,height:1000});
+  await page.getByRole('button',{name:'场数榜',exact:true}).click();
+  await page.locator('[data-champion-back]').click();await ready();
+  assert.equal(await page.locator('.champion-sidebar [data-champion-order=games]').getAttribute('aria-pressed'),'true');
   const left=await page.locator('.history-panel').boundingBox(),right=await page.locator('.champion-sidebar').boundingBox();
   assert(left.width>right.width*3&&right.width<=260,'history must be wider, sidebar narrow');
   await page.locator('[data-action="more"]').click();await page.waitForFunction(()=>document.querySelectorAll('#matchList .match-open').length===70);
@@ -68,7 +108,7 @@ const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(
   const restored=await page.evaluate(()=>({page:scrollY,list:document.querySelector('#matchList').scrollTop}));
   assert(Math.abs(restored.page-scroll.page)<3);assert.equal(restored.list,scroll.list);
   await page.locator('.champion-rank-all').click();await page.locator('.champion-all').waitFor();
-  assert.equal(await page.locator('.champion-all .champion-rank-entry').count(),22,'all champions includes beyond top20');
+  assert.equal(await page.locator('.champion-all .champion-rank-entry').count(),new Set(matches.map(m=>m.champion_id)).size,'all champions includes beyond top20');
   await page.locator('.champion-all [data-champion-history="14"]').click();await page.locator('.champion-game-row').first().waitFor();
   await page.selectOption('#majorVersionSelect','15');
   await page.waitForFunction(()=>document.querySelectorAll('.champion-game-row').length===6);
@@ -104,7 +144,7 @@ const profile=list=>{const groups=new Map();for(const m of list){if(!groups.has(
   signedIn=false;await page.locator('[data-champion-load]').click();await page.waitForFunction(()=>document.querySelector('#sessionButton').textContent==='账号登录');
   assert.equal(await page.locator('.champion-game-row').count(),0);
   assert.deepEqual(errors,[]);
-  const result={fixture_only:true,full_ranking:true,champion_pagination:true,same_window:true,return_restores_dashboard:true,account_patch_isolation:true,stale_401_ignored:true,current_401_clears_history:true,mobile_no_overflow:true,script_errors:errors};
+  const result={fixture_only:true,full_ranking:true,win_rate_top_eight_from_all_champions:true,win_rate_six_decided_minimum:true,win_rate_scope_and_sort:true,win_rate_switch_without_request:true,champion_pagination:true,same_window:true,return_restores_dashboard:true,account_patch_isolation:true,stale_401_ignored:true,current_401_clears_history:true,mobile_no_overflow:true,script_errors:errors};
   fs.writeFileSync(path.join(out,'champion-history-check.json'),JSON.stringify(result,null,2));console.log(JSON.stringify(result));
  }catch(e){console.error('FIXTURE DEBUG',page.url(),errors,queries.slice(-3));throw e;}finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
