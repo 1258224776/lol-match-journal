@@ -1,36 +1,55 @@
 package gameclient
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"lol.local/arena/internal/backend"
+	"io"
 	"slices"
 	"time"
+
+	"lol.local/arena/internal/backend"
 )
 
-func decodeOwnedIDs(raw []byte, kind string) ([]int32, error) {
-	var rows []struct {
-		Type      string  `json:"inventoryType"`
-		ID        int32   `json:"itemId"`
-		Owned     *bool   `json:"owned"`
-		Ownership string  `json:"ownershipType"`
-		Rental    *bool   `json:"rental"`
-		Free      *bool   `json:"f2p"`
-		Loyalty   *bool   `json:"loyalty"`
-		Expires   *string `json:"expirationDate"`
-	}
-	if json.Unmarshal(raw, &rows) != nil || rows == nil || len(rows) > 20000 {
+func decodeOwnedIDs(ctx context.Context, raw []byte, kind string) ([]int32, error) {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := decoder.Token(); err != nil || token != json.Delim('[') {
 		return nil, errors.New("藏品数据未就绪")
 	}
-	ids := make([]int32, 0, len(rows))
-	for _, r := range rows {
-		if r.Type != kind || r.Owned == nil || r.Rental == nil || r.Free == nil || r.Loyalty == nil || r.Expires == nil {
+	ids := make([]int32, 0)
+	for n := 0; decoder.More(); n++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if n >= 20000 {
+			return nil, errors.New("藏品条目超过上限")
+		}
+		var r struct {
+			Type      string  `json:"inventoryType"`
+			ID        int32   `json:"itemId"`
+			Owned     *bool   `json:"owned"`
+			Ownership string  `json:"ownershipType"`
+			Rental    *bool   `json:"rental"`
+			Free      *bool   `json:"f2p"`
+			Loyalty   *bool   `json:"loyalty"`
+			Expires   *string `json:"expirationDate"`
+		}
+		if err := decoder.Decode(&r); err != nil || r.Type != kind || r.Owned == nil || r.Rental == nil || r.Free == nil || r.Loyalty == nil || r.Expires == nil || (*r.Owned && r.Ownership == "") {
 			return nil, errors.New("藏品字段不完整")
 		}
 		if r.ID > 0 && *r.Owned && r.Ownership == "OWNED" && !*r.Rental && !*r.Free && !*r.Loyalty && *r.Expires == "" {
 			ids = append(ids, r.ID)
 		}
+	}
+	if end, err := decoder.Token(); err != nil || end != json.Delim(']') {
+		return nil, errors.New("藏品数据未就绪")
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, errors.New("藏品数据未就绪")
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	slices.Sort(ids)
 	return slices.Compact(ids), nil
@@ -47,7 +66,7 @@ func (c *Client) Collection(ctx context.Context, id backend.Identity) (backend.C
 		if err != nil {
 			return out, err
 		}
-		ids, err := decodeOwnedIDs(raw, kind)
+		ids, err := decodeOwnedIDs(ctx, raw, kind)
 		clear(raw)
 		if err != nil {
 			return out, err

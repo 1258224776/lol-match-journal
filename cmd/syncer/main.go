@@ -19,7 +19,7 @@ import (
 
 // This is a build-time destination, never accepted from a protocol URL.
 var siteURL = "http://127.0.0.1:18080"
-var version = "0.10.6"
+var version = "0.10.7"
 
 func main() {
 	args := os.Args[1:]
@@ -104,7 +104,13 @@ func run(args []string) error {
 	if updated {
 		return nil
 	}
-	defer func() { writeDiagnostic("last-sync-timing.json", cloud.TimingSnapshot()) }()
+	var collection *syncer.CollectionTask
+	defer func() {
+		writeDiagnostic("last-sync-timing.json", struct {
+			backend.SyncTimings
+			Collection string `json:"collection,omitempty"`
+		}{cloud.TimingSnapshot(), collection.Status()})
+	}()
 	ctx, cancel := context.WithDeadline(ctx, job.ExpiresAt.Add(-5*time.Second))
 	defer cancel()
 	complete := false
@@ -118,6 +124,7 @@ func run(args []string) error {
 		}
 	}()
 	fail := func(code string, err error) error {
+		collection.Stop()
 		failure, c := context.WithTimeout(context.Background(), 5*time.Second)
 		defer c()
 		if reportErr := cloud.FailWithDetail(failure, code, failureDetail(launchStage, err)); errors.Is(reportErr, backend.ErrInvalid) {
@@ -193,17 +200,14 @@ func run(args []string) error {
 	if job.State != "ready" {
 		return fail("conflict", errors.New("同步任务尚未就绪，请回网页查看状态"))
 	}
+	collection = cloud.StartCollection(ctx, identity, selected.Collection)
+	defer collection.Stop()
 	launchDiagnostic("sync_friends", nil)
 	cloud.Phase(ctx, "reading")
 	if e = syncer.SyncFriends(ctx, cloud, func(c context.Context) (backend.FriendSnapshot, error) {
 		return selected.Friends(c, identity)
 	}, checkIdentity); e != nil {
 		return fail(failureCode(e), e)
-	}
-	if collection, readErr := selected.Collection(ctx, identity); readErr == nil {
-		if err := cloud.Collection(ctx, collection); err != nil {
-			launchDiagnostic("collection_unavailable", nil)
-		}
 	}
 	if err := checkIdentity(ctx); err != nil {
 		return fail(failureCode(err), err)
@@ -224,7 +228,7 @@ func run(args []string) error {
 	}
 	launchDiagnostic("sync_history", nil)
 	result, e := syncer.Run(ctx, cloud, fetch, checkIdentity, syncer.Options{
-		MaxPages: 5000, PageSize: 200, Prefetch: true, ParallelUploads: true,
+		MaxPages: 5000, PageSize: 200, Prefetch: true, ParallelUploads: true, Collection: collection,
 		FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume, ForceFull: job.Mode == backend.SyncModeFull,
 		EstimateTotal: func(c context.Context) (int, bool, error) {
 			estimate, err := selected.EstimateCount(c, identity)

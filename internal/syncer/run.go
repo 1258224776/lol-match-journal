@@ -24,6 +24,7 @@ type Options struct {
 	FinishBy        time.Time
 	Resume          *ResumeStore
 	ForceFull       bool
+	Collection      *CollectionTask
 	// Optional best-effort estimate, never used for pagination or completion.
 	EstimateTotal func(context.Context) (int, bool, error)
 }
@@ -37,6 +38,7 @@ type Result struct {
 // Run walks newest to oldest until it reaches an acknowledged complete range.
 // Incomplete imports and periodic deep checks also verify the tail anchor.
 func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(context.Context) error, opt Options) (r Result, runErr error) {
+	defer opt.Collection.Stop()
 	r = Result{StopReason: "page_limit"}
 	work := newWorkTracker(time.Now())
 	reportWork := func(offset, total, done int) {
@@ -362,6 +364,7 @@ scan:
 	if e := cloud.Progress(ctx, r.Scanned, r.Pages, r.Skipped); e != nil {
 		return r, e
 	}
+	opt.Collection.beforeComplete(ctx, opt.FinishBy)
 	if e := cloud.Complete(ctx, r.StopReason); e != nil {
 		return r, e
 	}
