@@ -81,7 +81,7 @@ func TestProvisioningAdminAndFirstLoginGate(t *testing.T) {
 	if w = httpRequest(h, "GET", "/api/v2/auth/me", "", "browser1", "", ""); w.Code != 200 {
 		t.Fatal("setup state unavailable")
 	}
-	w = httpRequest(h, "POST", "/api/v2/auth/password", passwordBody("abc", passwordAfter), "browser1", "", "csrf1")
+	w = httpRequest(h, "POST", "/api/v2/auth/password", passwordBody("abc", "123456"), "browser1", "", "csrf1")
 	if w.Code != 200 {
 		t.Fatal(w.Code, w.Body)
 	}

@@ -2,7 +2,6 @@ package backend
 
 import (
 	"net/http"
-	"strings"
 	"time"
 )
 
@@ -14,8 +13,8 @@ func (h *httpHandler) changePassword(w http.ResponseWriter, r *http.Request, ses
 	if !decodeHTTP(w, r, &body, 4096) {
 		return
 	}
-	if len(body.NewPassword) < 12 || len(body.NewPassword) > 128 {
-		httpFail(w, 400, "new password must be 12..128 bytes")
+	if !validNewPassword(body.NewPassword) {
+		httpFail(w, 400, newPasswordLengthError)
 		return
 	}
 	if !h.rate(w, r, "password-ip:"+remoteIP(r), 20, time.Minute) ||
@@ -31,7 +30,7 @@ func (h *httpHandler) changePassword(w http.ResponseWriter, r *http.Request, ses
 		httpFail(w, 400, "current password is incorrect")
 		return
 	}
-	if body.CurrentPassword == body.NewPassword || strings.EqualFold(body.NewPassword, user.Username) {
+	if body.CurrentPassword == body.NewPassword {
 		httpFail(w, 400, "new password must differ from current password")
 		return
 	}

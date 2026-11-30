@@ -17,7 +17,7 @@
     }
     function resetLoginFields(){password.type='password';const b=$('[data-password-reveal="password"]');b.textContent='显示';b.setAttribute('aria-pressed','false');}
     $('#authDialog').addEventListener('close',resetLoginFields);
-    document.body.insertAdjacentHTML('beforeend',`<dialog id="recoveryDialog" class="account-tool-dialog recovery-dialog" aria-labelledby="recoveryTitle"><div class="dialog-head"><div><span class="eyebrow">BACK IN THE GAME</span><h2 id="recoveryTitle">找回网站密码</h2></div><button type="button" class="close-button" data-recovery-close aria-label="关闭找回密码">×</button></div><div class="dialog-body"><p class="recovery-intro">用已绑定的邮箱接收验证码，设置新的登录密码。</p><div class="recovery-code-note"><b>10 分钟有效 · 仅限本次使用</b><span>还没绑定邮箱？登录后在账号设置中绑定；无法登录时请联系站长。</span></div><form id="recoveryForm" novalidate><label class="form-field">网站用户名<input id="recoveryUsername" name="username" autocomplete="username" maxlength="32" required placeholder="输入站长提供的账号"></label><label class="form-field">已绑定邮箱<input id="recoveryEmail" type="email" name="email" autocomplete="email" maxlength="254" required placeholder="输入你绑定过的邮箱"></label><label class="form-field">邮箱验证码<span class="email-code-row"><input id="recoveryCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="6 位数字"><button class="btn" type="button" id="recoverySend">发送验证码</button></span></label><p class="email-feedback" id="recoveryFeedback" role="status"></p><label class="form-field">新密码<input id="recoveryPassword" name="new_password" type="password" autocomplete="new-password" maxlength="128" required placeholder="至少 12 位英文字母、数字或符号"></label><label class="form-field">再次输入新密码<input id="recoveryConfirm" name="confirm_password" type="password" autocomplete="new-password" maxlength="128" required></label><p class="form-error" id="recoveryError" role="alert"></p><button class="btn btn-lime" id="recoverySubmit" type="submit">重置密码 →</button><button class="text-link recovery-back" data-recovery-back type="button">← 返回登录</button></form></div></dialog>`);
+    document.body.insertAdjacentHTML('beforeend',`<dialog id="recoveryDialog" class="account-tool-dialog recovery-dialog" aria-labelledby="recoveryTitle"><div class="dialog-head"><div><span class="eyebrow">BACK IN THE GAME</span><h2 id="recoveryTitle">找回网站密码</h2></div><button type="button" class="close-button" data-recovery-close aria-label="关闭找回密码">×</button></div><div class="dialog-body"><p class="recovery-intro">用已绑定的邮箱接收验证码，设置新的登录密码。</p><div class="recovery-code-note"><b>10 分钟有效 · 仅限本次使用</b><span>还没绑定邮箱？登录后在账号设置中绑定；无法登录时请联系站长。</span></div><form id="recoveryForm" novalidate><label class="form-field">网站用户名<input id="recoveryUsername" name="username" autocomplete="username" maxlength="32" required placeholder="输入站长提供的账号"></label><label class="form-field">已绑定邮箱<input id="recoveryEmail" type="email" name="email" autocomplete="email" maxlength="254" required placeholder="输入你绑定过的邮箱"></label><label class="form-field">邮箱验证码<span class="email-code-row"><input id="recoveryCode" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required placeholder="6 位数字"><button class="btn" type="button" id="recoverySend">发送验证码</button></span></label><p class="email-feedback" id="recoveryFeedback" role="status"></p><label class="form-field">新密码<input id="recoveryPassword" name="new_password" type="password" autocomplete="new-password" maxlength="128" required placeholder="${window.AccountTools.passwordHint}"></label><label class="form-field">再次输入新密码<input id="recoveryConfirm" name="confirm_password" type="password" autocomplete="new-password" maxlength="128" required></label><p class="form-error" id="recoveryError" role="alert"></p><button class="btn btn-lime" id="recoverySubmit" type="submit">重置密码 →</button><button class="text-link recovery-back" data-recovery-back type="button">← 返回登录</button></form></div></dialog>`);
     const dialog=$('#recoveryDialog'),form=$('#recoveryForm'),error=$('#recoveryError'),submit=$('#recoverySubmit');
     let busy=false,run=0,challenge='',sentTo='',until=0,timer;
     const send=$('#recoverySend'),feedback=$('#recoveryFeedback');
@@ -53,8 +53,8 @@
       if(!/^[a-z0-9_]{3,32}$/.test(name)){error.textContent='请填写正确的网站用户名。';return;}
       if(!challenge||destination()!==sentTo){error.textContent='请先向已绑定邮箱发送验证码。';return;}
       if(!/^[0-9]{6}$/.test(code)){error.textContent='请输入邮件中的 6 位验证码。';return;}
-      const bytes=new TextEncoder().encode(secret).length;
-      if(bytes<12||bytes>128){error.textContent='新密码需为 12–128 字节；英文字母、数字和符号通常各占 1 字节。';return;}
+      const policyError=window.AccountTools.newPasswordError(secret);
+      if(policyError){error.textContent=policyError;return;}
       if(secret!==$('#recoveryConfirm').value){error.textContent='两次输入的新密码不一致。';return;}
       const version=++run,scope=sessionGeneration(),body={username:name,challenge_id:challenge,code,new_password:secret};lock(true);
       const current=()=>version===run&&scope===sessionGeneration();
@@ -65,7 +65,7 @@
       }catch(err){
         if(!current())return;
         if(err.status===0||err.status>=500){reset();username.value=name;onUncertain('无法确认重置结果，请先尝试用新密码登录；若失败，请重新获取邮箱验证码。');return;}
-        error.textContent=mailErrors[err.code]||err.message||'重置未完成，请重试。';
+        error.textContent=mailErrors[err.code]||window.AccountTools.passwordErrors[err.code]||err.message||'重置未完成，请重试。';
       }finally{body.code='';body.new_password='';if(current())lock(false);}
     });
     return {loginSucceeded,reset};

@@ -1,6 +1,16 @@
 /* Website account controls and local-sync instructions. No credentials are persisted. */
 (() => {
   'use strict';
+  const passwordHint='至少 6 个字符，可以只用数字或字母。';
+  const passwordErrors={
+    'new password must be at least 6 characters and at most 128 bytes':'新密码至少 6 个字符，最多 128 个 UTF-8 字节。',
+    'new password must differ from current password':'新密码不能与当前密码相同。'
+  };
+  function newPasswordError(value) {
+    if (Array.from(value).length < 6) return '新密码' + passwordHint;
+    if (new TextEncoder().encode(value).length > 128) return '新密码最多 128 个 UTF-8 字节，请缩短一些。';
+    return '';
+  }
   const closeIcon='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 5l14 14M5 19l14-14"/></svg>';
   const dialogs=`
   <dialog id="passwordDialog" class="account-tool-dialog" aria-labelledby="passwordTitle">
@@ -9,7 +19,7 @@
       <form id="passwordForm" novalidate>
         <label class="form-field">当前密码<input id="currentPassword" name="current_password" type="password" autocomplete="current-password" maxlength="128" required aria-describedby="passwordError"></label>
         <label class="form-field">新密码<input id="newPassword" name="new_password" type="password" autocomplete="new-password" maxlength="128" required aria-describedby="passwordPolicy passwordError"></label>
-        <p class="password-policy" id="passwordPolicy">使用 12–128 位英文字母、数字或符号；如含中文，按 UTF-8 字节计数。请不要使用当前密码。</p>
+        <p class="password-policy" id="passwordPolicy">${passwordHint}</p>
         <label class="form-field">再次输入新密码<input id="confirmPassword" name="confirm_password" type="password" autocomplete="new-password" maxlength="128" required aria-describedby="passwordError"></label>
         <p id="passwordError" class="form-error" role="alert"></p>
         <div class="password-session-note"><b>修改后需要重新登录</b><span>当前设备与其他设备的旧登录会失效。游戏账号绑定和已保存的战绩会保留。</span></div>
@@ -39,7 +49,7 @@
       <div class="usage-actions"><a class="btn btn-dark" href="/downloads/haidou-setup.exe">下载 Windows 同步器 <span aria-hidden="true">↓</span></a><button type="button" class="btn btn-lime" data-account-close="usage">知道了，开始使用 ↗</button></div>
     </div>
   </dialog>`;
-  window.AccountTools={create({request,isAuthenticated,sessionGeneration,onChanged,onReauthenticate,onLogin}) {
+  window.AccountTools={passwordHint,passwordErrors,newPasswordError,create({request,isAuthenticated,sessionGeneration,onChanged,onReauthenticate,onLogin}) {
     document.body.insertAdjacentHTML('beforeend',dialogs);
     const password=document.querySelector('#passwordDialog'),usage=document.querySelector('#usageDialog'),form=document.querySelector('#passwordForm');
     const current=document.querySelector('#currentPassword'),next=document.querySelector('#newPassword'),confirm=document.querySelector('#confirmPassword');
@@ -65,10 +75,10 @@
     form.addEventListener('submit',async event=>{
       event.preventDefault();if(busy)return;error.textContent='';form.querySelectorAll('[aria-invalid]').forEach(input=>input.removeAttribute('aria-invalid'));
       if(!isAuthenticated()){reset();onLogin();return;}
-      const bytes=value=>new TextEncoder().encode(value).length;
       if(!current.value)return report('请先输入当前密码。',current);
-      if(bytes(current.value)>128)return report('当前密码超过 128 字节，请核对。',current);
-      if(bytes(next.value)<12||bytes(next.value)>128)return report('新密码需为 12–128 字节；英文字母、数字和符号通常各占 1 字节。',next);
+      if(new TextEncoder().encode(current.value).length>128)return report('当前密码超过 128 字节，请核对。',current);
+      const policyError=newPasswordError(next.value);
+      if(policyError)return report(policyError,next);
       if(next.value===current.value)return report('新密码不能与当前密码相同。',next);
       if(next.value!==confirm.value)return report('两次输入的新密码不一致，请重新核对。',confirm);
       const version=++generation,scope=sessionGeneration();
@@ -89,7 +99,7 @@
         }
         if(version!==generation)return;
         lock(false);
-        const messages={'current password is incorrect':'当前密码不正确，请重新输入。','new password must be 12..128 bytes':'新密码需为 12–128 字节。','new password must differ from current password':'新密码不能与当前密码相同。'};
+        const messages={...passwordErrors,'current password is incorrect':'当前密码不正确，请重新输入。'};
         report(messages[e.code]||(e.status===409?'密码已被另一处修改，请重新登录。':e.message)||'修改未完成，请稍后重试。',e.code==='current password is incorrect'?current:null);
       }finally{body.current_password='';body.new_password='';if(version===generation)lock(false);}
     });

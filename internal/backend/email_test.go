@@ -119,15 +119,15 @@ func TestEmailRecoveryHTTP(t *testing.T) {
 	confirm["username"] = "other"
 	req("auth/recovery/confirm", confirm, "", "", 400)
 	confirm["username"] = "player"
-	confirm["new_password"] = "short"
+	confirm["new_password"] = strings.Repeat("密", 5)
 	req("auth/recovery/confirm", confirm, "", "", 400)
-	confirm["new_password"] = passwordAfter
+	confirm["new_password"] = "123456"
 	sessions.allowed = false
 	req("auth/recovery/confirm", confirm, "", "", 429)
 	sessions.allowed = true
 	req("auth/recovery/confirm", confirm, "", "", 200)
 	req("auth/recovery/confirm", confirm, "", "", 400)
-	if !VerifyPassword(repo.users["player"].PasswordHash, passwordAfter) {
+	if !VerifyPassword(repo.users["player"].PasswordHash, "123456") {
 		t.Fatal("reset failed")
 	}
 	if httpRequest(h, "GET", "/api/v2/auth/me", "", "browser1", "", "").Code != 401 || httpRequest(h, "GET", "/api/v2/auth/me", "", "browser2", "", "").Code != 200 {

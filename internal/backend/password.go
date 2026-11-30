@@ -7,18 +7,25 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"strings"
+	"unicode/utf8"
 )
 
 const passwordIterations = 600000
+const maxPasswordBytes = 128
+const newPasswordLengthError = "new password must be at least 6 characters and at most 128 bytes"
+
+func validNewPassword(password string) bool {
+	return len(password) <= maxPasswordBytes && utf8.RuneCountInString(password) >= 6
+}
 
 func HashPassword(password string) (string, error) {
-	if len(password) < 12 || len(password) > 128 {
+	if !validNewPassword(password) {
 		return "", ErrInvalid
 	}
 	return hashPassword(password)
 }
 
-// Only provisioning uses this with the validated username as the initial secret.
+// Provisioning also hashes short-lived initial credentials through this function.
 func hashPassword(password string) (string, error) {
 	salt := make([]byte, 16)
 	if _, err := rand.Read(salt); err != nil {
@@ -32,7 +39,9 @@ func hashPassword(password string) (string, error) {
 }
 
 func VerifyPassword(hash, password string) bool {
-	if len(password) < 12 || len(password) > 128 || len(hash) > 160 {
+	// The previous policy counted bytes, so existing multibyte passwords can
+	// contain fewer than six characters while still meeting its 12-byte minimum.
+	if len(password) < 12 && !validNewPassword(password) {
 		return false
 	}
 	return verifyPassword(hash, password)
@@ -44,7 +53,7 @@ func verifyUserPassword(user User, password string) bool {
 	return VerifyPassword(user.PasswordHash, password)
 }
 func verifyPassword(hash, password string) bool {
-	if len(password) < 3 || len(password) > 128 || len(hash) > 160 {
+	if len(password) < 3 || len(password) > maxPasswordBytes || len(hash) > 160 {
 		return false
 	}
 	fields := strings.Split(hash, "$")

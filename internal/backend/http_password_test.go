@@ -62,9 +62,10 @@ func TestHTTPPasswordRejectsWrongCurrentAndInvalidNew(t *testing.T) {
 	repo.users = map[string]User{"player": {ID: "u1", Username: "player", PasswordHash: hash, AuthVersion: 1}}
 	for _, tc := range []struct{ name, current, next, message string }{
 		{"wrong current", "incorrect-password", passwordAfter, "current password is incorrect"},
-		{"too short", passwordBefore, strings.Repeat("x", 11), "new password must be 12..128 bytes"},
-		{"too long", passwordBefore, strings.Repeat("x", 129), "new password must be 12..128 bytes"},
-		{"utf8 too long", passwordBefore, strings.Repeat("密", 43), "new password must be 12..128 bytes"},
+		{"too short", passwordBefore, "12345", "at least 6 characters"},
+		{"utf8 too short", passwordBefore, strings.Repeat("密", 5), "at least 6 characters"},
+		{"too long", passwordBefore, strings.Repeat("x", 129), "at most 128 bytes"},
+		{"utf8 too long", passwordBefore, strings.Repeat("密", 43), "at most 128 bytes"},
 		{"unchanged", passwordBefore, passwordBefore, "new password must differ from current password"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -231,12 +232,15 @@ func TestHTTPPasswordSuccessRevokesOldCredentialsAndAllowsFreshLogin(t *testing.
 	}
 }
 
-func TestHTTPPasswordAcceptsByteLengthBoundaries(t *testing.T) {
-	for _, next := range []string{strings.Repeat("x", 12), strings.Repeat("x", 128), strings.Repeat("密", 4)} {
+func TestHTTPPasswordAcceptsLengthBoundaries(t *testing.T) {
+	for _, next := range []string{"123456", "player", strings.Repeat("🔒", 6), strings.Repeat("x", 128)} {
 		h, _, _ := newPasswordFixture(t)
 		w := httpRequest(h, "POST", "/api/v2/auth/password", passwordBody(passwordBefore, next), "browser1", "", "csrf1")
 		if w.Code != 200 {
 			t.Fatalf("bytes=%d status=%d body=%s", len(next), w.Code, w.Body)
+		}
+		if login := httpRequest(h, "POST", "/api/v2/auth/login", loginBody(next), "", "", ""); login.Code != 200 {
+			t.Fatalf("new password login: bytes=%d status=%d", len(next), login.Code)
 		}
 	}
 }

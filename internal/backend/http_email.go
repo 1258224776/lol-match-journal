@@ -246,8 +246,8 @@ func (h *httpHandler) recoveryConfirm(w http.ResponseWriter, r *http.Request) {
 		httpFail(w, 400, "email code invalid or expired")
 		return
 	}
-	if len(b.Password) < 12 || len(b.Password) > 128 || strings.EqualFold(b.Password, b.Username) {
-		httpFail(w, 400, "new password must be 12..128 bytes")
+	if !validNewPassword(b.Password) {
+		httpFail(w, 400, newPasswordLengthError)
 		return
 	}
 	repo, ok := h.emailRepo(w)

@@ -35,3 +35,18 @@ func TestPasswordInputAndHashParserBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestLegacyMultibytePasswordStillVerifies(t *testing.T) {
+	// Four Chinese characters satisfied the former 12-byte minimum.
+	const legacy = "旧密码值"
+	hash, err := hashPassword(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !VerifyPassword(hash, legacy) {
+		t.Fatal("existing credential no longer verifies")
+	}
+	if _, err := HashPassword(legacy); err == nil {
+		t.Fatal("new password accepted below the character minimum")
+	}
+}
