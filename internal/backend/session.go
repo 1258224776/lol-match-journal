@@ -326,6 +326,49 @@ func (s *redisSessions) Job(ctx context.Context, userID, id string) (SyncJob, er
 	return s.readJob(ctx, id, userID, false)
 }
 
+// Increment just the committed counter on the latest job. Progress and uploads
+// from two concurrent batches must not need to race on an old job snapshot.
+// The short-lived marker makes a Redis retry of the same increment idempotent.
+var recordUploadScript = redis.NewScript(`
+if redis.call('GET',KEYS[2])~=ARGV[1] then return -1 end
+if redis.call('HGET',KEYS[1],'owner')~=ARGV[2] or redis.call('HGET',KEYS[1],'auth_version')~=ARGV[4] then return -1 end
+if redis.call('EXISTS',KEYS[3])==1 then return 1 end
+local now=redis.call('TIME'); local at=tonumber(now[1])*1000+math.floor(tonumber(now[2])/1000)
+if redis.call('HGET',KEYS[1],'claimed')~='1' or tonumber(redis.call('HGET',KEYS[1],'expires_ms'))<=at then return -1 end
+local job=cjson.decode(redis.call('HGET',KEYS[1],'payload'))
+if (job.state~='ready' and job.state~='failed') or job.account_id~=ARGV[3] then return -2 end
+job.uploaded=job.uploaded+tonumber(ARGV[5])
+if job.uploaded>1000000 then return -2 end
+if job.state=='ready' then job.progress_at_ms=math.max(job.progress_at_ms or 0,at) end
+job.version=job.version+1
+redis.call('HSET',KEYS[1],'payload',cjson.encode(job),'version',job.version)
+redis.call('SET',KEYS[3],'1','EX',120)
+return 1`)
+
+func (s *redisSessions) RecordUpload(ctx context.Context, token string, job SyncJob, count int) error {
+	if job.State != "ready" || !bearerRE.MatchString(token) || !bearerRE.MatchString(job.ID) || !sessionIDRE.MatchString(job.UserID) ||
+		!sessionIDRE.MatchString(job.AccountID) || count < 1 || count > 10 {
+		return ErrInvalid
+	}
+	receipt, err := opaqueToken()
+	if err != nil {
+		return err
+	}
+	keys := []string{s.jobKey(job.ID), s.key("sync", token), s.key("upload-ack", receipt)}
+	result, err := recordUploadScript.Run(ctx, s.client, keys, job.ID, job.UserID, job.AccountID, job.AuthVersion, count).Int()
+	if err != nil {
+		return err
+	}
+	switch result {
+	case 1:
+		return nil
+	case -1:
+		return ErrExpired
+	default:
+		return ErrConflict
+	}
+}
+
 var updateJobScript = redis.NewScript(`
 if redis.call('EXISTS',KEYS[1])==0 then return 0 end
 if redis.call('HGET',KEYS[1],'owner')~=ARGV[1] then return 0 end

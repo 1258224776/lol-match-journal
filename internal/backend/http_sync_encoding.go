@@ -19,10 +19,7 @@ func EncodeSyncBatch(plain []byte) (wire []byte, encoding string, err error) {
 		return nil, "", errors.New("同步批次过大")
 	}
 	var compressed bytes.Buffer
-	writer, err := gzip.NewWriterLevel(&compressed, gzip.BestSpeed)
-	if err != nil {
-		return nil, "", err
-	}
+	writer := gzip.NewWriter(&compressed)
 	if _, err := writer.Write(plain); err != nil {
 		return nil, "", err
 	}

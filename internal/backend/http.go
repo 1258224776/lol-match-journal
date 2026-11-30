@@ -260,7 +260,8 @@ func (h *httpHandler) sync(ready bool, next func(http.ResponseWriter, *http.Requ
 		}
 		var j SyncJob
 		var e error
-		if r.Method == "GET" && r.URL.Path == "/api/v2/sync/status" {
+		if (r.Method == "GET" && r.URL.Path == "/api/v2/sync/status") ||
+			(r.Method == "POST" && r.URL.Path == "/api/v2/sync/fail") {
 			j, e = h.sessions.SyncReceipt(r.Context(), token)
 		} else {
 			j, e = h.sessions.SyncSession(r.Context(), token)

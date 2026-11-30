@@ -175,6 +175,18 @@ func (s *httpSessions) UpdateJob(_ context.Context, j SyncJob, v int) error {
 	s.job = j
 	return nil
 }
+func (s *httpSessions) RecordUpload(ctx context.Context, token string, j SyncJob, n int) error {
+	current, err := s.SyncSession(ctx, token)
+	if err != nil {
+		return err
+	}
+	if current.State != "ready" || current.ID != j.ID || current.AccountID != j.AccountID {
+		return ErrConflict
+	}
+	current.Uploaded += n
+	current.ProgressAt = time.Now().UnixMilli()
+	return s.UpdateJob(ctx, current, current.Version)
+}
 func (s *httpSessions) ClaimTicket(_ context.Context, ticket string) (string, SyncJob, error) {
 	if ticket != "ticket1" || s.consumed {
 		return "", SyncJob{}, ErrExpired

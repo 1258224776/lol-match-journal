@@ -17,12 +17,13 @@ type SyncCloud interface {
 }
 type PageFetch func(context.Context, int, int) ([]backend.MatchUpload, int, error)
 type Options struct {
-	MaxPages  int
-	PageSize  int  // Zero keeps the legacy 20-record default; native imports use 200.
-	Prefetch  bool // At most one future page; cloud writes and checkpoints stay serial.
-	FinishBy  time.Time
-	Resume    *ResumeStore
-	ForceFull bool
+	MaxPages        int
+	PageSize        int  // Zero keeps the legacy 20-record default; native imports use 200.
+	Prefetch        bool // At most one future source page.
+	ParallelUploads bool // The cloud client must support two concurrent Batch calls.
+	FinishBy        time.Time
+	Resume          *ResumeStore
+	ForceFull       bool
 	// Optional best-effort estimate, never used for pagination or completion.
 	EstimateTotal func(context.Context) (int, bool, error)
 }
@@ -60,8 +61,7 @@ func Run(ctx context.Context, cloud SyncCloud, fetch PageFetch, guard func(conte
 	if opt.PageSize < 1 || opt.PageSize > 200 {
 		return r, errors.New("历史分页大小无效")
 	}
-	// Only reads overlap uploads. The caller's fetch/guard must support concurrent
-	// identity checks when Prefetch is enabled (the native game client does).
+	// A prefetched read may overlap the next upload's identity check.
 	type pageResult struct {
 		games []backend.MatchUpload
 		count int
@@ -262,40 +262,16 @@ scan:
 			r.Skipped += len(ids) - len(missing)
 			pageDone += len(ids) - len(missing)
 			reportWork(offset, count, pageDone)
-			for start := 0; start < len(batch); start += 10 {
-				end := min(start+10, len(batch))
-				if e = guard(ctx); e != nil {
-					return r, e
+			e = uploadPage(ctx, cloud, batch, guard, opt.ParallelUploads, func(receipt batchReceipt) {
+				r.Stored += receipt.stored
+				r.Skipped += receipt.duplicates
+				if receipt.err == nil {
+					pageDone += receipt.stored + receipt.duplicates
+					reportWork(offset, count, pageDone)
 				}
-				chunk := batch[start:end]
-				items, e := cloud.Batch(ctx, chunk)
-				if e != nil {
-					return r, e
-				}
-				if len(items) != len(chunk) {
-					return r, errors.New("网站未确认全部上传结果")
-				}
-				results := map[string]string{}
-				for _, item := range items {
-					if _, ok := results[item.GameID]; ok {
-						return r, errors.New("网站上传响应重复")
-					}
-					results[item.GameID] = item.Status
-				}
-				for _, m := range chunk {
-					switch results[m.GameID()] {
-					case "stored":
-						r.Stored++
-					case "duplicate":
-						r.Skipped++
-					case "conflict":
-						return r, errors.New("conflict: 云端已有不一致数据，请保留记录并联系管理员")
-					default:
-						return r, errors.New("网站上传响应无效")
-					}
-				}
-				pageDone += len(chunk)
-				reportWork(offset, count, pageDone)
+			})
+			if e != nil {
+				return r, e
 			}
 		}
 		reportWork(offset, count, count)
@@ -407,4 +383,93 @@ scan:
 		}
 	}
 	return r, nil
+}
+
+type batchReceipt struct {
+	stored, duplicates int
+	err                error
+}
+
+// Keep the page and its checkpoint on one goroutine. Only independently
+// guarded, disjoint batches from that page may overlap. A failed upload or
+// identity check cancels its peers; every launched request is joined.
+func uploadPage(ctx context.Context, cloud SyncCloud, matches []backend.MatchUpload, guard func(context.Context) error, parallel bool, confirm func(batchReceipt)) error {
+	if len(matches) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	limit := 1
+	if parallel {
+		limit = 2
+	}
+	receipts := make(chan batchReceipt, limit)
+	active := 0
+	for len(matches) > 0 || active > 0 {
+		if len(matches) > 0 && active < limit && ctx.Err() == nil {
+			if err := guard(ctx); err != nil {
+				cancel(err)
+				continue
+			}
+			if ctx.Err() != nil {
+				continue
+			}
+			chunk := matches[:min(10, len(matches))]
+			matches = matches[len(chunk):]
+			active++
+			go func() {
+				receipt := uploadBatch(ctx, cloud, chunk)
+				if receipt.err != nil {
+					cancel(receipt.err)
+				}
+				receipts <- receipt
+			}()
+			continue
+		}
+		if active == 0 {
+			break
+		}
+		receipt := <-receipts
+		active--
+		if receipt.stored+receipt.duplicates > 0 {
+			confirm(receipt)
+		}
+	}
+	return context.Cause(ctx)
+}
+
+func uploadBatch(ctx context.Context, cloud SyncCloud, chunk []backend.MatchUpload) batchReceipt {
+	if err := ctx.Err(); err != nil {
+		return batchReceipt{err: err}
+	}
+	items, err := cloud.Batch(ctx, chunk)
+	if err != nil {
+		return batchReceipt{err: err}
+	}
+	if len(items) != len(chunk) {
+		return batchReceipt{err: errors.New("网站未确认全部上传结果")}
+	}
+	results := make(map[string]string, len(items))
+	for _, item := range items {
+		if _, ok := results[item.GameID]; ok {
+			return batchReceipt{err: errors.New("网站上传响应重复")}
+		}
+		results[item.GameID] = item.Status
+	}
+	var receipt batchReceipt
+	for _, match := range chunk {
+		switch results[match.GameID()] {
+		case "stored":
+			receipt.stored++
+		case "duplicate":
+			receipt.duplicates++
+		case "conflict":
+			receipt.err = errors.New("conflict: 云端已有不一致数据，请保留记录并联系管理员")
+			return receipt
+		default:
+			receipt.err = errors.New("网站上传响应无效")
+			return receipt
+		}
+	}
+	return receipt
 }

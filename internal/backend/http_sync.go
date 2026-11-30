@@ -314,26 +314,13 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 		results = append(results, item{GameID: u.GameID(), Status: status, Result: &result})
 	}
 	if uploaded > 0 {
-		for attempt := 0; attempt < 3; attempt++ {
-			current, e := h.sessions.SyncSession(r.Context(), bearer(r))
-			if e != nil {
-				httpError(w, e)
-				return
-			}
-			if current.State != "ready" || current.AccountID != j.AccountID {
-				httpFail(w, 409, "sync state changed; uploaded matches remain idempotent")
-				return
-			}
-			current.Uploaded += uploaded
-			current.ProgressAt = time.Now().UnixMilli()
-			e = h.sessions.UpdateJob(r.Context(), current, current.Version)
-			if e == nil {
-				break
-			}
-			if !errors.Is(e, ErrConflict) || attempt == 2 {
-				httpError(w, e)
-				return
-			}
+		// These writes have already committed even if the client lost its connection.
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
+		err := h.sessions.RecordUpload(ctx, bearer(r), j, uploaded)
+		cancel()
+		if err != nil {
+			httpError(w, err)
+			return
 		}
 	}
 	if ingestErr != nil {
@@ -355,6 +342,7 @@ func (h *httpHandler) complete(w http.ResponseWriter, r *http.Request, j SyncJob
 	}
 	j.State = "completed"
 	j.StopReason = b.StopReason
+	j.observeTimings(r)
 	h.updateAndRespond(w, r, j)
 }
 

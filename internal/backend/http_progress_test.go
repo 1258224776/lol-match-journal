@@ -6,6 +6,7 @@ import (
 	"math"
 	"net/http"
 	"reflect"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -84,6 +85,96 @@ func TestActionableFailureCodes(t *testing.T) {
 		w := httpRequest(h, "POST", "/api/v2/sync/fail", `{"message":"`+code+`"}`, "", "sync1", "")
 		if w.Code != 200 || s.job.Message != code {
 			t.Fatalf("failure %s not reported: %d", code, w.Code)
+		}
+	}
+}
+
+func TestPageReceiptDisjoinsPreviouslyCommittedRetryFromSkipped(t *testing.T) {
+	_, base, s := newHTTPFixture()
+	repo := &partialBatchHTTPRepo{httpRepo: base, stored: map[string]bool{}}
+	h := NewHandler(repo, s, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil, false)
+	games := make([]MatchUpload, 10)
+	for i := range games {
+		games[i] = modelSample()
+		games[i].RawGameID = strconv.Itoa(i + 1)
+	}
+	payload, err := json.Marshal(map[string]any{"matches": games})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The first reply is lost after commit. The native client's retry sees all
+	// ten as duplicates, plus ten genuinely pre-existing games from its diff.
+	for i, want := range []string{"stored", "duplicate"} {
+		w := httpRequest(h, "POST", "/api/v2/sync/batch", string(payload), "", "sync1", "")
+		var ack struct{ Results []struct{ Status string } }
+		if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &ack) != nil || len(ack.Results) != 10 {
+			t.Fatal("batch receipt", w.Code)
+		}
+		for _, result := range ack.Results {
+			if result.Status != want {
+				t.Fatalf("attempt %d returned %s", i, result.Status)
+			}
+		}
+	}
+	progress := func(body string) {
+		t.Helper()
+		if w := httpRequest(h, "POST", "/api/v2/sync/progress", body, "", "sync1", ""); w.Code != 200 {
+			t.Fatal("page receipt rejected", w.Code)
+		}
+	}
+	progress(`{"scanned":20,"skipped":20,"pages":1}`)
+	if s.job.Scanned != 20 || s.job.Uploaded != 10 || s.job.Skipped != 10 || len(repo.stored) != 10 {
+		t.Fatalf("page totals scanned=%d saved=%d skipped=%d", s.job.Scanned, s.job.Uploaded, s.job.Skipped)
+	}
+	// An old page receipt in flight cannot reduce already accepted skips when
+	// the next page has started committing, but has not acknowledged its scan.
+	s.job.Uploaded += 5
+	progress(`{"scanned":20,"skipped":20,"pages":1}`)
+	if s.job.Skipped != 10 {
+		t.Fatal("late receipt lowered acknowledged skips")
+	}
+	progress(`{"scanned":28,"skipped":23,"pages":2}`)
+	if s.job.Skipped != 13 || s.job.Uploaded+s.job.Skipped != s.job.Scanned {
+		t.Fatal("next completed page counted the lost response twice")
+	}
+}
+
+// The real Redis store exposes terminal jobs only through SyncReceipt.
+type failureRaceSessions struct{ *progressRaceSessions }
+
+func (s *failureRaceSessions) SyncSession(ctx context.Context, token string) (SyncJob, error) {
+	j, err := s.httpSessions.SyncSession(ctx, token)
+	if j.State == "failed" || j.State == "completed" {
+		return SyncJob{}, ErrExpired
+	}
+	return j, err
+}
+
+func TestFailReceiptSurvivesConcurrentBatchAndDuplicateDelivery(t *testing.T) {
+	for _, terminal := range []bool{false, true} {
+		_, repo, base := newHTTPFixture()
+		s := &failureRaceSessions{&progressRaceSessions{httpSessions: base, terminal: terminal}}
+		h := NewHandler(repo, s, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", nil, false)
+		post := func(body string) int {
+			return httpRequest(h, "POST", "/api/v2/sync/fail", body, "", "sync1", "").Code
+		}
+		failure := `{"message":"network_error","failure_detail":{"stage":"sync_history"}}`
+		code := post(failure)
+		if terminal {
+			if code != 409 || s.job.State != "completed" {
+				t.Fatal("late failure overwrote completion", code, s.job.State)
+			}
+			continue
+		}
+		if code != 200 || s.job.State != "failed" || s.job.Uploaded != 30 || s.job.Message != "network_error" {
+			t.Fatalf("concurrent upload lost terminal receipt: %d %+v", code, s.job)
+		}
+		version := s.job.Version
+		if code := post(failure); code != 200 || s.job.Version != version {
+			t.Fatal("repeated failure changed the receipt", code)
+		}
+		if code := post(`{"message":"invalid_data"}`); code != 409 || s.job.Message != "network_error" || s.job.Version != version {
+			t.Fatal("different failure replaced the first receipt", code)
 		}
 	}
 }

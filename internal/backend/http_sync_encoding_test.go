@@ -121,7 +121,21 @@ func TestCapacityGzipUsesRepresentativeBoundedPayload(t *testing.T) {
 	if response.Err != nil || response.Code != 200 || wireBytes >= len(plain) {
 		t.Fatal("representative upload failed", response.Code, response.Err, wireBytes, len(plain))
 	}
-	t.Logf("representative ten-match batch: uncompressed=%d gzip=%d saved=%.2f%%", len(plain), wireBytes, 100*(1-float64(wireBytes)/float64(len(plain))))
+	var fast bytes.Buffer
+	former, err := gzip.NewWriterLevel(&fast, gzip.BestSpeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = former.Write(plain); err != nil {
+		t.Fatal(err)
+	}
+	if err = former.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if wireBytes >= fast.Len() {
+		t.Fatalf("representative batch did not improve on fastest gzip: %d >= %d", wireBytes, fast.Len())
+	}
+	t.Logf("representative ten-match batch: plain=%d fastest=%d current=%d", len(plain), fast.Len(), wireBytes)
 }
 
 func TestChunkedGzipWireLimitIsIndependentOfExpandedLimit(t *testing.T) {

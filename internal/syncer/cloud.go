@@ -74,6 +74,7 @@ func (e *APIError) Error() string {
 }
 
 type Cloud struct {
+	timings         runTimings
 	base            string
 	client          *http.Client
 	token           string
@@ -243,6 +244,14 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 			return errors.New("无法创建网站请求")
 		}
 		r.Header.Set("Content-Type", "application/json")
+		if path == "/sync/progress" || path == "/sync/complete" || path == "/sync/fail" {
+			if stats := c.TimingSnapshot(); stats != (backend.SyncTimings{}) {
+				header, err := json.Marshal(stats)
+				if err == nil {
+					r.Header.Set("X-Haidou-Sync-Timing", string(header))
+				}
+			}
+		}
 		if encoding != "" {
 			r.Header.Set("Content-Encoding", encoding)
 		}
@@ -250,16 +259,21 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 			r.Header.Set("Authorization", "Bearer "+c.token)
 		}
 		client := c.client
+		var finishAttempt func()
 		if path == "/sync/batch" {
 			// A full settlement batch may queue during evening import bursts.
 			// Keep ordinary API calls fast and preserve cancellation/attempt bounds.
 			batchClient := *c.client
 			batchClient.Timeout = 80 * time.Second
 			client = &batchClient
+			r, finishAttempt = c.traceBatch(r, attempt > 0)
 		}
 		response, e := client.Do(r)
 		delay := time.Duration(1<<attempt) * time.Second
 		if e != nil {
+			if finishAttempt != nil {
+				finishAttempt()
+			}
 			if ctx.Err() != nil {
 				return ctx.Err()
 			}
@@ -267,6 +281,9 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 		} else {
 			limited, readErr := io.ReadAll(io.LimitReader(response.Body, 4*1024*1024+1))
 			response.Body.Close()
+			if finishAttempt != nil {
+				finishAttempt()
+			}
 			if response.StatusCode >= 200 && response.StatusCode < 300 {
 				if readErr != nil || len(limited) > 4*1024*1024 {
 					return errors.New("网站响应不完整")

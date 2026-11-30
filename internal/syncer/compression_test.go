@@ -63,6 +63,10 @@ func TestBatchGzipPreservesPayloadAcrossRetryAndLeavesOtherRequestsPlain(t *test
 	if calls != 2 {
 		t.Fatal("bounded retry not exercised", calls)
 	}
+	stats := c.TimingSnapshot()
+	if stats.BatchAttempts != 2 || stats.BatchRetries != 1 || stats.WriteSamples != 2 || stats.ResponseSamples > 2 || stats.WrittenBodyBytes != int64(2*len(first)) {
+		t.Fatalf("retry timings did not reflect both wire attempts: %+v", stats)
+	}
 	if err := c.request(context.Background(), "POST", "/sync/progress", body, nil, false); err != nil {
 		t.Fatal(err)
 	}

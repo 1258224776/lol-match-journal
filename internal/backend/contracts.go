@@ -123,6 +123,7 @@ type SyncJob struct {
 	Phase                  string             `json:"phase,omitempty"`
 	PhaseAt                int64              `json:"phase_at_ms,omitempty"`
 	Work                   *SyncWorkProgress  `json:"work,omitempty"`
+	Timings                *SyncTimings       `json:"timings,omitempty"`
 	WorkAt                 int64              `json:"work_at_ms,omitempty"`
 	ProgressAt             int64              `json:"progress_at_ms,omitempty"`
 	StartedAt              int64              `json:"started_at_ms,omitempty"`
@@ -152,5 +153,6 @@ type SessionStore interface {
 	SyncReceipt(context.Context, string) (SyncJob, error)
 	Job(context.Context, string, string) (SyncJob, error)
 	UpdateJob(context.Context, SyncJob, int) error
+	RecordUpload(context.Context, string, SyncJob, int) error
 	Allow(context.Context, string, int, time.Duration) (bool, error)
 }

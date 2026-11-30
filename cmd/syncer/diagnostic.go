@@ -50,6 +50,10 @@ func launchDiagnostic(stage string, err error) {
 		Failed bool      `json:"failed"`
 		*backend.SyncFailureDetail
 	}{At: time.Now().UTC(), Failed: err != nil, SyncFailureDetail: detail}
+	writeDiagnostic("last-launch.json", entry)
+}
+
+func writeDiagnostic(name string, entry any) {
 	dir, e := os.UserCacheDir()
 	if e != nil {
 		return
@@ -62,5 +66,5 @@ func launchDiagnostic(stage string, err error) {
 	if e != nil {
 		return
 	}
-	_ = os.WriteFile(filepath.Join(dir, "last-launch.json"), data, 0600)
+	_ = os.WriteFile(filepath.Join(dir, name), data, 0600)
 }

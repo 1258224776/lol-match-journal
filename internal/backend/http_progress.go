@@ -75,10 +75,14 @@ func (h *httpHandler) progress(w http.ResponseWriter, r *http.Request, j SyncJob
 				httpFail(w, 400, "invalid progress counters")
 				return
 			}
-			if current.Scanned != *b.Scanned || current.Pages != *b.Pages || current.Skipped != *b.Skipped {
-				current.ProgressAt = time.Now().UnixMilli()
+			// A committed batch whose reply was lost comes back "duplicate" on
+			// retry. Its games already count in the server's uploaded total.
+			// A delayed page receipt may race ahead-of-page upload counters.
+			skipped := max(current.Skipped, min(*b.Skipped, *b.Scanned-current.Uploaded))
+			if current.Scanned != *b.Scanned || current.Pages != *b.Pages || current.Skipped != skipped {
+				current.ProgressAt = max(current.ProgressAt, time.Now().UnixMilli())
 			}
-			current.Scanned, current.Pages, current.Skipped = *b.Scanned, *b.Pages, *b.Skipped
+			current.Scanned, current.Pages, current.Skipped = *b.Scanned, *b.Pages, skipped
 		}
 		if b.Phase != "" {
 			current.Phase, current.PhaseAt = b.Phase, time.Now().UnixMilli()
@@ -88,6 +92,7 @@ func (h *httpHandler) progress(w http.ResponseWriter, r *http.Request, j SyncJob
 			current.Work = &work
 			current.WorkAt = max(current.WorkAt, time.Now().UnixMilli())
 		}
+		current.observeTimings(r)
 		e = h.sessions.UpdateJob(r.Context(), current, current.Version)
 		if errors.Is(e, ErrConflict) && attempt < 2 {
 			continue
@@ -117,8 +122,40 @@ func (h *httpHandler) failSync(w http.ResponseWriter, r *http.Request, j SyncJob
 		httpFail(w, 400, "invalid failure detail")
 		return
 	}
-	j.State = "failed"
-	j.Message = b.Message
-	j.FailureDetail = b.FailureDetail
-	h.updateAndRespond(w, r, j)
+	// A cancelled in-flight upload can still receive its DB commit receipt.
+	// Preserve that count when recording the first terminal state.
+	for attempt := 0; ; attempt++ {
+		switch j.State {
+		case "failed":
+			if j.Message == b.Message {
+				httpJSON(w, http.StatusOK, j)
+			} else {
+				httpFail(w, http.StatusConflict, "sync has already failed")
+			}
+			return
+		case "completed":
+			httpFail(w, http.StatusConflict, "sync has already completed")
+			return
+		}
+		j.State, j.Message, j.FailureDetail = "failed", b.Message, b.FailureDetail
+		j.observeTimings(r)
+		err := h.sessions.UpdateJob(r.Context(), j, j.Version)
+		if err == nil {
+			if j.AccountID != "" {
+				h.analysisCache.invalidate(j.UserID, j.AccountID)
+			}
+			result, readErr := h.sessions.Job(r.Context(), j.UserID, j.ID)
+			httpRespond(w, result, readErr)
+			return
+		}
+		if !errors.Is(err, ErrConflict) || attempt >= 4 {
+			httpError(w, err)
+			return
+		}
+		j, err = h.sessions.SyncReceipt(r.Context(), bearer(r))
+		if err != nil {
+			httpError(w, err)
+			return
+		}
+	}
 }

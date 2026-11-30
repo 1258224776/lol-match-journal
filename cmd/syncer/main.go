@@ -19,7 +19,7 @@ import (
 
 // This is a build-time destination, never accepted from a protocol URL.
 var siteURL = "http://127.0.0.1:18080"
-var version = "0.10.5"
+var version = "0.10.6"
 
 func main() {
 	args := os.Args[1:]
@@ -104,6 +104,7 @@ func run(args []string) error {
 	if updated {
 		return nil
 	}
+	defer func() { writeDiagnostic("last-sync-timing.json", cloud.TimingSnapshot()) }()
 	ctx, cancel := context.WithDeadline(ctx, job.ExpiresAt.Add(-5*time.Second))
 	defer cancel()
 	complete := false
@@ -154,7 +155,13 @@ func run(args []string) error {
 		return fail("game_unavailable", errors.New("没有选中可读取的已登录游戏账号，请确认客户端登录状态后重试"))
 	}
 	defer selected.Close()
-	if e = selected.Check(ctx, identity); e != nil {
+	checkIdentity := func(c context.Context) error {
+		start := time.Now()
+		err := selected.Check(c, identity)
+		cloud.RecordGuard(time.Since(start))
+		return err
+	}
+	if e = checkIdentity(ctx); e != nil {
 		return fail(failureCode(e), e)
 	}
 	launchDiagnostic("verify_identity", nil)
@@ -171,7 +178,7 @@ func run(args []string) error {
 			if time.Now().After(bindingDeadline) {
 				return fail("binding_timeout", errors.New("等待网页确认绑定已超时。请回网页重新发起同步，并确认检测到的游戏账号"))
 			}
-			if e = selected.Check(ctx, identity); e != nil {
+			if e = checkIdentity(ctx); e != nil {
 				return fail(failureCode(e), e)
 			}
 			if e = sleep(ctx, 3*time.Second); e != nil {
@@ -190,7 +197,7 @@ func run(args []string) error {
 	cloud.Phase(ctx, "reading")
 	if e = syncer.SyncFriends(ctx, cloud, func(c context.Context) (backend.FriendSnapshot, error) {
 		return selected.Friends(c, identity)
-	}, func(c context.Context) error { return selected.Check(c, identity) }); e != nil {
+	}, checkIdentity); e != nil {
 		return fail(failureCode(e), e)
 	}
 	if collection, readErr := selected.Collection(ctx, identity); readErr == nil {
@@ -198,11 +205,13 @@ func run(args []string) error {
 			launchDiagnostic("collection_unavailable", nil)
 		}
 	}
-	if err := selected.Check(ctx, identity); err != nil {
+	if err := checkIdentity(ctx); err != nil {
 		return fail(failureCode(err), err)
 	}
 	fetch := func(c context.Context, start, count int) ([]backend.MatchUpload, int, error) {
+		started := time.Now()
 		p, e := selected.Page(c, identity, start, count, 2400)
+		cloud.RecordPage(time.Since(started))
 		return p.Games, p.RawCount, e
 	}
 	cacheDir, e := os.UserCacheDir()
@@ -214,8 +223,8 @@ func run(args []string) error {
 		return fail("internal_error", e)
 	}
 	launchDiagnostic("sync_history", nil)
-	result, e := syncer.Run(ctx, cloud, fetch, func(c context.Context) error { return selected.Check(c, identity) }, syncer.Options{
-		MaxPages: 5000, PageSize: 200, Prefetch: true,
+	result, e := syncer.Run(ctx, cloud, fetch, checkIdentity, syncer.Options{
+		MaxPages: 5000, PageSize: 200, Prefetch: true, ParallelUploads: true,
 		FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume, ForceFull: job.Mode == backend.SyncModeFull,
 		EstimateTotal: func(c context.Context) (int, bool, error) {
 			estimate, err := selected.EstimateCount(c, identity)
