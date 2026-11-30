@@ -102,6 +102,7 @@ type SyncWorkProgress struct {
 }
 
 type SyncJob struct {
+	Mode                   string             `json:"mode,omitempty"`
 	ID                     string             `json:"id"`
 	UserID                 string             `json:"-"`
 	AuthVersion            int64              `json:"-"`
@@ -145,7 +146,7 @@ type SessionStore interface {
 	NewBrowserSession(context.Context, string, int64) (string, BrowserSession, error)
 	BrowserSession(context.Context, string) (BrowserSession, error)
 	DeleteBrowserSession(context.Context, string) error
-	CreateTicket(context.Context, string, string, int, int64) (Ticket, error)
+	CreateTicket(context.Context, string, string, int, int64, ...string) (Ticket, error)
 	ClaimTicket(context.Context, string) (string, SyncJob, error)
 	SyncSession(context.Context, string) (SyncJob, error)
 	SyncReceipt(context.Context, string) (SyncJob, error)

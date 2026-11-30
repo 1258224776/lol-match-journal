@@ -18,11 +18,12 @@ func (h *httpHandler) ticket(w http.ResponseWriter, r *http.Request, s BrowserSe
 	var b struct {
 		AccountID string `json:"account_id,omitempty"`
 		QueueID   int    `json:"queue_id"`
+		Mode      string `json:"mode,omitempty"`
 	}
 	if !decodeHTTP(w, r, &b, 4096) {
 		return
 	}
-	if !SupportedQueue(b.QueueID) || len(b.AccountID) > 64 {
+	if !SupportedQueue(b.QueueID) || len(b.AccountID) > 64 || !ValidSyncMode(b.Mode) || (b.Mode == SyncModeFull && b.AccountID == "") {
 		httpFail(w, 400, "supported queue_id required")
 		return
 	}
@@ -35,7 +36,7 @@ func (h *httpHandler) ticket(w http.ResponseWriter, r *http.Request, s BrowserSe
 	if !h.rate(w, r, "tickets:"+s.UserID, 10, time.Minute) {
 		return
 	}
-	result, e := h.sessions.CreateTicket(r.Context(), s.UserID, b.AccountID, b.QueueID, s.AuthVersion)
+	result, e := h.sessions.CreateTicket(r.Context(), s.UserID, b.AccountID, b.QueueID, s.AuthVersion, normalizeSyncMode(b.Mode))
 	if e != nil {
 		httpError(w, e)
 		return
@@ -64,11 +65,11 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	// Redeem and authenticate first: an upgrade receipt must belong to a real,
 	// one-use launch ticket. Rejected clients never receive the bearer token.
-	job.RequiredVersion = MinimumSyncerVersion
+	job.RequiredVersion = requiredSyncerVersion(job.Mode)
 	if validSyncerReleaseVersion(b.ClientVersion) {
 		job.ClientVersion = b.ClientVersion
 	}
-	if !supportedSyncerVersion(b.ClientVersion) {
+	if !supportedSyncerVersionForMode(b.ClientVersion, job.Mode) {
 		job.State, job.Message = "failed", "syncer_update_required"
 		job.FailureDetail = &SyncFailureDetail{Stage: "claim_ticket", SyncerVersion: job.ClientVersion}
 	}
@@ -78,7 +79,7 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 	}
 	job.Version++
 	if job.State == "failed" {
-		httpJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "syncer_update_required", "required_version": MinimumSyncerVersion})
+		httpJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "syncer_update_required", "required_version": job.RequiredVersion})
 		return
 	}
 	httpJSON(w, 200, map[string]any{"sync_token": token, "job": job})
@@ -113,6 +114,12 @@ func (h *httpHandler) identity(w http.ResponseWriter, r *http.Request, j SyncJob
 		}
 		j.ExpectedIdentity = &a.Identity
 		j.AccountMismatch = !sameIdentity(a.Identity, id)
+		if j.Mode == SyncModeFull && j.AccountMismatch {
+			j.Identity = &id
+			j.State, j.Message = "failed", "identity_changed"
+			h.updateAndRespond(w, r, j)
+			return
+		}
 	}
 	a, e := h.repo.FindAccount(r.Context(), j.UserID, id)
 	if e != nil && !errors.Is(e, ErrNotFound) {
@@ -162,7 +169,7 @@ func (h *httpHandler) confirm(w http.ResponseWriter, r *http.Request, s BrowserS
 		httpFail(w, 410, "sync session expired")
 		return
 	}
-	if j.State != "needs_binding" || j.Identity == nil || (j.ExpectedAccountID != "" && (!j.AccountMismatch || j.ExpectedIdentity == nil)) {
+	if j.Mode == SyncModeFull || j.State != "needs_binding" || j.Identity == nil || (j.ExpectedAccountID != "" && (!j.AccountMismatch || j.ExpectedIdentity == nil)) {
 		httpFail(w, 409, "sync does not need a new binding")
 		return
 	}

@@ -147,7 +147,17 @@ redis.call('EXPIRE',KEYS[2],86400)
 redis.call('SET',KEYS[1],ARGV[3],'EX',60)
 return 1`)
 
-func (s *redisSessions) CreateTicket(ctx context.Context, userID, expectedAccount string, queue int, authVersion int64) (Ticket, error) {
+func (s *redisSessions) CreateTicket(ctx context.Context, userID, expectedAccount string, queue int, authVersion int64, modes ...string) (Ticket, error) {
+	mode := SyncModeIncremental
+	if len(modes) > 1 {
+		return Ticket{}, ErrInvalid
+	}
+	if len(modes) == 1 {
+		mode = normalizeSyncMode(modes[0])
+	}
+	if !ValidSyncMode(mode) || (mode == SyncModeFull && expectedAccount == "") {
+		return Ticket{}, ErrInvalid
+	}
 	if !sessionIDRE.MatchString(userID) || (expectedAccount != "" && !sessionIDRE.MatchString(expectedAccount)) || queue <= 0 || queue > 100000 || authVersion < 1 {
 		return Ticket{}, ErrInvalid
 	}
@@ -159,7 +169,7 @@ func (s *redisSessions) CreateTicket(ctx context.Context, userID, expectedAccoun
 	if err != nil {
 		return Ticket{}, err
 	}
-	job := SyncJob{ID: id, UserID: userID, AuthVersion: authVersion, ExpectedAccountID: expectedAccount, QueueID: queue, State: "started", StartedAt: time.Now().UnixMilli(), ExpiresAt: time.Now().UTC().Add(time.Minute)}
+	job := SyncJob{ID: id, UserID: userID, AuthVersion: authVersion, ExpectedAccountID: expectedAccount, QueueID: queue, Mode: mode, State: "started", StartedAt: time.Now().UnixMilli(), ExpiresAt: time.Now().UTC().Add(time.Minute)}
 	payload, err := json.Marshal(job)
 	if err != nil {
 		return Ticket{}, err
@@ -268,7 +278,7 @@ func (s *redisSessions) readJob(ctx context.Context, id, owner string, active bo
 	if err = json.Unmarshal([]byte(payload), &job); err != nil {
 		return SyncJob{}, errors.New("invalid Redis sync payload")
 	}
-	if !validSyncWork(job.Work) || job.WorkAt < 0 || !validSyncJobVersions(job) {
+	if !validSyncWork(job.Work) || job.WorkAt < 0 || !validSyncJobVersions(job) || !ValidSyncMode(job.Mode) || (job.Mode == SyncModeFull && job.ExpectedAccountID == "") {
 		return SyncJob{}, errors.New("invalid Redis work progress")
 	}
 	job.UserID = ownerValue
@@ -324,6 +334,7 @@ local expiry=tonumber(redis.call('HGET',KEYS[1],'expires_ms'))
 if expiry<=at or redis.call('HGET',KEYS[1],'claimed')~='1' then return -1 end
 if tonumber(redis.call('HGET',KEYS[1],'version'))~=tonumber(ARGV[2]) then return -2 end
 local old=cjson.decode(redis.call('HGET',KEYS[1],'payload'));local new=cjson.decode(ARGV[3])
+if (old.mode or '')~=(new.mode or '') then return -3 end
 local versionHandshake=false
 if (old.required_version or '')~='' then
  if (old.required_version or '')~=(new.required_version or '') or (old.client_version or '')~=(new.client_version or '') then return -3 end
@@ -332,6 +343,7 @@ elseif (new.required_version or '')~='' or (new.client_version or '')~='' then
  versionHandshake=true
 end
 if old.id~=new.id or old.queue_id~=new.queue_id or (old.expected_account_id or '')~=(new.expected_account_id or '') or expiry~=tonumber(ARGV[4]) then return -3 end
+if new.mode=='full' and (new.account_change_confirmed==true or ((new.account_id or '')~='' and new.account_id~=new.expected_account_id)) then return -3 end
 if (old.account_id or '')~='' and old.account_id~=new.account_id then return -3 end
 if old.identity and old.identity~=cjson.null then
  if not new.identity or new.identity==cjson.null or old.identity.platform_id~=new.identity.platform_id or old.identity.puuid~=new.identity.puuid then return -3 end
@@ -352,7 +364,7 @@ redis.call('HSET',KEYS[1],'payload',cjson.encode(new),'version',new.version)
 return 1`)
 
 func (s *redisSessions) UpdateJob(ctx context.Context, job SyncJob, expectedVersion int) error {
-	if !validSyncJobVersions(job) {
+	if !validSyncJobVersions(job) || !ValidSyncMode(job.Mode) || (job.Mode == SyncModeFull && job.ExpectedAccountID == "") {
 		return ErrInvalid
 	}
 	if job.FailureDetail.Validate() != nil || (job.FailureDetail != nil && job.State != "failed") {

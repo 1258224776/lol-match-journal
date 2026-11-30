@@ -19,7 +19,7 @@ import (
 
 // This is a build-time destination, never accepted from a protocol URL.
 var siteURL = "http://127.0.0.1:18080"
-var version = "0.10.4"
+var version = "0.10.5"
 
 func main() {
 	args := os.Args[1:]
@@ -216,7 +216,7 @@ func run(args []string) error {
 	launchDiagnostic("sync_history", nil)
 	result, e := syncer.Run(ctx, cloud, fetch, func(c context.Context) error { return selected.Check(c, identity) }, syncer.Options{
 		MaxPages: 5000, PageSize: 200, Prefetch: true,
-		FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume,
+		FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume, ForceFull: job.Mode == backend.SyncModeFull,
 		EstimateTotal: func(c context.Context) (int, bool, error) {
 			estimate, err := selected.EstimateCount(c, identity)
 			return estimate.Total, estimate.Known, err

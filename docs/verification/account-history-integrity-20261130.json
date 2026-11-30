@@ -1,0 +1,63 @@
+{
+  "report_version": 1,
+  "environment": "production",
+  "method": "Read-only PostgreSQL transactions and read-only Redis receipt inspection",
+  "scope": "All bound website accounts were checked; this public report contains requested-account counts and global structural totals only.",
+  "privacy": {
+    "contains_usernames": false,
+    "contains_account_identifiers": false,
+    "contains_game_identifiers": false,
+    "contains_credentials": false,
+    "contains_raw_source_details": false,
+    "contains_account_timelines": false,
+    "contains_individual_receipts": false
+  },
+  "conclusion": {
+    "status": "PASS_WITH_SOURCE_COMPARISON_LIMITATION",
+    "requested_account_unique_games": 1181,
+    "previous_reported_games": 1040,
+    "latest_success_added": 141,
+    "previous_plus_latest_equals_current": true,
+    "structural_integrity": "All saved games match their bound participant and the Haidou mode; no duplicate game identities, participant keys, augment slots, or orphan records were found.",
+    "source_equivalence": "Not established. Database integrity does not prove every saved game and all fields equal the current LCU source; no source-ID intersection was retained or compared.",
+    "client_window": "The latest successful 0.10.4 receipt reached an empty page with coverage 987/987. That source window is not the same measurement as cumulative stored account history.",
+    "difference_1181_minus_987": 194,
+    "difference_explanation_limit": "The cause of all 194 records cannot be assigned without comparing the actual source and saved sets. Saved cumulative history and shared matches can have different scope from a current client window."
+  },
+  "global": {
+    "matches": 1637,
+    "participants": 16370,
+    "augment_slots": 61656,
+    "duplicate_match_identity_groups": 0,
+    "duplicate_participant_groups": 0,
+    "duplicate_slot_groups": 0,
+    "orphan_participants": 0,
+    "orphan_augments": 0
+  },
+  "verified_core_checks": [
+    "Each scoped game has 10 participant rows and 10 distinct participant identities.",
+    "Match and participant data_complete=true and detail_version=1; participant payload exists.",
+    "Champion, win flag, kills, deaths, assists, damage, damage taken and gold are present; item array length is seven.",
+    "Stored participant identity, champion, win flag, K/D/A and item columns equal their stored payload counterparts.",
+    "Scope is queue 2400, schema 2, mode KIWI, map 12, type MATCHED_GAME.",
+    "Shared matches remain one persisted match and may legitimately count once for each participating bound account."
+  ],
+  "limitations": [
+    "No access to a friend's PC was used.",
+    "No per-game comparison with a current LCU export or private source IDs was performed.",
+    "Older receipts may have expired and legacy receipts lack syncer version or safe failure details.",
+    "This audit does not establish lifetime history completeness or uploader provenance."
+  ],
+  "mutations": {
+    "database": false,
+    "redis": false,
+    "deployment": false
+  },
+  "audited_date": "2026-11-30",
+  "verification_counts": {
+    "accounts_checked": 3,
+    "account_scope_violations": 0,
+    "wrong_mode_games": 0,
+    "core_integrity_problem_games": 0
+  }
+}

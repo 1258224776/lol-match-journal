@@ -1,0 +1,87 @@
+{
+  "report_version": 1,
+  "verified_date": "2026-11-30",
+  "environment": "production",
+  "release": {
+    "backend": "0.25",
+    "syncer": "0.10.5",
+    "minimum_syncer_version": "0.10.4",
+    "minimum_full_scan_syncer_version": "0.10.5",
+    "artifact_sha256": "2a4eba3dc71110a864d09f16b791fbc79baf2cedda83013313c127d132378ffb",
+    "installer_sha256": "0b92d0ac5343c4a80fdbcc564785c88ccdf4881441ccdf83ef07904dcd7d66a2",
+    "manifest_sha256": "9249b73045d77beeb96bc909be388ec78b92d5298a0e84c5e1697bc8e9d577c7"
+  },
+  "isolated_stage": {
+    "status": "PASS",
+    "top_level_tests_passed": 36,
+    "skipped": 0,
+    "failed": 0,
+    "postgres_database_isolated": true,
+    "redis_prefix_isolated": true,
+    "test_database_removed": true,
+    "container_tmpfs_mb": 16,
+    "required_tests": [
+      "TestRedisFullScanModePersistsAndCannotChange",
+      "TestFullScanRefusesGameAccountSwitch",
+      "TestFullScanModeRequiresNewSyncerBeforeToken",
+      "TestFullScanTicketKeepsAuthenticationAndCSRF",
+      "TestSyncTicketModeDefaultsAndValidation",
+      "TestRedisTicketClaimIsAtomicAndScoped",
+      "TestRedisJobCASPreservesOwnershipScopeAndLifetime",
+      "TestRedisJobExpiryAndLimiter",
+      "TestHTTPV2AccountAndJobOwnership",
+      "TestV2PasswordDatabaseAndRedisIntegration"
+    ]
+  },
+  "deployment": {
+    "status": "PASS",
+    "backend_health": "healthy",
+    "backup_created": true,
+    "atomic_file_replacement": true,
+    "rollback_executed": false,
+    "database_migrations": false,
+    "database_before": {
+      "matches": 1637,
+      "participants": 16370,
+      "augment_slots": 61656,
+      "streaming_replicas": 1
+    },
+    "database_after": {
+      "matches": 1637,
+      "participants": 16370,
+      "augment_slots": 61656,
+      "streaming_replicas": 1
+    },
+    "count_check": "Read-only snapshots; counts did not decrease and were unchanged in this execution.",
+    "temporary_upload_route_closed": true,
+    "temporary_receiver_stopped": true
+  },
+  "runtime_publication": {
+    "status": "PASS",
+    "service": "haidou-replica-publish.service",
+    "service_result": "success",
+    "exit_code": 0,
+    "started_at": "2026-11-30T10:05:13+08:00",
+    "completed_at": "2026-11-30T10:05:29+08:00",
+    "generation": "20261130T020521Z-e3281d36",
+    "files": 14246,
+    "manifest_sha256_verified": true,
+    "backend_reference_verified": "lol-backend:0.25",
+    "installer_sha256_verified": true,
+    "standby_runtime_receipt": "Not checked in this deployment acceptance; publication success does not establish receiver completion."
+  },
+  "public_validation": {
+    "evidence": "Parent task reported public site verification PASS and installer hash equal to the built and locally installed executable.",
+    "status": "PASS_REPORTED_BY_PARENT"
+  },
+  "privacy": {
+    "contains_credentials": false,
+    "contains_ips": false,
+    "contains_usernames": false,
+    "contains_account_or_game_identifiers": false
+  },
+  "limitations": [
+    "This verifies the release and its integration behavior; it does not prove every historical source game equals every saved field.",
+    "Runtime publication was verified on the publisher; standby runtime receipt was not checked here."
+  ]
+}

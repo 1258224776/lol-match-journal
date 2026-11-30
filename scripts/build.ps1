@@ -1,4 +1,4 @@
-param([string]$SiteUrl = 'http://127.0.0.1:18080', [string]$SyncerVersion = '0.10.1')
+param([string]$SiteUrl = 'http://127.0.0.1:18080', [string]$SyncerVersion = '0.10.5')
 $ErrorActionPreference = 'Stop'
 $go = 'C:/Program Files/Go/bin/go.exe'
 $root = Split-Path -Parent $PSScriptRoot

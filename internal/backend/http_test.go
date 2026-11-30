@@ -183,7 +183,11 @@ func (s *httpSessions) ClaimTicket(_ context.Context, ticket string) (string, Sy
 	return "sync1", s.job, nil
 }
 func (s *httpSessions) CreateInvite(context.Context) (string, error) { return "invitation", nil }
-func (s *httpSessions) CreateTicket(_ context.Context, user, account string, queue int, version int64) (Ticket, error) {
+func (s *httpSessions) CreateTicket(_ context.Context, user, account string, queue int, version int64, modes ...string) (Ticket, error) {
+	s.job.Mode = SyncModeIncremental
+	if len(modes) > 0 {
+		s.job.Mode = normalizeSyncMode(modes[0])
+	}
 	s.job.UserID = user
 	s.job.AuthVersion = version
 	s.job.ExpectedAccountID = account

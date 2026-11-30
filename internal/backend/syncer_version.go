@@ -8,16 +8,28 @@ import (
 
 // MinimumSyncerVersion changes only when older releases cannot safely sync.
 const MinimumSyncerVersion = "0.10.4"
+const MinimumFullSyncerVersion = "0.10.5"
 
 var syncerReleaseVersionRE = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 
 func validSyncerReleaseVersion(raw string) bool { return syncerReleaseVersionRE.MatchString(raw) }
 
 func supportedSyncerVersion(raw string) bool {
+	return supportedSyncerVersionForMode(raw, SyncModeIncremental)
+}
+
+func requiredSyncerVersion(mode string) string {
+	if mode == SyncModeFull {
+		return MinimumFullSyncerVersion
+	}
+	return MinimumSyncerVersion
+}
+
+func supportedSyncerVersionForMode(raw, mode string) bool {
 	if !validSyncerReleaseVersion(raw) {
 		return false
 	}
-	got, minimum := strings.Split(raw, "."), strings.Split(MinimumSyncerVersion, ".")
+	got, minimum := strings.Split(raw, "."), strings.Split(requiredSyncerVersion(mode), ".")
 	for i := range got {
 		value, _ := strconv.Atoi(got[i])
 		required, _ := strconv.Atoi(minimum[i])

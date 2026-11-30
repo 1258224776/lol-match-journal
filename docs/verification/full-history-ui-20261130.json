@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-30",
+  "synthetic_browser_and_api_fixtures_only": true,
+  "native_protocol_launch_stubbed": true,
+  "entry": "Personal center > Game accounts > selected account > Recheck all history",
+  "behavior": {
+    "confirmation_explains_first_page_currently_available_history": true,
+    "existing_complete_history_is_not_cleared": true,
+    "cancel_creates_no_ticket": true,
+    "full_request_has_explicit_mode_and_account_id": true,
+    "ordinary_sync_retains_default_incremental_contract": true,
+    "full_progress_and_failure_remain_identifiable": true,
+    "failed_ticket_retry_keeps_full_mode": true,
+    "retry_keeps_original_account_after_web_account_change": true,
+    "reload_restores_mode_and_account_from_user_scoped_metadata_and_receipt": true,
+    "account_change_during_confirmation_invalidates_request": true,
+    "unbound_user_has_no_full_scan_entry": true,
+    "full_identity_mismatch_shows_expected_and_actual_without_assuming_ownership": true,
+    "full_identity_mismatch_cannot_confirm_another_account": true,
+    "late_ticket_after_logout_does_not_launch_or_restore_old_metadata": true
+  },
+  "browser_checks": {
+    "desktop_width": 1440,
+    "mobile_widths": [390, 320],
+    "mobile_no_horizontal_overflow": true,
+    "mobile_action_does_not_overlap_account_details": true,
+    "javascript_errors": 0
+  },
+  "passed_scripts": [
+    "scripts/test-sync-full-ui.cjs",
+    "scripts/test-sync-identity-ui.cjs",
+    "scripts/test-sync-partial-refresh-ui.cjs",
+    "scripts/test-sync-progress-ui.cjs",
+    "scripts/test-header-logout.cjs",
+    "scripts/test-members.cjs"
+  ],
+  "scope": "Frontend source only. Backend mode validation, native full scanning and deployment are verified separately."
+}

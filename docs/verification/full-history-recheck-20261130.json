@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-30",
+  "backend_version": "0.25",
+  "syncer_version": "0.10.5",
+  "minimum_incremental_version": "0.10.4",
+  "minimum_full_version": "0.10.5",
+  "scope": "Full historical ID/completeness recheck without clearing or force-overwriting existing complete matches.",
+  "go_suite": {
+    "test_pass_events": 625,
+    "package_passes": 11,
+    "failures": 0,
+    "skipped_external_or_private_tests": 62,
+    "vet_passed": true
+  },
+  "isolated_cloud_integration": {
+    "top_level_tests_passed": 36,
+    "failed": 0,
+    "skipped": 0,
+    "includes_real_redis_mode_immutability": true,
+    "temporary_database_removed": true
+  },
+  "native_install": {
+    "version": "0.10.5",
+    "method": "Authorized direct call of the existing atomic replacement path through a temporary test overlay, not an interactive browser/native updater test.",
+    "protocol_unchanged": true,
+    "checkpoint_files_preserved_byte_for_byte": 3,
+    "generated_update_stages_remaining": 0
+  },
+  "download_security": {
+    "signature": "NotSigned",
+    "trusted_signing_certificate_available": false,
+    "defender_targeted_scan": "No threats found",
+    "defender_exit_code": 0,
+    "scan_only_no_security_settings_changed": true,
+    "smartscreen_reputation_warning_can_remain": true,
+    "scan_is_not_an_all_antivirus_or_reputation_guarantee": true
+  },
+  "artifact_sha256": {
+    "server": "cd3118353d5bcfc03906bd4559e1c4c72af6379e1674a95960c930805d809948",
+    "backend.test": "48d83d51bc529bf6a57a28bd66bb5c0db98603850db802081d3a27d9d296ed8f",
+    "web/downloads/haidou-setup.exe": "0b92d0ac5343c4a80fdbcc564785c88ccdf4881441ccdf83ef07904dcd7d66a2",
+    "web/downloads/syncer-release.json": "88b6deb1a121f76d28b7e37f28fc3585b453743b11675eea06860d21f3d321fb",
+    "web/app.js": "7bde0de04122fabc6275f7cd7cc8d1c3e4887b82203ba5b21e3061f980d04f82",
+    "web/index.html": "3ae49b11c4e44f6f92ef5697b9c74816dcc5d79f828fbb48e37604fc5b1a659e",
+    "web/match.html": "bfd6bb5a50bc7df5c8b539ad3b3b4583a0c81449d5fe93b64b541a7585812909",
+    "web/ui/members.css": "637bb6793ca36f3c25353a3a78af0f7e10b282b53731b0c18ed3987ff1b3ee15",
+    "web/ui/site-updates.json": "0dff6d2dc29a298e6ef2ed5db11dddaa2d1604c4805b427fce8ff8eff4707c0e",
+    "web/bundles/site.7f38d539cc73e38644fb.css": "7f38d539cc73e38644fb5e60a9e7870cbb36811768f471421dea40a2d030d5da",
+    "web/bundles/site.02c7137471d1784deb12.js": "02c7137471d1784deb1275e41907b91297302ccbbae5cebb5fe0061899547581",
+    "web/bundles/site.347ebc13c85f2e5b7325.css": "347ebc13c85f2e5b73252d22c4d8c61f3a7d27da264e9ab98031a3d5f63febe7",
+    "web/bundles/site.7c68a98c66f60ed252cb.js": "7c68a98c66f60ed252cb3874a22d3541319418367d27b1785e53b16a633bd7b5"
+  },
+  "browser_report": "full-history-ui-20261130.json",
+  "account_integrity_report": "account-history-integrity-20261130.json",
+  "pressure_scope": "Upload/database ingestion path unchanged. Previous 126-job/28,560-match pressure report remains historical evidence; this release was checked with targeted full-scan, full Go suite, and real isolated DB/Redis regressions, not a repeated bulk pressure run.",
+  "public_https_verification": {
+    "https_certificate_validation": true,
+    "download_matches_built_and_installed_binary": true,
+    "version": "0.10.5",
+    "size": 10894848,
+    "sha256": "0b92d0ac5343c4a80fdbcc564785c88ccdf4881441ccdf83ef07904dcd7d66a2",
+    "manifest_no_cache": true,
+    "ready": true,
+    "announcement_version": "0.25",
+    "html_and_app_match_release": true
+  }
+}

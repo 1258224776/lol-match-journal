@@ -66,7 +66,7 @@ func (e *APIError) FailureCode() string {
 }
 
 func (e *APIError) Error() string {
-	message := map[string]string{"syncer_update_required": "同步器版本过旧，请更新同步器后再发起同步", "invalid_data": "同步数据未通过校验，请更新同步器后重试", "identity_changed": "当前游戏账号与同步任务不一致，请核对账号后重新发起", "auth_expired": "同步授权已失效，请回网页重新登录并发起同步", "conflict": "同步状态或数据冲突，请回网页核对任务", "rate_limited": "网站要求降低请求频率，请稍后重试", "server_busy": "网站暂时无法处理请求，请稍后继续同步"}[e.FailureCode()]
+	message := map[string]string{"syncer_update_required": "同步器版本过旧，请更新同步器后再发起同步", "invalid_data": "同步数据未通过校验，已保存记录会保留；请回网页查看失败位置并联系站长检查", "identity_changed": "当前游戏账号与同步任务不一致，请核对账号后重新发起", "auth_expired": "同步授权已失效，请回网页重新登录并发起同步", "conflict": "同步状态或数据冲突，请回网页核对任务", "rate_limited": "网站要求降低请求频率，请稍后重试", "server_busy": "网站暂时无法处理请求，请稍后继续同步"}[e.FailureCode()]
 	if message == "" {
 		message = "无法完成网站请求，请检查网络后重试"
 	}
@@ -336,7 +336,7 @@ func (c *Cloud) ClaimVersion(ctx context.Context, ticket, version string) (backe
 	if e != nil {
 		return v.Job, e
 	}
-	if !ticketRE.MatchString(v.Token) || !ticketRE.MatchString(v.Job.ID) || v.Job.QueueID != 2400 {
+	if !ticketRE.MatchString(v.Token) || !ticketRE.MatchString(v.Job.ID) || v.Job.QueueID != 2400 || !backend.ValidSyncMode(v.Job.Mode) {
 		return v.Job, errors.New("同步会话不受支持")
 	}
 	c.token = v.Token
