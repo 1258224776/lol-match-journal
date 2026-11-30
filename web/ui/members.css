@@ -27,3 +27,29 @@
 .sync-full-note{border:2px solid #111;border-left:6px solid var(--cyan,#42d9ec);background:#f3f6e9;padding:12px 14px;margin:0 0 18px;overflow-wrap:anywhere}
 .sync-full-note strong{font-size:13px}.sync-full-note p{font-size:11px;line-height:1.8;margin:6px 0 0;color:#555}
 @media(max-width:767px){.sec-account-actions:has(.sec-full-sync){position:static;display:flex;flex-wrap:wrap;gap:12px;padding-top:8px}.sec-account-actions .sec-full-sync{min-height:44px}.sync-full-note{padding:11px 12px}}
+.member-rank-categories{grid-template-columns:repeat(4,minmax(0,1fr))}
+.member-rank-categories button{min-height:68px}
+.member-rank-summary h2{margin-top:0}
+.rank-own-card{min-width:min(270px,40%);max-width:52%;padding:12px 18px;text-align:left;transform:none;align-self:start;background:#fff;color:#111}
+.rank-red .rank-own-card{color:#111}
+.rank-own-card>span,.rank-own-card>summary{color:#111;font-size:12px;font-weight:800;line-height:1.4;margin:0;text-align:left}
+.rank-own-card>summary{cursor:pointer;list-style:none;font-size:13px;font-weight:800}
+.rank-own-card>summary:focus-visible{outline:2px solid #111;outline-offset:3px}
+.rank-own-card>summary strong{padding:1px 6px;margin-left:3px;background:#111;color:#fff}
+.rank-own-card>summary::-webkit-details-marker{display:none}
+.rank-own-card>strong{font-size:16px}
+.rank-own-card ul{list-style:none;padding:0;margin:8px 0 0}
+.rank-own-card li{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:700;padding:6px 0;border-top:1px solid #d5d5cf}
+.rank-own-card li span{overflow-wrap:anywhere}
+.rank-own-card li small{font:inherit;font-size:10px;color:#575750}
+.rank-own-card li b{white-space:nowrap}
+.rank-platform{display:inline-block;color:#333;margin-right:8px}
+.rank-kinds button{white-space:nowrap}
+@media(max-width:640px){
+  .member-rank-categories button{min-height:52px;align-items:center;justify-content:center}
+  .member-rank-categories button>span{font-size:16px}
+  .rank-own-card{display:block;min-width:0;max-width:none;width:100%}
+  .rank-kinds{flex-wrap:wrap}
+  .rank-kinds button{padding:8px 6px}
+  .rank-player small{line-height:1.7}
+}

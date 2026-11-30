@@ -117,7 +117,7 @@
     library:['GAME LIBRARY','游戏资料库','按分路选英雄，按版本查装备。'],
     skins:['COLLECTION','我的皮肤','当前游戏账号的皮肤与炫彩藏品。'],
     settings:['PLAYER CENTER','个人中心','你的名片、游戏账号与安全设置。'],
-    rankings:['FRIENDS LEAGUE','好友荣誉榜','一起开黑，让每一种高光都有名字。']
+    rankings:['LEADERBOARDS','排行榜','按绑定的游戏账号，比较每一局打出的成绩。']
   };
   const tabsByView={guides:['catalog','rules','notes'],library:['heroes','items','notices'],leaderboard:['overall','hero','personal']};
   const routeScroll=new Map();
@@ -168,7 +168,7 @@
     const h=headings[state.view],publicView=Object.hasOwn(tabsByView,state.view), wardrobe=state.view==='skins',championView=state.view==='champions';
     const membersView=state.view==='rankings',personalCenter=state.view==='settings';
     navigation.updateRoute(state.view,state.tab||tabsByView[state.view]?.[0]||'',h[1]);
-    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${membersView?'MEMBER RANKINGS':personalCenter?'MY ACCOUNT':state.view==='admin'?'SITE MANAGEMENT':publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${membersView?'FRIENDS / 本站成员':publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${membersView?'同步战绩，自动入榜':personalCenter?'名片与账号管理':publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
+    $('#pageHeading').innerHTML=`<div><div class="eyebrow">${h[0]} / ${membersView?'GAME ACCOUNTS':personalCenter?'MY ACCOUNT':state.view==='admin'?'SITE MANAGEMENT':publicView?'GAME REFERENCE':wardrobe?'ACCOUNT COLLECTION':esc(patchName(state.version))}</div><h1>${h[1]}<span>↗</span></h1><p class="heading-note">${h[2]}</p></div><div class="heading-right"><span class="tag">${membersView?'游戏账号 / 海斗':publicView?'GAME DATA / 游戏资料':'PRIVATE / 个人资料'}</span><span>${membersView?'按绑定游戏账号统计':personalCenter?'名片与账号管理':publicView?'按版本查阅':state.auth==='signed-in'?'仅展示你绑定账号的数据':'好友专用 · 按需同步'}</span></div>`;
     accountMenu.update(state.auth==='signed-in'?state.user:null);
     document.querySelectorAll('.password-shortcut').forEach(el=>el.hidden=state.auth!=='signed-in');
     $('#filterBar').hidden=(publicView&&publicTab!=='personal')||state.auth!=='signed-in'||!state.accounts.length;
@@ -197,7 +197,7 @@
     if(state.view==='settings'||state.view==='rankings'){
       mountedPublicScope='';InsightsUI.invalidate();PublicDataViews.invalidate();ChampionHistory.invalidate();$('#filterBar').hidden=true;
       const isRank=state.view==='rankings',module=isRank?memberRanks:memberCenter,id=isRank?'memberRanks':'memberCenter';
-      $('#pageHeading .heading-right').innerHTML=isRank?'<span class="tag">FRIENDS / 本站成员</span>':'<span class="tag">MY ACCOUNT / 我的账号</span>';
+      $('#pageHeading .heading-right').innerHTML=isRank?'<span class="tag">游戏账号 / 海斗</span>':'<span class="tag">MY ACCOUNT / 我的账号</span>';
       if(state.auth==='checking')$('#viewContent').innerHTML='<div class="panel loading-state">正在检查登录状态…</div>';
       else if(!$('#'+id)||$('#'+id).dataset.user!==(state.user?.id||'')||(!isRank&&$('#'+id).dataset.tab!==(state.tab||''))){
         $('#viewContent').innerHTML=module.shell();const el=$('#'+id);el.dataset.user=state.user?.id||'';el.dataset.tab=state.tab||'';module.mount(el,isRank?undefined:state.tab);

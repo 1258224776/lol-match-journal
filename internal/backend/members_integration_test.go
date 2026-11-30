@@ -15,17 +15,17 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	b := passwordIntegrationUser(t, s, "b-hash")
 	c := passwordIntegrationUser(t, s, "c-hash")
 	pa, pb, pa2 := "members-"+a.ID, "members-"+b.ID, "members-alt-"+a.ID
-	aa, e := s.BindAccount(ctx, a.ID, Identity{PlatformID: "HN1", PUUID: pa})
+	aa, e := s.BindAccount(ctx, a.ID, Identity{PlatformID: "HN1", PUUID: pa, GameName: "月亮", TagLine: "111"})
 	if e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.BindAccount(ctx, a.ID, Identity{PlatformID: "HN1", PUUID: pa2}); e != nil {
+	if _, e = s.BindAccount(ctx, a.ID, Identity{PlatformID: "HN1", PUUID: pa2, GameName: "星星", TagLine: "222"}); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = s.BindAccount(ctx, b.ID, Identity{PlatformID: "HN1", PUUID: pb}); e != nil {
+	if _, e = s.BindAccount(ctx, b.ID, Identity{PlatformID: "HN1", PUUID: pb, GameName: "太阳", TagLine: "333"}); e != nil {
 		t.Fatal(e)
 	}
-	ca, e := s.BindAccount(ctx, c.ID, Identity{PlatformID: "HN2", PUUID: pa})
+	ca, e := s.BindAccount(ctx, c.ID, Identity{PlatformID: "HN2", PUUID: pa, GameName: "月亮", TagLine: "111"})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -74,7 +74,14 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	}
 	now := time.Now().Add(-time.Hour)
 	for i := 0; i < 5; i++ {
-		ingest(a.ID, aa.ID, upload("HN1", pa, 2400, "16.99.1", 100, now, 600, true, i == 0))
+		v := upload("HN1", pa, 2400, "16.99.1", 100, now, 600+i, true, i == 0)
+		v.Participants[0].ChampionID = 100 + i%3
+		assists := 20 + i
+		v.Participants[0].Assists = &assists
+		ingest(a.ID, aa.ID, v)
+		if i == 0 {
+			ingest(a.ID, aa.ID, v)
+		}
 	}
 	ingest(a.ID, aa.ID, upload("HN1", pa, 2400, "16.99.1", 500, now.Add(-40*24*time.Hour), 600, false, false))
 	ingest(a.ID, aa.ID, upload("HN1", pa, 450, "16.99.1", 999999, now, 600, false, false))
@@ -86,11 +93,14 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if r.Total != 3 || r.Mine.Games != 6 || r.Mine.Value == nil || *r.Mine.Value != 1000 || *r.Mine.Rank != 1 {
+	if r.Total != 4 || r.Participants != 4 || len(r.MyAccounts) != 2 ||
+		r.Mine.GameName != "星星" || r.Mine.Games != 1 || *r.Mine.Value != 99999 || *r.Mine.Rank != 1 ||
+		r.MyAccounts[1].Nickname != "月亮#111" || r.MyAccounts[1].PlatformID != "HN1" ||
+		r.MyAccounts[1].Games != 6 || *r.MyAccounts[1].Value != 1000 || *r.MyAccounts[1].Rank != 2 {
 		t.Fatalf("dedup/scope: %+v mine=%+v", r, r.Mine)
 	}
 	raw, _ := json.Marshal(r)
-	for _, secret := range []string{a.Username, b.Username, pa, pb, "password_hash", "email_verified"} {
+	for _, secret := range []string{a.ID, b.ID, c.ID, aa.ID, ca.ID, a.Username, b.Username, "测试昵称甲", "测试昵称乙", pa, pb, "puuid", "owner_id", "password_hash", "email_verified", "avatar_version"} {
 		if strings.Contains(string(raw), secret) {
 			t.Fatalf("private data leaked: %s", secret)
 		}
@@ -100,12 +110,23 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if r.Total != 3 || r.Mine.Games != 5 || *r.Mine.Value != 500 || *r.Mine.Rank != 2 {
+	if r.Total != 4 || r.MyAccounts[1].Games != 5 || *r.MyAccounts[1].Value != 500 || *r.MyAccounts[1].Rank != 3 {
 		t.Fatalf("time filter: %+v %+v", r, r.Mine)
 	}
 	for _, row := range r.Items {
-		if row.ID == b.ID && *row.Rank != 2 {
+		if row.GameName == "太阳" && *row.Rank != 3 {
 			t.Fatal("tie not shared", row)
+		}
+		if row.PlatformID == "HN2" && (row.IsSelf || row.Games != 1 || *row.Value != 700) {
+			t.Fatal("same puuid from another platform merged", row)
+		}
+	}
+	for metric, want := range map[string]float64{"assists_peak": 24, "longest_game": 604, "champion_pool": 3} {
+		f.Metric = metric
+		board, err := s.MemberRankings(ctx, a.ID, f)
+		if err != nil || len(board.MyAccounts) != 2 || board.Mine.GameName != "月亮" ||
+			*board.Mine.Value != want || board.Mine.Samples != 5 || *board.Mine.Rank != 1 {
+			t.Fatal(metric, board, err)
 		}
 	}
 	f.Metric = "damage_avg"
@@ -131,7 +152,7 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	}
 	f.Patch = "16.97"
 	r, e = s.MemberRankings(ctx, a.ID, f)
-	if e != nil || r.Total != 0 || len(r.Items) != 0 {
+	if e != nil || r.Total != 0 || len(r.Items) != 0 || len(r.MyAccounts) != 2 || r.Mine.Rank != nil || r.Mine.Games != 0 {
 		t.Fatal("empty scope", r, e)
 	}
 	empty := []byte{}

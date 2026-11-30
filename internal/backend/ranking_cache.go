@@ -6,9 +6,16 @@ import (
 	"time"
 )
 
+// OwnerID is used only when personalizing the shared snapshot. Only the embedded
+// public game identity and its statistics may enter the HTTP response.
+type rankedAccount struct {
+	MemberRank
+	OwnerID string `json:"owner_id"`
+}
+
 type rankingSnapshot struct {
-	Members []MemberRank `json:"members"`
-	Patches []string     `json:"patches"`
+	Members []rankedAccount `json:"members"`
+	Patches []string        `json:"patches"`
 }
 type rankingCacheKey struct{ Metric, Period, Patch string }
 type rankingCacheEntry struct {

@@ -14,17 +14,20 @@ func TestRankingSnapshotPersonalizesPagesWithoutSharingIdentity(t *testing.T) {
 	s := rankingSnapshot{Patches: []string{"16.23"}}
 	for n := 0; n < 60; n++ {
 		rank := n + 1
-		s.Members = append(s.Members, MemberRank{ID: fmt.Sprint(n), Games: 10, Rank: &rank})
+		s.Members = append(s.Members, rankedAccount{OwnerID: fmt.Sprint(n), MemberRank: MemberRank{GameName: fmt.Sprint(n), Games: 10, Rank: &rank}})
 	}
-	s.Members = append(s.Members, MemberRank{ID: "unranked", Games: 1})
+	s.Members = append(s.Members, rankedAccount{OwnerID: "55", MemberRank: MemberRank{GameName: "alt", Games: 1}})
 	base := MemberRanking{Page: 1, PageSize: 50, MinimumGames: 5, Items: []MemberRank{}}
 	a := s.forMember(base, "55")
-	if len(a.Items) != 50 || a.Mine == nil || a.Mine.ID != "55" || !a.Mine.IsSelf || a.Total != 60 || a.Participants != 61 {
+	if len(a.Items) != 50 || len(a.MyAccounts) != 2 || a.Mine == nil || a.Mine.GameName != "55" || !a.Mine.IsSelf || a.Total != 60 || a.Participants != 61 {
 		t.Fatal("off-page member missing", a)
+	}
+	if alt := a.MyAccounts[1]; alt.GameName != "alt" || alt.Rank != nil || !alt.IsSelf {
+		t.Fatal("unqualified alt hidden", alt)
 	}
 	base.Page = 2
 	b := s.forMember(base, "1")
-	if len(b.Items) != 10 || b.Mine.ID != "1" || !b.Mine.IsSelf {
+	if len(b.Items) != 10 || len(b.MyAccounts) != 1 || b.Mine.GameName != "1" || !b.Mine.IsSelf {
 		t.Fatal("member leaked between requests", b)
 	}
 	for _, row := range b.Items {
@@ -37,9 +40,9 @@ func TestRankingSnapshotPersonalizesPagesWithoutSharingIdentity(t *testing.T) {
 			t.Fatal("shared snapshot mutated")
 		}
 	}
-	c := s.forMember(base, "unranked")
-	if c.Mine == nil || c.Mine.Rank != nil || c.Mine.Games != 1 {
-		t.Fatal("unqualified member hidden")
+	c := s.forMember(base, "no binding")
+	if c.Mine != nil || c.MyAccounts == nil || len(c.MyAccounts) != 0 {
+		t.Fatal("unexpected owned accounts", c)
 	}
 }
 
