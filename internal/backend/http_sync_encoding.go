@@ -3,6 +3,7 @@ package backend
 import (
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -36,6 +37,11 @@ func EncodeSyncBatch(plain []byte) (wire []byte, encoding string, err error) {
 // before gzip parses its header; decodeHTTP separately bounds expanded JSON.
 // Streaming decompression never allocates an unbounded expanded buffer.
 func decodeSyncBatch(w http.ResponseWriter, r *http.Request, target any) bool {
+	format := strings.TrimSpace(strings.Join(r.Header.Values("X-Haidou-Batch-Format"), ","))
+	if format != "" && format != CompactSyncBatchFormat {
+		httpFail(w, http.StatusUnsupportedMediaType, "unsupported batch format")
+		return false
+	}
 	encoding := strings.ToLower(strings.TrimSpace(strings.Join(r.Header.Values("Content-Encoding"), ",")))
 	if encoding != "" && encoding != "identity" && encoding != "gzip" {
 		httpFail(w, http.StatusUnsupportedMediaType, "unsupported content encoding")
@@ -46,7 +52,7 @@ func decodeSyncBatch(w http.ResponseWriter, r *http.Request, target any) bool {
 		return false
 	}
 	if encoding != "gzip" {
-		return decodeHTTP(w, r, target, maxSyncBatchBytes)
+		return decodeSyncBatchJSON(w, r, target, format)
 	}
 	compressed := http.MaxBytesReader(w, r.Body, maxSyncBatchBytes)
 	reader, err := gzip.NewReader(compressed)
@@ -62,5 +68,27 @@ func decodeSyncBatch(w http.ResponseWriter, r *http.Request, target any) bool {
 	defer reader.Close()
 	decoded := r.Clone(r.Context())
 	decoded.Body = io.NopCloser(reader)
+	return decodeSyncBatchJSON(w, decoded, target, format)
+}
+
+func decodeSyncBatchJSON(w http.ResponseWriter, r *http.Request, target any, format string) bool {
+	if format == "" {
+		return decodeHTTP(w, r, target, maxSyncBatchBytes)
+	}
+	var raw json.RawMessage
+	if !decodeHTTP(w, r, &raw, maxSyncBatchBytes) {
+		return false
+	}
+	plain, err := DecodeCompactSyncBatch(raw)
+	if err != nil {
+		status := http.StatusBadRequest
+		if errors.Is(err, errCompactTooLarge) {
+			status = http.StatusRequestEntityTooLarge
+		}
+		httpFail(w, status, "invalid compact sync batch")
+		return false
+	}
+	decoded := r.Clone(r.Context())
+	decoded.Body = io.NopCloser(bytes.NewReader(plain))
 	return decodeHTTP(w, decoded, target, maxSyncBatchBytes)
 }

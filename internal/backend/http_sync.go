@@ -82,7 +82,7 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 		httpJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "syncer_update_required", "required_version": job.RequiredVersion})
 		return
 	}
-	httpJSON(w, 200, map[string]any{"sync_token": token, "job": job})
+	httpJSON(w, 200, map[string]any{"sync_token": token, "job": job, "batch_format": "fields-v1"})
 }
 func (h *httpHandler) identity(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	if j.State != "started" && j.State != "needs_binding" {

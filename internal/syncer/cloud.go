@@ -74,6 +74,9 @@ func (e *APIError) Error() string {
 }
 
 type Cloud struct {
+	compactBatches  bool
+	identity        *backend.Identity
+	queueID         int
 	timings         runTimings
 	base            string
 	client          *http.Client
@@ -102,6 +105,9 @@ func NewCloud(base string) (*Cloud, error) {
 func (c *Cloud) Close() {
 	c.stopFeedback()
 	c.token = ""
+	c.identity = nil
+	c.queueID = 0
+	c.compactBatches = false
 	c.ready = false
 	c.client.CloseIdleConnections()
 }
@@ -204,6 +210,9 @@ func wait(ctx context.Context, d time.Duration) error {
 	}
 }
 func (c *Cloud) request(ctx context.Context, method, path string, body any, out any, retry bool) error {
+	return c.requestWithRecovery(ctx, method, path, body, out, retry, nil)
+}
+func (c *Cloud) requestWithRecovery(ctx context.Context, method, path string, body any, out any, retry bool, recoverBatch func() (bool, error)) error {
 	var data []byte
 	var e error
 	if body != nil {
@@ -217,7 +226,11 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 	}
 	encoding := ""
 	if path == "/sync/batch" {
-		data, encoding, e = backend.EncodeSyncBatch(data)
+		if c.compactBatches {
+			data, encoding, e = backend.EncodeCompactSyncBatch(data)
+		} else {
+			data, encoding, e = backend.EncodeSyncBatch(data)
+		}
 		if e != nil {
 			return e
 		}
@@ -244,6 +257,9 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 			return errors.New("无法创建网站请求")
 		}
 		r.Header.Set("Content-Type", "application/json")
+		if path == "/sync/batch" && c.compactBatches {
+			r.Header.Set("X-Haidou-Batch-Format", "fields-v1")
+		}
 		if path == "/sync/progress" || path == "/sync/complete" || path == "/sync/fail" {
 			if stats := c.TimingSnapshot(); stats != (backend.SyncTimings{}) {
 				header, err := json.Marshal(stats)
@@ -286,32 +302,45 @@ func (c *Cloud) request(ctx context.Context, method, path string, body any, out 
 			}
 			if response.StatusCode >= 200 && response.StatusCode < 300 {
 				if readErr != nil || len(limited) > 4*1024*1024 {
-					return errors.New("网站响应不完整")
+					e = errors.New("网站响应不完整")
+				} else if out != nil && json.Unmarshal(limited, out) != nil {
+					e = errors.New("网站响应格式无效")
+				} else {
+					return nil
 				}
-				if out != nil {
-					if json.Unmarshal(limited, out) != nil {
-						return errors.New("网站响应格式无效")
+				if recoverBatch == nil {
+					return e
+				}
+			} else {
+				if n, _ := strconv.Atoi(response.Header.Get("Retry-After")); n > 0 && n <= 60 {
+					delay = time.Duration(n) * time.Second
+				}
+				apiError := &APIError{Status: response.StatusCode, RetryAfter: delay}
+				// Retain only exact, public validation reasons; never echo response text.
+				var failure struct {
+					Error string `json:"error"`
+				}
+				if len(limited) <= 4096 && json.Unmarshal(limited, &failure) == nil {
+					switch failure.Error {
+					case "match does not belong to sync identity and queue", "bound account does not match sync", "sync identity cannot change", "confirmed identity mismatch":
+						apiError.code = "identity_changed"
 					}
 				}
-				return nil
-			}
-			if n, _ := strconv.Atoi(response.Header.Get("Retry-After")); n > 0 && n <= 60 {
-				delay = time.Duration(n) * time.Second
-			}
-			apiError := &APIError{Status: response.StatusCode, RetryAfter: delay}
-			// Retain only exact, public validation reasons; never echo response text.
-			var failure struct {
-				Error string `json:"error"`
-			}
-			if len(limited) <= 4096 && json.Unmarshal(limited, &failure) == nil {
-				switch failure.Error {
-				case "match does not belong to sync identity and queue", "bound account does not match sync", "sync identity cannot change", "confirmed identity mismatch":
-					apiError.code = "identity_changed"
+				e = apiError
+				if response.StatusCode != 429 && response.StatusCode != 502 && response.StatusCode != 503 && response.StatusCode != 504 {
+					return e
 				}
 			}
-			e = apiError
-			if response.StatusCode != 429 && response.StatusCode != 502 && response.StatusCode != 503 && response.StatusCode != 504 {
-				return e
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var api *APIError
+		if recoverBatch != nil && (!errors.As(e, &api) || api.Status != 429) {
+			if recovered, err := recoverBatch(); err != nil {
+				return err
+			} else if recovered {
+				return nil
 			}
 		}
 		if !retry || attempt == 3 {
@@ -343,8 +372,9 @@ func (c *Cloud) Claim(ctx context.Context, ticket string) (backend.SyncJob, erro
 // it unknown, so an old caller cannot silently claim compatibility.
 func (c *Cloud) ClaimVersion(ctx context.Context, ticket, version string) (backend.SyncJob, error) {
 	var v struct {
-		Token string          `json:"sync_token"`
-		Job   backend.SyncJob `json:"job"`
+		BatchFormat string          `json:"batch_format"`
+		Token       string          `json:"sync_token"`
+		Job         backend.SyncJob `json:"job"`
 	}
 	if !ticketRE.MatchString(ticket) {
 		return v.Job, errors.New("同步票据格式无效")
@@ -356,6 +386,8 @@ func (c *Cloud) ClaimVersion(ctx context.Context, ticket, version string) (backe
 	if !ticketRE.MatchString(v.Token) || !ticketRE.MatchString(v.Job.ID) || v.Job.QueueID != 2400 || !backend.ValidSyncMode(v.Job.Mode) {
 		return v.Job, errors.New("同步会话不受支持")
 	}
+	c.compactBatches = v.BatchFormat == "fields-v1"
+	c.identity, c.queueID = v.Job.Identity, v.Job.QueueID
 	c.token = v.Token
 	c.ready = v.Job.State == "ready"
 	return v.Job, nil
@@ -365,6 +397,7 @@ func (c *Cloud) Status(ctx context.Context) (backend.SyncJob, error) {
 	e := c.request(ctx, "GET", "/sync/status", nil, &j, true)
 	if e == nil {
 		c.ready = j.State == "ready"
+		c.identity, c.queueID = j.Identity, j.QueueID
 	}
 	return j, e
 }
@@ -373,6 +406,7 @@ func (c *Cloud) Identity(ctx context.Context, id backend.Identity) (backend.Sync
 	e := c.request(ctx, "POST", "/sync/identity", id, &j, false)
 	if e == nil {
 		c.ready = j.State == "ready"
+		c.identity, c.queueID = j.Identity, j.QueueID
 	}
 	if e != nil {
 		current, se := c.Status(ctx)
@@ -405,7 +439,42 @@ func (c *Cloud) Batch(ctx context.Context, matches []backend.MatchUpload) ([]Bat
 	var r struct {
 		Results []BatchItem `json:"results"`
 	}
-	e := c.request(ctx, "POST", "/sync/batch", map[string]any{"matches": matches}, &r, true)
+	// Only the authenticated job's exact identity/queue can establish that this
+	// batch is durable. Diff checks participant and detail completeness as well.
+	recoverBatch := func() (bool, error) {
+		if c.identity == nil || len(matches) == 0 || len(matches) > 10 {
+			return false, nil
+		}
+		ids := make([]string, 0, len(matches))
+		seen := map[string]bool{}
+		for _, m := range matches {
+			if m.PlatformID != c.identity.PlatformID || m.CollectorPUUID != c.identity.PUUID || m.QueueID != c.queueID || seen[m.RawGameID] {
+				return false, nil
+			}
+			seen[m.RawGameID] = true
+			ids = append(ids, m.RawGameID)
+		}
+		missing, err := c.Diff(ctx, ids)
+		if err != nil {
+			var api *APIError
+			if ctx.Err() != nil {
+				return false, ctx.Err()
+			}
+			if errors.As(err, &api) && api.Status >= 400 && api.Status < 500 && api.Status != 429 {
+				return false, err
+			}
+			return false, nil
+		}
+		if len(missing) != 0 {
+			return false, nil
+		}
+		r.Results = make([]BatchItem, len(matches))
+		for i, m := range matches {
+			r.Results[i] = BatchItem{GameID: m.PlatformID + ":" + m.RawGameID, Status: "skipped"}
+		}
+		return true, nil
+	}
+	e := c.requestWithRecovery(ctx, "POST", "/sync/batch", map[string]any{"matches": matches}, &r, true, recoverBatch)
 	return r.Results, e
 }
 func (c *Cloud) Progress(ctx context.Context, scanned, pages, skipped int) error {

@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory=$true)][string]$SiteUrl,
-    [string]$Version = '0.10.7',
+    [string]$Version = '0.10.8',
     [string]$Output = 'dist/haidou-setup.exe'
 )
 $ErrorActionPreference = 'Stop'
