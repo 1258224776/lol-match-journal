@@ -19,7 +19,6 @@ type emailFixtureRepo struct {
 	consumed  bool
 }
 
-func (r *emailFixtureRepo) AccountEmail(context.Context, string) (string, error) { return r.email, nil }
 func (r *emailFixtureRepo) RecoveryUser(_ context.Context, name, email string) (User, error) {
 	if name == "player" && email == r.email && email != "" {
 		return r.users["player"], nil
@@ -31,31 +30,23 @@ func (r *emailFixtureRepo) SaveEmailChallenge(_ context.Context, c EmailChalleng
 	r.consumed = false
 	return nil
 }
-func (r *emailFixtureRepo) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity, hash, newHash string) error {
+func (r *emailFixtureRepo) ConsumeEmailChallenge(ctx context.Context, id, username, hash, newHash string) error {
 	c := r.challenge
 	u := r.users["player"]
-	if r.consumed || c.ID != id || c.Purpose != purpose || c.Hash != hash || c.AuthVersion != u.AuthVersion || (purpose == "reset" && identity != "player") || (purpose == "bind" && identity != u.ID) {
+	if r.consumed || c.ID != id || c.Hash != hash || c.AuthVersion != u.AuthVersion || username != "player" {
 		return ErrExpired
 	}
 	r.consumed = true
-	if purpose == "bind" {
-		r.email = c.Email
-		return nil
-	}
 	return r.ChangePassword(ctx, u.ID, u.PasswordHash, newHash)
 }
 
-type sentCode struct{ email, code, purpose string }
+type sentCode struct{ email, code string }
 type fixtureMailer struct {
 	sent chan sentCode
-	fail bool
 }
 
-func (m *fixtureMailer) SendCode(_ context.Context, email, code, purpose string) error {
-	if m.fail {
-		return errors.New("fixture failure")
-	}
-	m.sent <- sentCode{email, code, purpose}
+func (m *fixtureMailer) SendRecoveryCode(_ context.Context, email, code string) error {
+	m.sent <- sentCode{email, code}
 	return nil
 }
 func TestEmailRecoveryHTTP(t *testing.T) {
@@ -64,7 +55,7 @@ func TestEmailRecoveryHTTP(t *testing.T) {
 	u := base.users["player"]
 	u.PasswordHash = hash
 	base.users["player"] = u
-	repo := &emailFixtureRepo{httpRepo: base}
+	repo := &emailFixtureRepo{httpRepo: base, email: "player@example.com"}
 	mailer := &fixtureMailer{sent: make(chan sentCode, 10)}
 	h := NewHandler(repo, sessions, strings.Repeat("a", 32), nil, true, mailer)
 	req := func(path string, b any, cookie, csrf string, code int) map[string]any {
@@ -78,24 +69,13 @@ func TestEmailRecoveryHTTP(t *testing.T) {
 		json.Unmarshal(w.Body.Bytes(), &out)
 		return out
 	}
-	bind := map[string]string{"email": "player@example.com", "current_password": passwordBefore}
-	req("auth/email/request", bind, "", "", 401)
-	req("auth/email/request", bind, "browser1", "", 403)
-	bind["current_password"] = "wrong"
-	req("auth/email/request", bind, "browser1", "csrf1", 400)
-	bind["current_password"] = passwordBefore
-	mailer.fail = true
-	req("auth/email/request", bind, "browser1", "csrf1", 503)
-	mailer.fail = false
-	issued := req("auth/email/request", bind, "browser1", "csrf1", 200)
-	sent := <-mailer.sent
-	if sent.email != "player@example.com" || sent.purpose != "bind" || !emailCodeRE.MatchString(sent.code) || strings.Contains(repo.challenge.Hash, sent.code) {
-		t.Fatal("email challenge")
+	for _, legacy := range []struct{ method, path string }{
+		{"POST", "auth/email/verify"},
+	} {
+		if w := httpRequest(h, legacy.method, "/api/v2/"+legacy.path, "{}", "browser1", "", "csrf1"); w.Code != 404 {
+			t.Fatalf("removed %s route returned %d", legacy.path, w.Code)
+		}
 	}
-	verify := map[string]string{"challenge_id": issued["challenge_id"].(string), "code": sent.code}
-	req("auth/email/verify", verify, "browser2", "csrf2", 400)
-	req("auth/email/verify", verify, "browser1", "csrf1", 200)
-	req("auth/email/verify", verify, "browser1", "csrf1", 400)
 	for _, name := range []string{"unknown", "player"} {
 		email := "wrong@example.com"
 		if name == "unknown" {
@@ -110,10 +90,14 @@ func TestEmailRecoveryHTTP(t *testing.T) {
 		t.Fatal("mail sent to unbound address")
 	}
 	d := req("auth/recovery/request", map[string]string{"username": "player", "email": repo.email}, "", "", 202)
+	var sent sentCode
 	select {
 	case sent = <-mailer.sent:
 	case <-time.After(time.Second):
 		t.Fatal("recovery mail not queued")
+	}
+	if sent.email != repo.email || !emailCodeRE.MatchString(sent.code) || repo.challenge.Hash == sent.code {
+		t.Fatal("bad recovery challenge")
 	}
 	confirm := map[string]string{"username": "player", "challenge_id": d["challenge_id"].(string), "code": sent.code, "new_password": passwordAfter}
 	confirm["username"] = "other"
@@ -171,9 +155,12 @@ func TestEmailDatabaseAtomicityAndGuessLimit(t *testing.T) {
 	other := passwordIntegrationUser(t, s, "other-hash")
 	address := u.Username + "@example.com"
 	h := &httpHandler{admin: [32]byte{1}}
-	issue := func(purpose string) EmailChallenge {
+	if _, e := s.Pool.Exec(ctx, `INSERT INTO account_emails(user_id,email) VALUES($1,$2)`, u.ID, address); e != nil {
+		t.Fatal(e)
+	}
+	issue := func() EmailChallenge {
 		t.Helper()
-		c, _, e := h.newEmailChallenge(u, address, purpose)
+		c, _, e := h.newEmailChallenge(u, address)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -182,55 +169,59 @@ func TestEmailDatabaseAtomicityAndGuessLimit(t *testing.T) {
 		}
 		return c
 	}
-	bind := issue("bind")
-	if e := s.ConsumeEmailChallenge(ctx, bind.ID, "bind", other.ID, bind.Hash, ""); !errors.Is(e, ErrExpired) {
-		t.Fatal("cross user")
-	}
-	if e := s.ConsumeEmailChallenge(ctx, bind.ID, "bind", u.ID, bind.Hash, ""); e != nil {
-		t.Fatal(e)
-	}
-	if email, e := s.AccountEmail(ctx, u.ID); e != nil || email != address {
-		t.Fatal("binding")
-	}
 	if _, e := s.RecoveryUser(ctx, u.Username, address); e != nil {
 		t.Fatal(e)
 	}
-	first := issue("reset")
-	second := issue("reset")
-	if e := s.ConsumeEmailChallenge(ctx, first.ID, "reset", u.Username, first.Hash, "bad"); !errors.Is(e, ErrExpired) {
+	// A binding code issued before the feature was retired cannot reset a password.
+	legacy, _, e := h.newEmailChallenge(u, address)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.Pool.Exec(ctx, `INSERT INTO email_challenges(id,user_id,purpose,email,code_hash,auth_version) VALUES($1,$2,'bind',$3,$4,$5)`, legacy.ID, u.ID, address, legacy.Hash, u.AuthVersion); e != nil {
+		t.Fatal(e)
+	}
+	if e = s.ConsumeEmailChallenge(ctx, legacy.ID, u.Username, legacy.Hash, "bad"); !errors.Is(e, ErrExpired) {
+		t.Fatal("legacy binding code accepted for password reset", e)
+	}
+	first := issue()
+	if e := s.ConsumeEmailChallenge(ctx, first.ID, other.Username, first.Hash, "bad"); !errors.Is(e, ErrExpired) {
+		t.Fatal("cross user")
+	}
+	second := issue()
+	if e := s.ConsumeEmailChallenge(ctx, first.ID, u.Username, first.Hash, "bad"); !errors.Is(e, ErrExpired) {
 		t.Fatal("reissue")
 	}
 	for i := 0; i < 5; i++ {
-		if e := s.ConsumeEmailChallenge(ctx, second.ID, "reset", u.Username, strings.Repeat("0", 64), "bad"); !errors.Is(e, ErrExpired) {
+		if e := s.ConsumeEmailChallenge(ctx, second.ID, u.Username, strings.Repeat("0", 64), "bad"); !errors.Is(e, ErrExpired) {
 			t.Fatal(e)
 		}
 	}
-	if e := s.ConsumeEmailChallenge(ctx, second.ID, "reset", u.Username, second.Hash, "bad"); !errors.Is(e, ErrExpired) {
+	if e := s.ConsumeEmailChallenge(ctx, second.ID, u.Username, second.Hash, "bad"); !errors.Is(e, ErrExpired) {
 		t.Fatal("guess limit")
 	}
-	expired := issue("reset")
+	expired := issue()
 	if _, e := s.Pool.Exec(ctx, `UPDATE email_challenges SET expires_at=now()-interval '1 second' WHERE id=$1`, expired.ID); e != nil {
 		t.Fatal(e)
 	}
-	if e := s.ConsumeEmailChallenge(ctx, expired.ID, "reset", u.Username, expired.Hash, "bad"); !errors.Is(e, ErrExpired) {
+	if e := s.ConsumeEmailChallenge(ctx, expired.ID, u.Username, expired.Hash, "bad"); !errors.Is(e, ErrExpired) {
 		t.Fatal("expiry")
 	}
-	stale := issue("reset")
+	stale := issue()
 	if e := s.ChangePassword(ctx, u.ID, "old-hash", "changed-hash"); e != nil {
 		t.Fatal(e)
 	}
-	if e := s.ConsumeEmailChallenge(ctx, stale.ID, "reset", u.Username, stale.Hash, "bad"); !errors.Is(e, ErrExpired) {
+	if e := s.ConsumeEmailChallenge(ctx, stale.ID, u.Username, stale.Hash, "bad"); !errors.Is(e, ErrExpired) {
 		t.Fatal("password change")
 	}
 	u.AuthVersion++
-	last := issue("reset")
+	last := issue()
 	var wg sync.WaitGroup
 	results := make(chan error, 2)
 	for i := 0; i < 2; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			results <- s.ConsumeEmailChallenge(ctx, last.ID, "reset", u.Username, last.Hash, "reset-hash")
+			results <- s.ConsumeEmailChallenge(ctx, last.ID, u.Username, last.Hash, "reset-hash")
 		}()
 	}
 	wg.Wait()
@@ -250,28 +241,17 @@ func TestEmailDatabaseAtomicityAndGuessLimit(t *testing.T) {
 	if e != nil || after.AuthVersion != u.AuthVersion+1 || after.PasswordHash != "reset-hash" {
 		t.Fatal("reset outcome")
 	}
-	if e = s.ConsumeEmailChallenge(ctx, last.ID, "reset", u.Username, last.Hash, "replay"); !errors.Is(e, ErrExpired) {
+	if e = s.ConsumeEmailChallenge(ctx, last.ID, u.Username, last.Hash, "replay"); !errors.Is(e, ErrExpired) {
 		t.Fatal("replay")
 	}
 	// Changing the verified email invalidates recovery challenges sent to the old one.
 	u = after
-	old := issue("reset")
+	old := issue()
 	address = "new-" + address
-	change := issue("bind")
-	if e = s.ConsumeEmailChallenge(ctx, change.ID, "bind", u.ID, change.Hash, ""); e != nil {
+	if _, e = s.Pool.Exec(ctx, `UPDATE account_emails SET email=$1 WHERE user_id=$2`, address, u.ID); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.ConsumeEmailChallenge(ctx, old.ID, "reset", u.Username, old.Hash, "stale"); !errors.Is(e, ErrExpired) {
+	if e = s.ConsumeEmailChallenge(ctx, old.ID, u.Username, old.Hash, "stale"); !errors.Is(e, ErrExpired) {
 		t.Fatal("old address retained recovery access")
-	}
-	otherCode, _, e := h.newEmailChallenge(other, address, "bind")
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = s.SaveEmailChallenge(ctx, otherCode); e != nil {
-		t.Fatal(e)
-	}
-	if e = s.ConsumeEmailChallenge(ctx, otherCode.ID, "bind", other.ID, otherCode.Hash, ""); !errors.Is(e, ErrConflict) {
-		t.Fatal("duplicate email")
 	}
 }

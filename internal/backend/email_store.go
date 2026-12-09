@@ -12,14 +12,13 @@ import (
 )
 
 type emailRepository interface {
-	AccountEmail(context.Context, string) (string, error)
 	RecoveryUser(context.Context, string, string) (User, error)
 	SaveEmailChallenge(context.Context, EmailChallenge) error
-	ConsumeEmailChallenge(context.Context, string, string, string, string, string) error
+	ConsumeEmailChallenge(context.Context, string, string, string, string) error
 }
 type EmailChallenge struct {
-	ID, UserID, Purpose, Email, Hash string
-	AuthVersion                      int64
+	ID, UserID, Email, Hash string
+	AuthVersion             int64
 }
 
 func normalizeEmail(value string) (string, error) {
@@ -38,21 +37,13 @@ func normalizeEmail(value string) (string, error) {
 	}
 	return value, nil
 }
-func (s *Store) AccountEmail(ctx context.Context, id string) (string, error) {
-	var email string
-	e := s.Pool.QueryRow(ctx, `SELECT email FROM account_emails WHERE user_id=$1`, id).Scan(&email)
-	if errors.Is(e, pgx.ErrNoRows) {
-		return "", nil
-	}
-	return email, e
-}
 func (s *Store) RecoveryUser(ctx context.Context, name, email string) (User, error) {
 	var u User
 	e := s.Pool.QueryRow(ctx, `SELECT u.id,u.username,u.auth_version FROM users u JOIN account_emails e ON e.user_id=u.id WHERE lower(u.username)=$1 AND e.email=$2`, strings.ToLower(strings.TrimSpace(name)), email).Scan(&u.ID, &u.Username, &u.AuthVersion)
 	return u, dbError(e)
 }
 func (s *Store) SaveEmailChallenge(ctx context.Context, c EmailChallenge) error {
-	if c.ID == "" || len(c.Hash) != 64 || (c.Purpose != "bind" && c.Purpose != "reset") {
+	if c.ID == "" || len(c.Hash) != 64 {
 		return ErrInvalid
 	}
 	tx, e := s.Pool.Begin(ctx)
@@ -67,17 +58,15 @@ func (s *Store) SaveEmailChallenge(ctx context.Context, c EmailChallenge) error 
 	if version != c.AuthVersion {
 		return ErrExpired
 	}
-	if c.Purpose == "reset" {
-		var email string
-		if e = tx.QueryRow(ctx, `SELECT email FROM account_emails WHERE user_id=$1`, c.UserID).Scan(&email); e != nil {
-			return dbError(e)
-		}
-		if email != c.Email {
-			return ErrExpired
-		}
+	var email string
+	if e = tx.QueryRow(ctx, `SELECT email FROM account_emails WHERE user_id=$1`, c.UserID).Scan(&email); e != nil {
+		return dbError(e)
 	}
-	_, e = tx.Exec(ctx, `INSERT INTO email_challenges(id,user_id,purpose,email,code_hash,auth_version) VALUES($1,$2,$3,$4,$5,$6)
- ON CONFLICT(user_id,purpose) DO UPDATE SET id=excluded.id,email=excluded.email,code_hash=excluded.code_hash,auth_version=excluded.auth_version,attempts=0,expires_at=now()+interval '10 minutes'`, c.ID, c.UserID, c.Purpose, c.Email, c.Hash, c.AuthVersion)
+	if email != c.Email {
+		return ErrExpired
+	}
+	_, e = tx.Exec(ctx, `INSERT INTO email_challenges(id,user_id,purpose,email,code_hash,auth_version) VALUES($1,$2,'reset',$3,$4,$5)
+ ON CONFLICT(user_id,purpose) DO UPDATE SET id=excluded.id,email=excluded.email,code_hash=excluded.code_hash,auth_version=excluded.auth_version,attempts=0,expires_at=now()+interval '10 minutes'`, c.ID, c.UserID, c.Email, c.Hash, c.AuthVersion)
 	if e != nil {
 		return dbError(e)
 	}
@@ -86,8 +75,8 @@ func (s *Store) SaveEmailChallenge(ctx context.Context, c EmailChallenge) error 
 
 // Lock the user before the challenge, matching normal password changes and issuance.
 // Incorrect guesses commit their counter; five guesses exhaust the challenge.
-func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity, hash, newHash string) error {
-	if (purpose != "bind" && purpose != "reset") || len(hash) != 64 || (purpose == "reset" && (newHash == "" || len(newHash) > 1024)) {
+func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, username, hash, newHash string) error {
+	if len(hash) != 64 || newHash == "" || len(newHash) > 1024 {
 		return ErrInvalid
 	}
 	tx, e := s.Pool.Begin(ctx)
@@ -97,12 +86,8 @@ func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity
 	defer tx.Rollback(ctx)
 	var uid string
 	var version int64
-	field := "id"
-	if purpose == "reset" {
-		field = "lower(username)"
-		identity = strings.ToLower(strings.TrimSpace(identity))
-	}
-	e = tx.QueryRow(ctx, `SELECT id,auth_version FROM users WHERE `+field+`=$1 FOR UPDATE`, identity).Scan(&uid, &version)
+	username = strings.ToLower(strings.TrimSpace(username))
+	e = tx.QueryRow(ctx, `SELECT id,auth_version FROM users WHERE lower(username)=$1 FOR UPDATE`, username).Scan(&uid, &version)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return ErrExpired
 	}
@@ -113,7 +98,7 @@ func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity
 	var snapshot int64
 	var attempts int
 	var expiry time.Time
-	e = tx.QueryRow(ctx, `SELECT email,code_hash,auth_version,attempts,expires_at FROM email_challenges WHERE id=$1 AND user_id=$2 AND purpose=$3 FOR UPDATE`, id, uid, purpose).Scan(&email, &stored, &snapshot, &attempts, &expiry)
+	e = tx.QueryRow(ctx, `SELECT email,code_hash,auth_version,attempts,expires_at FROM email_challenges WHERE id=$1 AND user_id=$2 AND purpose='reset' FOR UPDATE`, id, uid).Scan(&email, &stored, &snapshot, &attempts, &expiry)
 	if errors.Is(e, pgx.ErrNoRows) {
 		return ErrExpired
 	}
@@ -132,22 +117,17 @@ func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, purpose, identity
 		}
 		return ErrExpired
 	}
-	if purpose == "bind" {
-		_, e = tx.Exec(ctx, `INSERT INTO account_emails(user_id,email) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET email=excluded.email,verified_at=now()`, uid, email)
-	} else {
-		var current string
-		if e = tx.QueryRow(ctx, `SELECT email FROM account_emails WHERE user_id=$1`, uid).Scan(&current); e != nil {
-			return dbError(e)
-		}
-		if current != email {
-			return ErrExpired
-		}
-		_, e = tx.Exec(ctx, `UPDATE users SET password_hash=$2,auth_version=auth_version+1,must_change_password=false WHERE id=$1`, uid, newHash)
+	var current string
+	if e = tx.QueryRow(ctx, `SELECT email FROM account_emails WHERE user_id=$1`, uid).Scan(&current); e != nil {
+		return dbError(e)
 	}
+	if current != email {
+		return ErrExpired
+	}
+	_, e = tx.Exec(ctx, `UPDATE users SET password_hash=$2,auth_version=auth_version+1,must_change_password=false WHERE id=$1`, uid, newHash)
 	if e != nil {
 		return dbError(e)
 	}
-	// Changing the bound address also revokes recovery codes sent to the old address.
 	if _, e = tx.Exec(ctx, `DELETE FROM email_challenges WHERE user_id=$1`, uid); e != nil {
 		return e
 	}

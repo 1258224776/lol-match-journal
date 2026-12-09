@@ -27,7 +27,8 @@
     "/ui/site-support.css",
     "/ui/site-navigation.css",
     "/ui/arcade-ui.css",
-    "/ui/account-menu.css"
+    "/ui/account-menu.css",
+    "/ui/public-registration.css"
   ],
   "js": [
     "/ui/icons.js",
@@ -50,7 +51,6 @@
     "/ui/wardrobe.js",
     "/ui/champion-history.js",
     "/ui/auth-assist.js",
-    "/ui/email-binding.js",
     "/ui/account-onboarding.js",
     "/ui/entry-rotation.js",
     "/ui/entry-comic.js",
@@ -61,6 +61,7 @@
     "/ui/site-navigation.js",
     "/ui/account-menu.js",
     "/ui/arcade-ui.js",
-    "/ui/page-performance.js"
+    "/ui/page-performance.js",
+    "/ui/public-registration.js"
   ]
 }
