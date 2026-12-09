@@ -172,6 +172,8 @@
 .rank-value {font-size:clamp(24px,2.5vw,36px);font-weight:900;font-style:italic;line-height:1.15;overflow-wrap:anywhere}
 .rank-value,.rank-number,.rank-samples {font-variant-numeric:tabular-nums;font-feature-settings:"tnum" 1}
 .rank-value>small,.rank-samples>small {font:700 11px/1.4 sans-serif;color:#56564e;margin-left:4px}
+.rank-amount {display:inline-block;white-space:nowrap;font-style:normal}
+.rank-fraction {font-size:.74em}
 .rank-samples {font-size:18px}
 .member-rank-bottom {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px var(--rank-edge);border-top:2px solid var(--rank-ink);background:var(--rank-paper);font-size:11px;color:#56564e}
 .member-rank-bottom>div {display:flex;gap:12px;align-items:center;margin-left:auto}
@@ -206,6 +208,7 @@
   .member-rank-row {min-height:67px}
   .rank-number,.member-rank-row.is-first .rank-number {min-width:36px;font-size:23px;padding:4px 3px}
   .rank-number>span {display:none}
+  .member-ranks[data-rank-metric$="_avg"] {--rank-columns:39px minmax(0,1fr) minmax(max-content,29%)}
   .rank-value small {display:block;margin:2px 0 0}
   .member-rank-list>header>span:last-child,.rank-samples {display:none}
   .rank-player small {font-size:10px}

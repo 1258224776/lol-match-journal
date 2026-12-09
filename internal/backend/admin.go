@@ -89,7 +89,6 @@ func (s *Store) ManagedUsers(ctx context.Context, search string, page int) (Mana
 		return result, err
 	}
 	rows, err := s.Pool.Query(ctx, `SELECT u.id,u.username,u.is_admin,u.must_change_password,
- u.must_change_password OR (u.onboarding_required AND NOT u.is_admin AND NOT EXISTS(SELECT 1 FROM account_emails e WHERE e.user_id=u.id)),
  EXISTS(SELECT 1 FROM account_emails e WHERE e.user_id=u.id),u.created_at,u.last_login_at,u.last_sync_at,
  (SELECT count(*) FROM user_game_accounts a WHERE a.user_id=u.id),
  (SELECT count(DISTINCT p.game_id) FROM user_game_accounts a JOIN match_participants p ON p.platform_id=a.platform_id AND p.puuid=a.puuid WHERE a.user_id=u.id)
@@ -100,16 +99,17 @@ func (s *Store) ManagedUsers(ctx context.Context, search string, page int) (Mana
 	defer rows.Close()
 	for rows.Next() {
 		var u ManagedUser
-		if err = rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.MustChangePassword, &u.SetupRequired, &u.EmailVerified, &u.CreatedAt, &u.LastLoginAt, &u.LastSyncAt, &u.Accounts, &u.Matches); err != nil {
+		if err = rows.Scan(&u.ID, &u.Username, &u.IsAdmin, &u.MustChangePassword, &u.EmailVerified, &u.CreatedAt, &u.LastLoginAt, &u.LastSyncAt, &u.Accounts, &u.Matches); err != nil {
 			return result, err
 		}
+		u.SetupRequired = u.MustChangePassword
 		result.Items = append(result.Items, u)
 	}
 	return result, rows.Err()
 }
 func (s *Store) AdminOverview(ctx context.Context) (AdminOverview, error) {
 	out := AdminOverview{Tables: []AdminTable{}, Actions: []AdminAction{}, AsOf: time.Now()}
-	err := s.Pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE last_login_at>=now()-interval '7 days'),count(*) FILTER(WHERE must_change_password OR (onboarding_required AND NOT is_admin AND NOT EXISTS(SELECT 1 FROM account_emails e WHERE e.user_id=users.id))),pg_database_size(current_database()) FROM users`).Scan(&out.Users, &out.ActiveSevenDays, &out.Pending, &out.DatabaseBytes)
+	err := s.Pool.QueryRow(ctx, `SELECT count(*),count(*) FILTER(WHERE last_login_at>=now()-interval '7 days'),count(*) FILTER(WHERE must_change_password),pg_database_size(current_database()) FROM users`).Scan(&out.Users, &out.ActiveSevenDays, &out.Pending, &out.DatabaseBytes)
 	if err != nil {
 		return out, err
 	}
@@ -158,7 +158,7 @@ func (s *Store) ResetManagedPassword(ctx context.Context, actor, target User, ne
 	if !allowed {
 		return ErrUnauthorized
 	}
-	result, err := tx.Exec(ctx, `UPDATE users SET password_hash=$3,auth_version=auth_version+1,must_change_password=true,onboarding_required=true WHERE id=$1 AND password_hash=$2 AND NOT is_admin`, target.ID, target.PasswordHash, newHash)
+	result, err := tx.Exec(ctx, `UPDATE users SET password_hash=$3,auth_version=auth_version+1,must_change_password=true WHERE id=$1 AND password_hash=$2 AND NOT is_admin`, target.ID, target.PasswordHash, newHash)
 	if err != nil {
 		return err
 	}

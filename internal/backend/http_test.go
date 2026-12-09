@@ -47,7 +47,7 @@ func (r *httpRepo) ChangePassword(_ context.Context, id, expected, next string) 
 			u.PasswordHash = next
 			u.AuthVersion++
 			u.MustChangePassword = false
-			u.SetupRequired = u.OnboardingRequired && !u.IsAdmin && !u.EmailVerified
+			u.SetupRequired = false
 			r.users[name] = u
 			return nil
 		}
@@ -375,7 +375,7 @@ func TestHTTPV2MissingReadyStateAndForeignBatchRejected(t *testing.T) {
 
 func TestHTTPV2ClosedRegistrationLoginCookieAndLogout(t *testing.T) {
 	h, repo, s := newHTTPFixture()
-	for _, path := range []string{"/api/v2/auth/register", "/api/v2/admin/invites"} {
+	for _, path := range []string{"/api/v2/admin/invites"} {
 		w := httpRequest(h, "POST", path, `{"username":"new_player","password":"correct password value","invite":"old-invitation"}`, "", strings.Repeat("a", 32), "")
 		if w.Code != 410 || s.inviteConsumed {
 			t.Fatal("registration not retired", w.Code)

@@ -18,8 +18,22 @@ import (
 )
 
 type MailSender interface {
-	SendCode(context.Context, string, string, string) error
+	SendRecoveryCode(context.Context, string, string) error
 }
+
+func (m *smtpMailer) SendVerificationCode(ctx context.Context, to, code, purpose string) error {
+	if !emailCodeRE.MatchString(code) {
+		return ErrInvalid
+	}
+	action := "验证并绑定邮箱"
+	if purpose == "register" {
+		action = "注册海斗数据账号"
+	} else if purpose != "bind" {
+		return ErrInvalid
+	}
+	return m.sendCode(ctx, to, code, action)
+}
+
 type SMTPConfig struct {
 	Host     string `json:"host"`
 	Port     int    `json:"port"`
@@ -51,18 +65,14 @@ func LoadSMTPMailer(path string) (MailSender, error) {
 	}
 	return &smtpMailer{config: c}, nil
 }
-func (m *smtpMailer) SendCode(ctx context.Context, to, code, purpose string) error {
+func (m *smtpMailer) SendRecoveryCode(ctx context.Context, to, code string) error {
 	if _, e := normalizeEmail(to); e != nil {
 		return e
 	}
 	if len(code) != 6 || strings.Trim(code, "0123456789") != "" {
 		return ErrInvalid
 	}
-	action := "绑定邮箱"
-	if purpose == "reset" {
-		action = "重置网站密码"
-	}
-	return m.sendText(ctx, to, "海斗数据 · "+action+"验证码", "你的验证码："+code+"\n\n用于"+action+"，10 分钟内有效，只能使用一次。\n如非本人操作，请忽略此邮件。\n", "")
+	return m.sendCode(ctx, to, code, "重置网站密码")
 }
 func ConfigureFeedbackMailer(sender MailSender, to string) (FeedbackSender, error) {
 	if to == "" {
@@ -113,11 +123,15 @@ func smtpMessage(from, to, subject, body, messageID string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 func (m *smtpMailer) sendText(ctx context.Context, to, subject, body, messageID string) error {
-	c := m.config
-	message, e := smtpMessage(c.From, to, subject, body, messageID)
+	message, e := smtpMessage(m.config.From, to, subject, body, messageID)
 	if e != nil {
 		return e
 	}
+	return m.sendMessage(ctx, to, message)
+}
+func (m *smtpMailer) sendMessage(ctx context.Context, to string, message []byte) error {
+	c := m.config
+	var e error
 	addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
 	tlsConfig := &tls.Config{ServerName: c.Host, MinVersion: tls.VersionTLS12}
 	d := net.Dialer{Timeout: 5 * time.Second}

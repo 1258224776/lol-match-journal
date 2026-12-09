@@ -18,7 +18,7 @@ func (r *provisionFixture) ProvisionUser(_ context.Context, name, hash string) (
 	if _, ok := r.users[key]; ok {
 		return User{}, ErrConflict
 	}
-	u := User{ID: "created-user", Username: name, PasswordHash: hash, AuthVersion: 1, MustChangePassword: true, OnboardingRequired: true, SetupRequired: true}
+	u := User{ID: "created-user", Username: name, PasswordHash: hash, AuthVersion: 1, MustChangePassword: true, SetupRequired: true}
 	r.created = u
 	r.users[key] = u
 	return u, nil
@@ -70,7 +70,6 @@ func TestProvisioningAdminAndFirstLoginGate(t *testing.T) {
 		{"GET", "/api/v2/accounts", "", "browser1", "", ""},
 		{"GET", "/api/v2/matches?id=1", "", "browser1", "", ""},
 		{"POST", "/api/v2/sync/tickets", `{"queue_id":2400}`, "browser1", "", "csrf1"},
-		{"POST", "/api/v2/auth/email/request", `{"email":"x@example.com","current_password":"abc"}`, "browser1", "", "csrf1"},
 		{"POST", "/api/v2/sync/claim", `{"ticket":"ticket1"}`, "", "", ""},
 		{"GET", "/api/v2/sync/status", "", "", "sync1", ""},
 	} {
@@ -86,11 +85,16 @@ func TestProvisioningAdminAndFirstLoginGate(t *testing.T) {
 		t.Fatal(w.Code, w.Body)
 	}
 	updated := repo.users["player"]
-	if updated.MustChangePassword || !updated.SetupRequired {
-		t.Fatal("password did not progress gate")
+	if updated.MustChangePassword || updated.SetupRequired {
+		t.Fatal("password change did not finish setup")
 	}
 	if w = httpRequest(h, "GET", "/api/v2/accounts", "", "browser1", "", ""); w.Code != 401 {
 		t.Fatal("old session survived")
+	}
+	w = httpRequest(h, "POST", "/api/v2/auth/login", `{"username":"player","password":"123456"}`, "", "", "")
+	var login struct{ User User }
+	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &login) != nil || login.User.ID != u.ID || login.User.SetupRequired || login.User.EmailVerified {
+		t.Fatal("member without an email cannot complete a normal login", w.Code)
 	}
 }
 
@@ -151,14 +155,7 @@ func TestUsernameCaseDatabaseLifecycle(t *testing.T) {
 	}
 	h := &httpHandler{admin: [32]byte{1}}
 	email := "fixture-" + strings.ToLower(name) + "@example.com"
-	challenge, _, err := h.newEmailChallenge(u, email, "bind")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = s.SaveEmailChallenge(ctx, challenge); err != nil {
-		t.Fatal(err)
-	}
-	if err = s.ConsumeEmailChallenge(ctx, challenge.ID, "bind", u.ID, challenge.Hash, ""); err != nil {
+	if _, err = s.Pool.Exec(ctx, `INSERT INTO account_emails(user_id,email) VALUES($1,$2)`, u.ID, email); err != nil {
 		t.Fatal(err)
 	}
 	for _, variant := range []string{name, strings.ToLower(name), strings.ToUpper(name)} {
@@ -166,14 +163,14 @@ func TestUsernameCaseDatabaseLifecycle(t *testing.T) {
 		if e != nil || got.ID != u.ID || got.Username != name {
 			t.Fatal("recovery lookup", variant, e)
 		}
-		reset, _, e := h.newEmailChallenge(got, email, "reset")
+		reset, _, e := h.newEmailChallenge(got, email)
 		if e != nil {
 			t.Fatal(e)
 		}
 		if e = s.SaveEmailChallenge(ctx, reset); e != nil {
 			t.Fatal(e)
 		}
-		if e = s.ConsumeEmailChallenge(ctx, reset.ID, "reset", variant, reset.Hash, hash); e != nil {
+		if e = s.ConsumeEmailChallenge(ctx, reset.ID, variant, reset.Hash, hash); e != nil {
 			t.Fatal("recovery reset", variant, e)
 		}
 	}
@@ -196,37 +193,12 @@ func TestProvisionedDatabaseLifecycle(t *testing.T) {
 	if _, e = s.ProvisionUser(ctx, name, hash); !errors.Is(e, ErrConflict) {
 		t.Fatal("duplicate replaced account")
 	}
-	h := &httpHandler{admin: [32]byte{1}}
-	old, c, e := h.newEmailChallenge(u, "fixture-"+name+"@example.com", "bind")
-	if e != nil || c == "" {
-		t.Fatal(e)
-	}
-	if e = s.SaveEmailChallenge(ctx, old); e != nil {
-		t.Fatal(e)
-	}
 	if e = s.ChangePassword(ctx, u.ID, hash, "new-hash"); e != nil {
 		t.Fatal(e)
 	}
 	u, e = s.UserByName(ctx, name)
-	if e != nil || u.MustChangePassword || !u.SetupRequired || u.AuthVersion != 2 {
+	if e != nil || u.MustChangePassword || u.SetupRequired || u.EmailVerified || u.AuthVersion != 2 {
 		t.Fatal("password transition", u, e)
-	}
-	if e = s.ConsumeEmailChallenge(ctx, old.ID, "bind", u.ID, old.Hash, ""); !errors.Is(e, ErrExpired) {
-		t.Fatal("pre-password challenge accepted")
-	}
-	current, _, e := h.newEmailChallenge(u, "fixture-"+name+"@example.com", "bind")
-	if e != nil {
-		t.Fatal(e)
-	}
-	if e = s.SaveEmailChallenge(ctx, current); e != nil {
-		t.Fatal(e)
-	}
-	if e = s.ConsumeEmailChallenge(ctx, current.ID, "bind", u.ID, current.Hash, ""); e != nil {
-		t.Fatal(e)
-	}
-	u, e = s.UserByID(ctx, u.ID)
-	if e != nil || u.SetupRequired || !u.EmailVerified {
-		t.Fatal("email did not finish setup", u, e)
 	}
 	list, e := s.ListWebsiteUsers(ctx)
 	if e != nil {

@@ -2,6 +2,10 @@
   'use strict';
   const esc = GameUI.esc;
   const fmt = (value, decimals = 0) => typeof value === 'number' ? GameUI.fmt(value, decimals) : '—';
+  const averageFormat = new Intl.NumberFormat('zh-CN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  });
   const groups = {
     games: {label:'场数榜', symbol:'↗', metrics:['games']},
     damage: {label:'伤害榜', symbol:'ϟ', metrics:['damage_total','damage_avg']},
@@ -12,9 +16,9 @@
   const metrics = {
     games:         {title:'出战场数', unit:'场'},
     damage_total:  {title:'累计伤害', unit:'伤害'},
-    damage_avg:    {title:'场均伤害', unit:'伤害', decimals:1},
+    damage_avg:    {title:'场均伤害', unit:'伤害', average:true},
     taken_total:   {title:'累计承伤', unit:'承伤'},
-    taken_avg:     {title:'场均承伤', unit:'承伤', decimals:1},
+    taken_avg:     {title:'场均承伤', unit:'承伤', average:true},
     assists_peak:  {title:'助攻之王', measure:'单局最高助攻', unit:'助攻'},
     longest_game:  {title:'最长鏖战', measure:'单局最长时长', unit:'分:秒'},
     champion_pool: {title:'英雄万花筒', measure:'使用过的不同英雄', unit:'位英雄'},
@@ -31,7 +35,12 @@
     if (metric === 'longest_game' && Number.isFinite(value)) {
       return Math.floor(value / 60) + ':' + String(Math.floor(value % 60)).padStart(2, '0');
     }
-    return fmt(value, metrics[metric].decimals);
+    if (metrics[metric].average) {
+      if (!Number.isFinite(value)) return '—';
+      const [whole, fraction] = averageFormat.format(value).split('.');
+      return `<span class="rank-amount">${whole}<span class="rank-fraction">.${fraction}</span></span>`;
+    }
+    return fmt(value);
   }
 
   function myStanding(accounts, minimum, collectionBoard) {
@@ -154,7 +163,7 @@
         }
         const emptyAction=`<button class="btn btn-lime" data-action="sync">${collectionBoard?'同步藏品':'同步战绩'} ↗</button>`;
         el.querySelector('.member-rank-summary').innerHTML=`<span class="rank-splash" aria-hidden="true"></span><div class="rank-metric"><h2>${m.title}</h2><p><b>${fmt(r.total)} 个游戏账号上榜</b> · ${scope}</p>${basis}</div>${myStanding(r.my_accounts,r.minimum_games,collectionBoard)}`;
-        body.innerHTML=`${metric==='skin_value'?scoreRules(r):''}${r.items.length?`<div class="member-rank-list"><header><span>名次</span><span>游戏账号 / 区服</span><span>${measure}</span><span>${collectionBoard?'藏品更新':'有效场数'}</span></header>${r.items.map(row=>rankRow(row,metric,r.price_unit)).join('')}</div>`:
+        body.innerHTML=`${metric==='skin_value'?scoreRules(r):''}${r.items.length?`<div class="member-rank-list"><header><span>名次</span><span>游戏账号 / 区服</span><span>${measure}${m.average?' <span title="由高到低" aria-label="由高到低">↓</span>':''}</span><span>${collectionBoard?'藏品更新':'有效场数'}</span></header>${r.items.map(row=>rankRow(row,metric,r.price_unit)).join('')}</div>`:
           `<div class="rank-empty-callout"><h3>${emptyTitle}</h3><p>${emptyText}</p>${emptyAction}</div>`}
           <div class="member-rank-bottom"><span>每个绑定游戏账号独立排名 · 同分并列</span><div><button class="btn" data-rank-prev${page<=1?' disabled':''} aria-label="上一页">←</button><span class="num">${page} / ${pages}</span><button class="btn" data-rank-next${page>=pages?' disabled':''} aria-label="下一页">→</button></div></div>`;
         body.querySelector('[data-rank-prev]').onclick=()=>{page--;mount(el)};

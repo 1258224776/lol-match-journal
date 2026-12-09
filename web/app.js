@@ -75,10 +75,10 @@
     } finally { clearTimeout(timeout); }
   }
   function expireSession() {
-    accountTools.reset();authAssist.reset();emailBinding.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();siteSupport.invalidate();
+    accountTools.reset();authAssist.reset();publicRegistration.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();siteSupport.invalidate();
     state.insights=null;
     stopHistoryLoading();stopPolling(); epoch++; detailEpoch++; state.csrf=''; state.user=null; state.auth='guest'; state.accounts=[]; state.account=''; state.matches=[]; state.profile=null; state.sync=null;state.patches=[];state.version='all';state.cursor='';state.error='';state.profileError='';state.matchError='';state.loading=false;
-    $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。',{kind:'error'});
+    $('#syncModeDialog')?.close('cancel'); $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。',{kind:'error'});
   }
   function toast(message,options) { return ArcadeUI.toast(message,options); }
   function imageFailure(event) { if(event.target instanceof HTMLImageElement && event.target.classList.contains('data-image')) event.target.remove(); }
@@ -271,7 +271,7 @@
     if(state.auth==='checking') return '<div class="panel loading-state">正在检查登录状态…</div>';
     if(state.auth!=='signed-in') return `<section class="panel">${infoBox('先登录，管理你的战绩室','网站账号与游戏账号独立管理。登录后可查看绑定账号和同步状态。','login')}</section>`;
     const job=state.sync, saved=storedSync();
-    return `<div class="sec-context"><span class="tag">YOUR ACCOUNT. YOUR DATA.</span><span>每个游戏账号独立记录，只有你决定何时同步。</span></div><div class="sec-settings-layout"><div class="sec-settings-main"><section class="panel sec-bound-panel"><div class="panel-head"><div><span class="sec-index num">01 /</span><h2>已绑定游戏账号</h2></div><span class="tag">${state.accounts.length} 个账号</span></div><div class="sec-account-list">${state.error?infoBox('账号暂时无法读取',state.error):state.loading&&!state.accounts.length?'<div class="loading-state">正在读取账号…</div>':state.accounts.length?state.accounts.map(a=>`<article class="sec-account-card${a.id===state.account?' is-selected':''}"><span class="generic-avatar sec-account-portrait">${icon('user',28)}</span><div class="sec-account-info"><div><h3>${esc(accountName(a))}</h3>${a.id===state.account?'<span class="sec-current-tag">当前账号</span>':''}</div><p>${esc(a.platform_id)} <span class="sec-confirmed">${icon('shield',12)} ${a.binding_method==='manual_confirmation'?'人工确认绑定':'已绑定'}</span></p><code title="${esc(a.puuid)}">PUUID ${esc(short(a.puuid))}</code><small class="muted">确认时间 ${date(a.confirmed_at,true)}</small></div><div class="sec-account-actions"><button class="text-link" data-account="${esc(a.id)}"${a.id===state.account?' disabled':''}>${a.id===state.account?'已选中':'切换账号 →'}</button>${a.id===state.account?`<button class="btn sec-full-sync" data-action="full-sync" data-sync-account="${esc(a.id)}">重新核对全部历史 ↻</button>`:''}<span class="muted tiny">解绑尚未开放</span></div></article>`).join(''):infoBox('还没有绑定游戏账号','登录游戏客户端，启动同步后确认当前身份。','sync')}</div><button class="sec-add-account" data-action="bind">${icon('user',17)} 绑定另一个游戏账号<span>先登录目标游戏账号，再进行身份确认 ${icon('arrow',15)}</span></button><div class="sec-shield-note">${icon('shield',23)}<div><strong>同步前核对账号</strong><p>确认网页所选账号与客户端登录账号一致。</p></div></div></section><section class="panel sec-receipts"><div class="panel-head"><div><span class="sec-index num">02 /</span><h2>${job?.mode==='full'?'本次全量核对状态':'本次同步状态'}</h2></div><span class="eyebrow">CURRENT SYNC</span></div><div class="receipt-content">${job?`<span class="tag ${job.state==='completed'?'tag-lime':''}">${esc(syncStateLabel(job))}</span><p>${esc(accountName(job.identity))}</p><div class="sync-counters"><span>已扫描<strong class="num">${fmt(job.scanned,0)}</strong></span><span>已上传<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>已跳过<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="muted">${esc(job.state==='completed'?stopText(job.stop_reason):job.state==='failed'?failureText(job):'这里只展示当前会话读取到的任务回执。')}</p><button class="text-link" data-action="resume-sync">查看本次状态 →</button>`:saved?'<p>检测到尚未读取的同步任务。</p><button class="btn" data-action="resume-sync">恢复查看同步状态</button>':'<p class="muted">本次会话尚未发起同步。同步后，这里会显示实际任务进度与结果。</p>'}</div></section></div><aside class="sec-settings-side"><section class="panel sec-download-panel"><span class="eyebrow">ONE SHOT. ZERO STAY.</span><h2>同步完，就下班。</h2><div class="sync-download-symbol">${icon('download',58)}<span class="num">WINDOWS<br>SYNC TOOL</span></div><p>按需启动，完成即退出。<br>让游戏拿回全部注意力。</p><ol class="sec-install-steps"><li><b class="num">01</b><span><strong>安装一次同步器</strong><small>注册网页唤起协议</small></span></li><li><b class="num">02</b><span><strong>登录游戏，点击同步</strong><small>首次使用需核对当前游戏身份</small></span></li><li><b class="num">03</b><span><strong>同步完成，自动退出</strong><small>仅保存客户端当前可返回的结算</small></span></li></ol><a href="/downloads/haidou-setup.exe" class="btn btn-dark">${icon('download',18)} 下载 Windows 同步器 <span class="num">.EXE</span></a><button class="usage-settings-link" data-account-tool="usage">查看使用介绍与常见问题 ↗</button></section><section class="panel sec-security-panel"><span class="eyebrow">KEEP IT PERSONAL</span><h2>网站账号</h2><div class="sec-security-row"><span>当前会话</span><strong>${esc(state.user?.username || '已登录')}</strong></div><div class="sec-security-row"><span>登录方式</span><strong>站长提供账号 · 密码登录</strong></div><div class="sec-security-row"><span>访问范围</span><strong>本人绑定账号</strong></div><div class="sec-security-actions">${state.user?.is_admin?'<button class="btn btn-lime" data-view="admin">进入站长后台 ↗</button><button class="btn btn-dark" data-provision-open>发放账号 ↗</button>':''}<button class="btn" data-email-bind>绑定 / 更换邮箱 ↗</button><button class="btn btn-lime" data-account-tool="password">修改密码 ${icon('shield',17)}</button><button class="btn" data-action="logout">退出登录 ${icon('arrow',17)}</button></div><p class="muted">${state.user?.is_admin?"站长可选择绑定邮箱，用于忘记密码时自助找回。":"绑定邮箱后，忘记密码时即可收验证码找回。"}修改密码后需要重新登录，战绩会保留。</p></section></aside></div>`;
+    return `<div class="sec-context"><span class="tag">YOUR ACCOUNT. YOUR DATA.</span><span>每个游戏账号独立记录，只有你决定何时同步。</span></div><div class="sec-settings-layout"><div class="sec-settings-main"><section class="panel sec-bound-panel"><div class="panel-head"><div><span class="sec-index num">01 /</span><h2>已绑定游戏账号</h2></div><span class="tag">${state.accounts.length} 个账号</span></div><div class="sec-account-list">${state.error?infoBox('账号暂时无法读取',state.error):state.loading&&!state.accounts.length?'<div class="loading-state">正在读取账号…</div>':state.accounts.length?state.accounts.map(a=>`<article class="sec-account-card${a.id===state.account?' is-selected':''}"><span class="generic-avatar sec-account-portrait">${icon('user',28)}</span><div class="sec-account-info"><div><h3>${esc(accountName(a))}</h3>${a.id===state.account?'<span class="sec-current-tag">当前账号</span>':''}</div><p>${esc(a.platform_id)} <span class="sec-confirmed">${icon('shield',12)} ${a.binding_method==='manual_confirmation'?'人工确认绑定':'已绑定'}</span></p><code title="${esc(a.puuid)}">PUUID ${esc(short(a.puuid))}</code><small class="muted">确认时间 ${date(a.confirmed_at,true)}</small></div><div class="sec-account-actions"><button class="text-link" data-account="${esc(a.id)}"${a.id===state.account?' disabled':''}>${a.id===state.account?'已选中':'切换账号 →'}</button>${a.id===state.account?`<button class="btn sec-full-sync" data-action="full-sync" data-sync-account="${esc(a.id)}">重新核对全部历史 ↻</button>`:''}<span class="muted tiny">解绑尚未开放</span></div></article>`).join(''):infoBox('还没有绑定游戏账号','登录游戏客户端，启动同步后确认当前身份。','sync')}</div><button class="sec-add-account" data-action="bind">${icon('user',17)} 绑定另一个游戏账号<span>先登录目标游戏账号，再进行身份确认 ${icon('arrow',15)}</span></button><div class="sec-shield-note">${icon('shield',23)}<div><strong>同步前核对账号</strong><p>确认网页所选账号与客户端登录账号一致。</p></div></div></section><section class="panel sec-receipts"><div class="panel-head"><div><span class="sec-index num">02 /</span><h2>${job?.mode==='full'?'本次全量核对状态':'本次同步状态'}</h2></div><span class="eyebrow">CURRENT SYNC</span></div><div class="receipt-content">${job?`<span class="tag ${job.state==='completed'?'tag-lime':''}">${esc(syncStateLabel(job))}</span><p>${esc(accountName(job.identity))}</p><div class="sync-counters"><span>已扫描<strong class="num">${fmt(job.scanned,0)}</strong></span><span>已上传<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>已跳过<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="muted">${esc(job.state==='completed'?stopText(job.stop_reason):job.state==='failed'?failureText(job):'这里只展示当前会话读取到的任务回执。')}</p><button class="text-link" data-action="resume-sync">查看本次状态 →</button>`:saved?'<p>检测到尚未读取的同步任务。</p><button class="btn" data-action="resume-sync">恢复查看同步状态</button>':'<p class="muted">本次会话尚未发起同步。同步后，这里会显示实际任务进度与结果。</p>'}</div></section></div><aside class="sec-settings-side"><section class="panel sec-download-panel"><span class="eyebrow">ONE SHOT. ZERO STAY.</span><h2>同步完，就下班。</h2><div class="sync-download-symbol">${icon('download',58)}<span class="num">WINDOWS<br>SYNC TOOL</span></div><p>按需启动，完成即退出。<br>让游戏拿回全部注意力。</p><ol class="sec-install-steps"><li><b class="num">01</b><span><strong>安装一次同步器</strong><small>注册网页唤起协议</small></span></li><li><b class="num">02</b><span><strong>登录游戏，点击同步</strong><small>首次使用需核对当前游戏身份</small></span></li><li><b class="num">03</b><span><strong>同步完成，自动退出</strong><small>仅保存客户端当前可返回的结算</small></span></li></ol><a href="/downloads/haidou-setup.exe" class="btn btn-dark">${icon('download',18)} 下载 Windows 同步器 <span class="num">.EXE</span></a><button class="usage-settings-link" data-account-tool="usage">查看使用介绍与常见问题 ↗</button></section><section class="panel sec-security-panel"><span class="eyebrow">KEEP IT PERSONAL</span><h2>网站账号</h2><div class="sec-security-row"><span>当前会话</span><strong>${esc(state.user?.username || '已登录')}</strong></div><div class="sec-security-row"><span>登录方式</span><strong>站长提供账号 · 密码登录</strong></div><div class="sec-security-row"><span>访问范围</span><strong>本人绑定账号</strong></div><div class="sec-security-actions">${state.user?.is_admin?'<button class="btn btn-lime" data-view="admin">进入站长后台 ↗</button><button class="btn btn-dark" data-provision-open>发放账号 ↗</button>':''}<button class="btn" data-bind-email>绑定 / 更换邮箱 ↗</button><button class="btn btn-lime" data-account-tool="password">修改密码 ${icon('shield',17)}</button><button class="btn" data-action="logout">退出登录 ${icon('arrow',17)}</button></div><p class="muted">${state.user?.is_admin?"站长可选择绑定邮箱，用于忘记密码时自助找回。":"绑定邮箱后，忘记密码时即可收验证码找回。"}修改密码后需要重新登录，战绩会保留。</p></section></aside></div>`;
   }
   function query(cursor='',limit=20) { const q=new URLSearchParams({account_id:state.account,queue_id:'2400',limit:String(limit)});if(state.version!=='all')q.set('patch',state.version);if(cursor)q.set('cursor',cursor);return q.toString(); }
   async function loadAccounts(preferred='') {
@@ -340,7 +340,7 @@
   function openAuth() {
     if(state.auth==='signed-in'){navigate('settings');return;}
     if(!state.authBusy){ArcadeUI.auth('reset');$('#authError').textContent='';$('#authSubmit').innerHTML=loginButton();}
-    $('#authHelp').textContent='请使用站长提供的网站账号登录。';
+    $('#authHelp').textContent='使用网站账号登录，或通过邮箱验证注册新账号。';
     $('#authDialog').showModal();
   }
   async function submitAuth(event) {
@@ -349,7 +349,7 @@
     if(!$('#authForm').checkValidity()){const invalid=$('#authForm :invalid');ArcadeUI.auth('error',invalid?.id==='username'?'请输入 3–32 位字母、数字或下划线组成的网站账号。':'请输入网站密码。');invalid?.focus();return;}
     const body={username:$('#username').value.trim(),password:$('#password').value,remember:$('#rememberPassword').checked};
     state.authBusy=true;$('#authSubmit').disabled=true;$('#authError').textContent='';ArcadeUI.auth('busy');
-    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';if(!state.user.setup_required)authAssist.loginSucceeded(body.username,body.password,body.remember);$('#password').value='';await ArcadeUI.auth('success');await ArcadeUI.close($('#authDialog'));if(state.user.setup_required){state.loading=false;render();if(state.user.must_change_password)accountTools.openPassword();else emailBinding.open();return;}await loadAccounts();offerFirstSync();}
+    try {const d=await api('auth/login',{method:'POST',body,auth:false});accountSessionVersion++;state.csrf=d.csrf;state.user=d.user;state.auth='signed-in';if(!state.user.setup_required)authAssist.loginSucceeded(body.username,body.password,body.remember);$('#password').value='';await ArcadeUI.auth('success');await ArcadeUI.close($('#authDialog'));if(state.user.setup_required){state.loading=false;render();if(state.user.must_change_password)accountTools.openPassword();return;}await loadAccounts();offerFirstSync();}
     catch(error){ArcadeUI.auth('error',error.status===401?'用户名或密码不正确，请重新输入。':error.message);}
     finally{body.password='';state.authBusy=false;$('#authSubmit').disabled=false;$('#authSubmit').innerHTML=loginButton();}
   }
@@ -477,6 +477,31 @@
     ArcadeUI.sync(job,{onClose:()=>$('#syncDialog').close(),onReopen:resumeSync});
   }
   function syncCounters(job){return `<div class="sync-counters"><span>已扫描<strong class="num">${fmt(job.scanned,0)}</strong></span><span>已读页数<strong class="num">${fmt(job.pages,0)}</strong></span><span>已确认保存<strong class="num">${fmt(job.uploaded,0)}</strong></span><span>已存在 / 跳过<strong class="num">${fmt(job.skipped,0)}</strong></span></div><p class="sync-subnote">本次任务已确认的数量，不代表全部历史。已保存的战绩会保留，重新同步会识别已有记录。</p>`;}
+  function chooseSyncMode(){
+    if(state.auth!=='signed-in'){openAuth();return;}
+    const dialog=$('#syncModeDialog');
+    if(!dialog){toast('网页已更新，请刷新后选择同步方式。');return;}
+    if(dialog.open||state.syncCreating||state.user?.setup_required)return;
+    const accountID=state.account, target=state.accounts.find(a=>a.id===accountID);
+    if(!target&&(state.loading||state.error)){
+      toast(state.error?'暂时无法读取绑定账号，正在重试。':'正在读取绑定账号，请稍后再点同步。');
+      if(state.error&&!state.loading)loadAccounts();
+      return;
+    }
+    const session=accountSessionVersion;
+    $('#syncModeTarget').textContent=target?'当前游戏账号 · '+accountName(target)+' · '+target.platform_id:'请先在这台电脑上登录 LOL，首次导入时会请你确认游戏账号。';
+    $('#syncRecentLabel').textContent=target?'同步新增战绩':'首次导入战绩';
+    $('#syncRecentHint').textContent=target?'优先读取最近对局，补上新战绩。':'绑定后，补齐客户端当前可查的海斗战绩。';
+    dialog.querySelector('[value="full"]').hidden=!target;
+    dialog.returnValue='';
+    dialog.addEventListener('close',()=>{
+      const mode=dialog.returnValue;
+      if(!['incremental','full'].includes(mode)||session!==accountSessionVersion||state.auth!=='signed-in'||state.user?.setup_required)return;
+      if(state.account!==accountID||(mode==='full'&&!target)){toast('游戏账号已变化，请重新选择同步方式。');return;}
+      createSync(false,mode,accountID);
+    },{once:true});
+    dialog.showModal();
+  }
   async function confirmFullSync(accountID){
     if(state.auth!=='signed-in'){openAuth();return;}if(fullConfirmBusy||state.syncCreating)return;
     const target=state.accounts.find(a=>a.id===accountID);if(!target||accountID!==state.account)return;
@@ -585,7 +610,7 @@
       case 'close-auth':ArcadeUI.close($('#authDialog'));break;
       case 'close-detail':detailEpoch++;$('#detailDialog').close();break;
       case 'close-sync':stopPolling();clearLaunchTicket();$('#syncDialog').close();if(state.sync?.state==='completed')navigate('dashboard');break;
-      case 'sync':createSync(false);break;
+      case 'sync':chooseSyncMode();break;
       case 'full-sync':confirmFullSync(button.dataset.syncAccount);break;
       case 'bind':createSync(true);break;
       case 'retry-sync':retrySync();break;
@@ -651,8 +676,7 @@
   $('#detailDialog').addEventListener('close',()=>{detailEpoch++;});
   $('#authDialog').addEventListener('close',()=>{$('#password').value='';});
   const authAssist=AuthAssist.create({requestReset:body=>api('auth/recovery/confirm',{method:'POST',body,auth:false}),requestCode:body=>api('auth/recovery/request',{method:'POST',body,auth:false}),sessionGeneration:()=>accountSessionVersion,onReset:()=>passwordReauthenticate('密码已重置，请使用新密码登录。'),onUncertain:message=>passwordReauthenticate(message)});
-  const emailBinding=EmailBinding.create({request:api,isAuthenticated:()=>state.auth==='signed-in',sessionGeneration:()=>accountSessionVersion,onLogin:openAuth,onBound:async()=>{if(state.user?.setup_required){emailBinding.reset();navigate('dashboard');await initSession();}else{const generation=accountSessionVersion;const r=await api('auth/me');if(generation===accountSessionVersion){state.user=r.user||state.user;render();memberCenter.render();}}}});
-  const onboarding=AccountOnboarding.create({request:api,getUser:()=>state.user,onPassword:()=>accountTools.openPassword(),onEmail:()=>emailBinding.open(),onRefresh:initSession,onLogout:logout,isCurrent:()=>accountSessionVersion,onProvisioned:()=>adminConsole.refresh()});
+  const onboarding=AccountOnboarding.create({request:api,getUser:()=>state.user,onPassword:()=>accountTools.openPassword(),onRefresh:initSession,onLogout:logout,isCurrent:()=>accountSessionVersion,onProvisioned:()=>adminConsole.refresh()});
   const siteSupport=SiteSupport.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,sessionGeneration:()=>accountSessionVersion,onLogin:openAuth});
   const adminConsole=AdminConsole.create({request:api,getUser:()=>state.user,isCurrent:()=>accountSessionVersion,onProvision:()=>onboarding.open(),feedback:siteSupport});
   const accountTools=AccountTools.create({
@@ -667,6 +691,7 @@
     onSaved(user){state.user=user;render();memberCenter.render();},
     onLogoutAll(){accountSessionVersion++;saveSync('');expireSession();$('#toasts').replaceChildren();toast('所有设备已退出，请重新登录。');openAuth();}
   });
+  const publicRegistration=PublicRegistration.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,sessionGeneration:()=>accountSessionVersion,onBound:initSession,onLogin:openAuth,toast});
   const memberRanks=MemberRanks.create({api,getUser:()=>state.auth==='signed-in'?state.user:null,sessionGeneration:()=>accountSessionVersion,onLogin:openAuth});
   function passwordReauthenticate(message){const username=state.user?.username||$('#username').value;saveSync('');state.sync=null;expireSession();$('#username').value=username;$('#toasts').replaceChildren();toast(message);openAuth();$('#authHelp').textContent=message;}
   document.querySelectorAll('[data-icon]').forEach(el=>{el.innerHTML=icon(el.dataset.icon);});

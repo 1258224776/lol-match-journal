@@ -18,3 +18,5 @@
 Dockerfile text eol=lf
 # Published content-addressed snapshots must retain their exact digest bytes.
 web/game-assets/snapshots/** -text
+# Production recorded this historical migration with CRLF; preserve its exact bytes.
+internal/backend/migrations/013_content_reports.sql -text

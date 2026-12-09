@@ -103,3 +103,17 @@ body:has(dialog[open]) .entry-ticker-track{animation-play-state:paused}
 @media(max-width:600px){.entry-art{min-height:310px}.entry-art-caption{left:22px;bottom:64px;max-width:calc(100% - 44px);font-size:9px;letter-spacing:.8px}.entry-select{left:22px;right:18px}.entry-burst{bottom:105px;width:164px}.entry-burst>div{padding:25px 12px}.entry-burst strong{font-size:22px}.entry-ticker strong{font-size:20px}.entry-live{font-size:10px;line-height:1.6}.entry-roadmap li:hover{transform:none}.toasts{top:80px;right:16px}.notice-heading{padding:30px 20px 20px}.notice-heading h2{font-size:32px}.notice-version{right:15px;bottom:20px;font-size:13px}.notice-body{padding:20px 19px 8px}.notice-body>h3{font-size:20px}.notice-lines li{gap:12px}.notice-actions{padding:18px 19px 23px;flex-direction:column;align-items:stretch}.notice-actions .btn{width:100%;font-size:14px}.sync-complete-stamp{font-size:18px}#authDialog.is-verified:after{font-size:19px;top:100px;right:18px}}
 @media(max-width:600px){.entry-select{right:auto;gap:7px}.entry-select button{flex-shrink:0}.entry-burst strong{font-size:20px}}
 @media(prefers-reduced-motion:reduce){dialog[open],dialog[open].is-closing,.entry-copy h1,.entry-copy h1 em:before,.entry-art img,.entry-burst,.entry-ticker-track,.is-switching .entry-wipe,.is-switching .entry-art-caption,.is-switching .entry-burst,.is-switching .entry-art-mark,#authDialog.is-denied,#authDialog.is-verified:after,#authDialog.is-verifying #authSubmit,#authError,.arcade-toast,.sync-is-active .sync-work-track>span,.sync-complete-stamp,.arcade-loading{animation:none!important} :is(.btn,.entry-action,.sync-button,.entry-select button,.entry-roadmap li,.notice-lines li,.close-button,#authDialog input){transition:none!important}.toast-countdown{visibility:hidden}.entry-ticker-track>div[aria-hidden]{display:none}.entry-ticker-track{width:100%;}.entry-ticker-track>div{flex-wrap:wrap;white-space:normal}.entry-select button[aria-pressed="true"] i{transform:scaleX(1)!important}}
+
+#syncModeDialog .dialog-body { display: grid; gap: 12px; }
+#syncModeTarget { margin: 0 0 4px; overflow-wrap: anywhere; }
+#syncModeDialog .sync-mode-option {
+  display: grid;
+  justify-items: start;
+  gap: 5px;
+  width: 100%;
+  padding: 13px 16px;
+  white-space: normal;
+  text-align: left;
+}
+#syncModeDialog .sync-mode-option small { font-weight: 500; line-height: 1.5; }
+#syncModeDialog .sync-mode-option[hidden] { display: none; }

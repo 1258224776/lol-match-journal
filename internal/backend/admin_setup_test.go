@@ -46,7 +46,11 @@ func TestAdminDatabaseSetupDoesNotRequireEmail(t *testing.T) {
 		t.Fatal(err)
 	}
 	u, err = s.UserByID(ctx, u.ID)
-	if err != nil || !u.SetupRequired {
-		t.Fatal("ordinary account email requirement lost")
+	if err != nil || u.SetupRequired || u.EmailVerified {
+		t.Fatal("ordinary account with a legacy onboarding flag should be ready")
+	}
+	page, err := s.ManagedUsers(ctx, u.Username, 1)
+	if err != nil || len(page.Items) != 1 || page.Items[0].SetupRequired {
+		t.Fatal("admin list marks an existing member as pending", err)
 	}
 }

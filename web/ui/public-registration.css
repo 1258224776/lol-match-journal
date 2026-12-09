@@ -1,0 +1,12 @@
+.registration-dialog {width:min(560px,calc(100vw - 32px));border:3px solid #111;box-shadow:8px 8px 0 #111;}
+.registration-dialog .dialog-head{background:#ccff00;border-bottom:3px solid #111;}
+.registration-dialog .dialog-body{padding:24px;}
+.registration-dialog [hidden]{display:none!important;}
+.registration-dialog .form-field{margin-bottom:14px;}
+.registration-dialog input{width:100%;box-sizing:border-box;min-width:0;}
+.registration-dialog input:focus{outline:2px solid #111;box-shadow:4px 4px 0 #ccff00;}
+.registration-dialog #registrationFeedback{font-size:13px;line-height:1.6;}
+.registration-dialog #registrationSubmit{width:100%;}
+.registration-dialog .email-code-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;}
+.registration-settings{padding:20px;border:2px solid #111;background:#fff;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:20px 0;}
+@media(max-width:600px){.registration-dialog .dialog-body{padding:16px}.registration-settings{flex-wrap:wrap}}

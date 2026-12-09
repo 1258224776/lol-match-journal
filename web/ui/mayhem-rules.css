@@ -18,3 +18,41 @@
 .mayhem-rules .era-view-controls{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:16px;border-bottom:2px solid #111}.mayhem-rules .era-mode-tabs{display:flex;gap:10px}.mayhem-rules .era-mode-tabs button{min-height:42px;padding:8px 20px;font-size:15px;font-weight:900;box-shadow:4px 4px #111}.mayhem-rules .era-mode-tabs button[aria-pressed=true]{background:#111;color:#ccff00;box-shadow:4px 4px #ccff00}.mayhem-rules .era-band-season{padding:8px 0}.mayhem-rules .era-band-season>span{font-size:10px;font-weight:800;letter-spacing:.12em;color:#52525b}.mayhem-rules .era-band-season h2{font-size:30px;margin:5px 0 8px;color:#111;font-weight:900}.mayhem-rules .era-band-season p{font-size:13px;margin:0;line-height:1.6}.mayhem-rules .era-no-bands{padding:40px 24px;background:#f2f2ec;border:2px solid #111}.mayhem-rules .era-no-bands h3{font-size:22px}.mayhem-rules .era-no-bands p{font-size:13px;line-height:1.7}.mayhem-rules .era-no-bands button{padding:10px 15px;background:#ccff00;box-shadow:4px 4px #111;font-weight:800}.mayhem-rules .era-band h4{font-size:26px}.mayhem-rules .era-band p{font-size:14px;line-height:1.7}.mayhem-rules .era-band-copy{padding:20px 24px}.mayhem-rules .era-band-main{margin-block:12px}.mayhem-rules .era-watermark{font-size:120px}.mayhem-rules .era-map-card h4{font-size:27px}.mayhem-rules .era-map-card>div{align-self:center;padding:24px}.mayhem-rules .era-map-card p{font-size:14px;line-height:1.8}.mayhem-rules [data-era-maps]>.era-section-heading h3{font-size:24px}
 @container mayhem (max-width:760px){.mayhem-rules .era-view-controls{align-items:start;flex-wrap:wrap;gap:14px}.mayhem-rules .era-mode-tabs{flex:1}.mayhem-rules .era-mode-tabs button{flex:1;padding:8px 10px;font-size:13px}.mayhem-rules .era-patch-select{display:flex}.mayhem-rules .era-band-copy{padding:16px}.mayhem-rules .era-band h4{font-size:22px}.mayhem-rules .era-band p{font-size:13px}}
 @container mayhem (max-width:610px){.mayhem-rules .era-band{min-height:0;grid-template-rows:auto 220px}.mayhem-rules .era-band-copy{width:100%;gap:8px}.mayhem-rules .era-band-main{margin:0}.mayhem-rules .era-art-button{width:100%;margin:0}.mayhem-rules .era-map-card{min-height:0;grid-template-rows:auto 220px}.mayhem-rules .era-map-card>div{width:100%;padding:16px}.mayhem-rules .era-band-season h2{font-size:26px}.mayhem-rules .era-no-bands{padding:24px 16px}}
+
+/* These event posters frame a 1024 × 624 illustration inside a square texture. */
+.mayhem-rules .era-art-button[data-era-zoom$="/band-TrueDamage.png"] { --portrait-y: 41%; --square-y: 46%; }
+.mayhem-rules .era-art-button[data-era-zoom$="/band-Worlds.png"] { --portrait-y: 51%; --square-y: 51%; }
+.mayhem-rules .era-art-button[data-era-zoom$="/band-KDA.png"] { --portrait-y: 32%; --square-y: 43%; }
+.mayhem-rules .era-art-button[data-era-zoom$="/band-KDA-16.21.png"] { --portrait-y: 18%; --square-y: 37%; }
+.mayhem-rules .era-art-button[data-era-zoom$="/band-Heartsteel.png"] { --portrait-y: 12%; --square-y: 35%; }
+.mayhem-rules .era-art-button[data-era-zoom$="/band-Pentakill.png"] { --portrait-y: 35%; --square-y: 44%; }
+
+.mayhem-rules .era-band .era-band-art {
+  object-position: center var(--square-y, 22%);
+}
+@supports (object-view-box: inset(10%)) {
+  .mayhem-rules .era-band .era-band-art {
+    object-view-box: var(--poster-trim, none);
+    object-position: center var(--portrait-y, 22%);
+  }
+}
+.mayhem-rules .era-art-button:is(
+  [data-era-zoom$="/band-TrueDamage.png"], [data-era-zoom$="/band-Worlds.png"],
+  [data-era-zoom$="/band-KDA.png"], [data-era-zoom$="/band-KDA-16.21.png"],
+  [data-era-zoom$="/band-Heartsteel.png"], [data-era-zoom$="/band-Pentakill.png"]
+) {
+  --poster-trim: inset(19.53125% 0);
+}
+@container mayhem (min-width: 611px) {
+  /* True Damage has two rows of faces, including two at the bottom. */
+  .mayhem-rules .era-art-button[data-era-zoom$="/band-TrueDamage.png"] { aspect-ratio: 2.3; }
+}
+@container mayhem (max-width: 610px) {
+  .mayhem-rules .era-band:has(.era-art-button:is(
+    [data-era-zoom$="/band-TrueDamage.png"], [data-era-zoom$="/band-Worlds.png"],
+    [data-era-zoom$="/band-KDA.png"], [data-era-zoom$="/band-KDA-16.21.png"],
+    [data-era-zoom$="/band-Heartsteel.png"], [data-era-zoom$="/band-Pentakill.png"]
+  )) {
+    grid-template-rows: auto min(220px, 61cqw);
+  }
+}
