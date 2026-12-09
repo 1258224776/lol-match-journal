@@ -84,6 +84,10 @@ def build(check=False):
     homepage = (ROOT / 'index.html').read_text(encoding='utf-8')
     drawer = re.search(r'<dialog id="navDrawer".*?</dialog>', homepage, flags=re.S)[0]
     entry('match.html', [drawer], 'shared-navigation', check)
+    if not check:
+        for name in ('style.css', 'ui/entry-comic.js', 'index.html', 'match.html'):
+            source = ROOT / name
+            source.with_suffix(source.suffix + '.gz').write_bytes(gzip.compress(source.read_bytes(), mtime=0))
     print('PASS: bundles match sources' if check else 'Built homepage + match bundles and immutable public references.')
 
 
