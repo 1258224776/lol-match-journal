@@ -4,6 +4,8 @@ package syncer
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -74,9 +76,14 @@ func (e *APIError) Error() string {
 }
 
 type Cloud struct {
+	stateMu         sync.RWMutex
 	compactBatches  bool
+	batchFormat     string
+	maxBatchSize    int
 	identity        *backend.Identity
 	queueID         int
+	serverSkew      time.Duration
+	hasServerSkew   bool
 	timings         runTimings
 	base            string
 	client          *http.Client
@@ -90,6 +97,62 @@ type Cloud struct {
 	feedbackStopped bool
 }
 
+func (c *Cloud) MaxBatchSize() int {
+	c.stateMu.RLock()
+	n := c.maxBatchSize
+	c.stateMu.RUnlock()
+	if n >= 1 && n <= 25 {
+		return n
+	}
+	return 10
+}
+
+// LocalDeadline converts a server UTC expiry into a local-clock deadline using
+// the HTTP Date header observed during claim/status responses, so skewed Windows
+// PC clocks never cancel a 4-hour sync prematurely.
+func (c *Cloud) LocalDeadline(serverExpiry time.Time) time.Time {
+	c.stateMu.RLock()
+	hasSkew, skew := c.hasServerSkew, c.serverSkew
+	c.stateMu.RUnlock()
+	return AdjustServerDeadline(time.Now(), serverExpiry, skew, hasSkew)
+}
+
+func AdjustServerDeadline(now, serverExpiry time.Time, skew time.Duration, hasSkew bool) time.Time {
+	if serverExpiry.IsZero() {
+		return serverExpiry
+	}
+	if !hasSkew {
+		return serverExpiry
+	}
+	// skew = localNow - serverNow, so serverExpiry in local clock is serverExpiry + skew.
+	// Clamp remaining duration to [0, 4h] to guard against malformed Date headers.
+	adjusted := serverExpiry.Add(skew)
+	remaining := adjusted.Sub(now)
+	if remaining < 0 {
+		return now
+	}
+	if remaining > 4*time.Hour {
+		return now.Add(4 * time.Hour)
+	}
+	return adjusted
+}
+
+func retryWithJitter(delay time.Duration) time.Duration {
+	var b [2]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return delay
+	}
+	// Spread synchronized retries across 0..300ms while preserving Retry-After as a floor.
+	jitterMS := int(binary.LittleEndian.Uint16(b[:]) % 300)
+	return delay + time.Duration(jitterMS)*time.Millisecond
+}
+
+func (c *Cloud) SetTransport(rt http.RoundTripper) {
+	if rt != nil && c.client != nil {
+		c.client.Transport = rt
+	}
+}
+
 func NewCloud(base string) (*Cloud, error) {
 	u, e := url.Parse(base)
 	if e != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") || u.Opaque != "" {
@@ -99,23 +162,32 @@ func NewCloud(base string) (*Cloud, error) {
 	if !local && u.Scheme != "https" {
 		return nil, errors.New("网站地址必须使用 HTTPS")
 	}
-	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, TLSHandshakeTimeout: 5 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 2}
-	return &Cloud{base: strings.TrimRight(base, "/"), client: &http.Client{Transport: transport, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("网站接口不允许重定向") }}}, nil
+	transport := &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, TLSHandshakeTimeout: 5 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 8, MaxIdleConnsPerHost: 8}
+	return &Cloud{base: strings.TrimRight(base, "/"), maxBatchSize: 10, client: &http.Client{Transport: transport, Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return errors.New("网站接口不允许重定向") }}}, nil
 }
 func (c *Cloud) Close() {
 	c.stopFeedback()
+	c.stateMu.Lock()
 	c.token = ""
 	c.identity = nil
 	c.queueID = 0
 	c.compactBatches = false
+	c.batchFormat = ""
+	c.maxBatchSize = 10
 	c.ready = false
+	c.hasServerSkew = false
+	c.serverSkew = 0
+	c.stateMu.Unlock()
 	c.client.CloseIdleConnections()
 }
 
 // Phase is optional observation: it must never block reading, uploads, or resume
 // checkpoints. Coalesce rapid transitions; send at most once per two seconds.
 func (c *Cloud) Phase(ctx context.Context, phase string) {
-	if !c.ready {
+	c.stateMu.RLock()
+	ready := c.ready
+	c.stateMu.RUnlock()
+	if !ready {
 		return
 	}
 	c.feedbackMu.Lock()
@@ -130,7 +202,10 @@ func (c *Cloud) Phase(ctx context.Context, phase string) {
 // Work carries estimates separately from server-confirmed upload counters.
 // A slow telemetry endpoint never delays the actual synchronization pipeline.
 func (c *Cloud) Work(ctx context.Context, work backend.SyncWorkProgress) {
-	if !c.ready {
+	c.stateMu.RLock()
+	ready := c.ready
+	c.stateMu.RUnlock()
+	if !ready {
 		return
 	}
 	c.feedbackMu.Lock()
@@ -221,12 +296,24 @@ func (c *Cloud) requestWithRecovery(ctx context.Context, method, path string, bo
 			return e
 		}
 	}
-	if len(data) > 2*1024*1024 {
+	c.stateMu.RLock()
+	batchFormat, compactBatches := c.batchFormat, c.compactBatches
+	c.stateMu.RUnlock()
+	plainLimit := 2 * 1024 * 1024
+	if path == "/sync/batch" && batchFormat == backend.CompactSyncBatchFormatV2 {
+		plainLimit = 4 * 1024 * 1024
+	}
+	if len(data) > plainLimit {
+		if path == "/sync/batch" {
+			return backend.ErrCompactTooLarge
+		}
 		return errors.New("同步批次过大")
 	}
 	encoding := ""
 	if path == "/sync/batch" {
-		if c.compactBatches {
+		if batchFormat == backend.CompactSyncBatchFormatV2 {
+			data, encoding, e = backend.EncodeCompactSyncBatchV2(data)
+		} else if compactBatches {
 			data, encoding, e = backend.EncodeCompactSyncBatch(data)
 		} else {
 			data, encoding, e = backend.EncodeSyncBatch(data)
@@ -257,8 +344,12 @@ func (c *Cloud) requestWithRecovery(ctx context.Context, method, path string, bo
 			return errors.New("无法创建网站请求")
 		}
 		r.Header.Set("Content-Type", "application/json")
-		if path == "/sync/batch" && c.compactBatches {
-			r.Header.Set("X-Haidou-Batch-Format", "fields-v1")
+		if path == "/sync/batch" {
+			if batchFormat == backend.CompactSyncBatchFormatV2 {
+				r.Header.Set("X-Haidou-Batch-Format", backend.CompactSyncBatchFormatV2)
+			} else if compactBatches {
+				r.Header.Set("X-Haidou-Batch-Format", backend.CompactSyncBatchFormat)
+			}
 		}
 		if path == "/sync/progress" || path == "/sync/complete" || path == "/sync/fail" {
 			if stats := c.TimingSnapshot(); stats != (backend.SyncTimings{}) {
@@ -271,8 +362,11 @@ func (c *Cloud) requestWithRecovery(ctx context.Context, method, path string, bo
 		if encoding != "" {
 			r.Header.Set("Content-Encoding", encoding)
 		}
-		if c.token != "" {
-			r.Header.Set("Authorization", "Bearer "+c.token)
+		c.stateMu.RLock()
+		token := c.token
+		c.stateMu.RUnlock()
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
 		}
 		client := c.client
 		var finishAttempt func()
@@ -295,6 +389,15 @@ func (c *Cloud) requestWithRecovery(ctx context.Context, method, path string, bo
 			}
 			e = errors.New("无法连接网站，请检查测试入口和网络")
 		} else {
+			if dateHeader := response.Header.Get("Date"); dateHeader != "" {
+				if serverNow, parseErr := http.ParseTime(dateHeader); parseErr == nil {
+					skew := time.Since(serverNow)
+					c.stateMu.Lock()
+					c.serverSkew = skew
+					c.hasServerSkew = true
+					c.stateMu.Unlock()
+				}
+			}
 			limited, readErr := io.ReadAll(io.LimitReader(response.Body, 4*1024*1024+1))
 			response.Body.Close()
 			if finishAttempt != nil {
@@ -358,7 +461,7 @@ func (c *Cloud) requestWithRecovery(ctx context.Context, method, path string, bo
 			}
 			c.Phase(ctx, phase)
 		}
-		if e = wait(ctx, delay); e != nil {
+		if e = wait(ctx, retryWithJitter(delay)); e != nil {
 			return e
 		}
 	}
@@ -372,9 +475,11 @@ func (c *Cloud) Claim(ctx context.Context, ticket string) (backend.SyncJob, erro
 // it unknown, so an old caller cannot silently claim compatibility.
 func (c *Cloud) ClaimVersion(ctx context.Context, ticket, version string) (backend.SyncJob, error) {
 	var v struct {
-		BatchFormat string          `json:"batch_format"`
-		Token       string          `json:"sync_token"`
-		Job         backend.SyncJob `json:"job"`
+		BatchFormat           string          `json:"batch_format"`
+		SupportedBatchFormats []string        `json:"supported_batch_formats"`
+		MaxBatchSize          int             `json:"max_batch_size"`
+		Token                 string          `json:"sync_token"`
+		Job                   backend.SyncJob `json:"job"`
 	}
 	if !ticketRE.MatchString(ticket) {
 		return v.Job, errors.New("同步票据格式无效")
@@ -386,18 +491,53 @@ func (c *Cloud) ClaimVersion(ctx context.Context, ticket, version string) (backe
 	if !ticketRE.MatchString(v.Token) || !ticketRE.MatchString(v.Job.ID) || v.Job.QueueID != 2400 || !backend.ValidSyncMode(v.Job.Mode) {
 		return v.Job, errors.New("同步会话不受支持")
 	}
-	c.compactBatches = v.BatchFormat == "fields-v1"
-	c.identity, c.queueID = v.Job.Identity, v.Job.QueueID
+	compact := v.BatchFormat == backend.CompactSyncBatchFormat
+	batchFormat := ""
+	maxBatch := 10
+	if compact {
+		batchFormat = backend.CompactSyncBatchFormat
+	}
+	for _, f := range v.SupportedBatchFormats {
+		if f == backend.CompactSyncBatchFormatV2 {
+			compact = true
+			batchFormat = backend.CompactSyncBatchFormatV2
+			if v.MaxBatchSize >= 10 && v.MaxBatchSize <= 25 {
+				maxBatch = v.MaxBatchSize
+			} else {
+				maxBatch = 25
+			}
+			break
+		}
+	}
+	var idCopy *backend.Identity
+	if v.Job.Identity != nil {
+		cp := *v.Job.Identity
+		idCopy = &cp
+	}
+	c.stateMu.Lock()
+	c.compactBatches = compact
+	c.batchFormat = batchFormat
+	c.maxBatchSize = maxBatch
+	c.identity = idCopy
+	c.queueID = v.Job.QueueID
 	c.token = v.Token
 	c.ready = v.Job.State == "ready"
+	c.stateMu.Unlock()
 	return v.Job, nil
 }
 func (c *Cloud) Status(ctx context.Context) (backend.SyncJob, error) {
 	var j backend.SyncJob
 	e := c.request(ctx, "GET", "/sync/status", nil, &j, true)
 	if e == nil {
+		var idCopy *backend.Identity
+		if j.Identity != nil {
+			cp := *j.Identity
+			idCopy = &cp
+		}
+		c.stateMu.Lock()
 		c.ready = j.State == "ready"
-		c.identity, c.queueID = j.Identity, j.QueueID
+		c.identity, c.queueID = idCopy, j.QueueID
+		c.stateMu.Unlock()
 	}
 	return j, e
 }
@@ -405,8 +545,15 @@ func (c *Cloud) Identity(ctx context.Context, id backend.Identity) (backend.Sync
 	var j backend.SyncJob
 	e := c.request(ctx, "POST", "/sync/identity", id, &j, false)
 	if e == nil {
+		var idCopy *backend.Identity
+		if j.Identity != nil {
+			cp := *j.Identity
+			idCopy = &cp
+		}
+		c.stateMu.Lock()
 		c.ready = j.State == "ready"
-		c.identity, c.queueID = j.Identity, j.QueueID
+		c.identity, c.queueID = idCopy, j.QueueID
+		c.stateMu.Unlock()
 	}
 	if e != nil {
 		current, se := c.Status(ctx)
@@ -442,13 +589,21 @@ func (c *Cloud) Batch(ctx context.Context, matches []backend.MatchUpload) ([]Bat
 	// Only the authenticated job's exact identity/queue can establish that this
 	// batch is durable. Diff checks participant and detail completeness as well.
 	recoverBatch := func() (bool, error) {
-		if c.identity == nil || len(matches) == 0 || len(matches) > 10 {
+		c.stateMu.RLock()
+		id := c.identity
+		queueID := c.queueID
+		maxBatch := c.maxBatchSize
+		c.stateMu.RUnlock()
+		if maxBatch < 1 || maxBatch > 25 {
+			maxBatch = 10
+		}
+		if id == nil || len(matches) == 0 || len(matches) > maxBatch {
 			return false, nil
 		}
 		ids := make([]string, 0, len(matches))
 		seen := map[string]bool{}
 		for _, m := range matches {
-			if m.PlatformID != c.identity.PlatformID || m.CollectorPUUID != c.identity.PUUID || m.QueueID != c.queueID || seen[m.RawGameID] {
+			if m.PlatformID != id.PlatformID || m.CollectorPUUID != id.PUUID || m.QueueID != queueID || seen[m.RawGameID] {
 				return false, nil
 			}
 			seen[m.RawGameID] = true
@@ -475,6 +630,24 @@ func (c *Cloud) Batch(ctx context.Context, matches []backend.MatchUpload) ([]Bat
 		return true, nil
 	}
 	e := c.requestWithRecovery(ctx, "POST", "/sync/batch", map[string]any{"matches": matches}, &r, true, recoverBatch)
+	if e != nil && len(matches) > 1 {
+		var api *APIError
+		if errors.Is(e, backend.ErrCompactTooLarge) || (errors.As(e, &api) && api.Status == http.StatusRequestEntityTooLarge) {
+			mid := len(matches) / 2
+			left, err := c.Batch(ctx, matches[:mid])
+			if err != nil {
+				return nil, err
+			}
+			right, err := c.Batch(ctx, matches[mid:])
+			if err != nil {
+				return nil, err
+			}
+			return append(left, right...), nil
+		}
+	}
+	if errors.Is(e, backend.ErrCompactTooLarge) {
+		return nil, errors.New("同步批次过大")
+	}
 	return r.Results, e
 }
 func (c *Cloud) Progress(ctx context.Context, scanned, pages, skipped int) error {

@@ -347,7 +347,7 @@ return 1`)
 
 func (s *redisSessions) RecordUpload(ctx context.Context, token string, job SyncJob, count int) error {
 	if job.State != "ready" || !bearerRE.MatchString(token) || !bearerRE.MatchString(job.ID) || !sessionIDRE.MatchString(job.UserID) ||
-		!sessionIDRE.MatchString(job.AccountID) || count < 1 || count > 10 {
+		!sessionIDRE.MatchString(job.AccountID) || count < 1 || count > 25 {
 		return ErrInvalid
 	}
 	receipt, err := opaqueToken()

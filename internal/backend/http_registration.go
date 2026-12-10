@@ -65,7 +65,16 @@ func (h *httpHandler) registrationSwitch(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	defer func() { <-h.hashSlots }()
-	if len(b.Password) > 128 || !verifyUserPassword(user, b.Password) {
+	freshUser, err := h.repo.UserByID(r.Context(), user.ID)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	if !freshUser.IsAdmin || freshUser.AuthVersion != s.AuthVersion {
+		httpFail(w, 401, "login required")
+		return
+	}
+	if len(b.Password) > 128 || !verifyUserPassword(freshUser, b.Password) {
 		httpFail(w, 400, "current password is incorrect")
 		return
 	}
@@ -77,7 +86,7 @@ func (h *httpHandler) registrationSwitch(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	err := repo.SetRegistrationEnabled(r.Context(), b.Enabled)
+	err = repo.SetRegistrationEnabled(r.Context(), b.Enabled)
 	httpRespond(w, map[string]bool{"enabled": b.Enabled}, err)
 }
 func (h *httpHandler) verificationReauth(w http.ResponseWriter, r *http.Request, s BrowserSession, password string) bool {
@@ -230,6 +239,9 @@ func (h *httpHandler) verificationConfirm(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		httpError(w, err)
 		return
+	}
+	if u.ID != "" {
+		h.accel.InvalidateUser(r.Context(), u.ID)
 	}
 	// Registration does not implicitly log in: account creation remains successful even if Redis session creation is unavailable.
 	httpJSON(w, 200, map[string]any{"verified": true, "registered": purpose == "register", "username": u.Username})

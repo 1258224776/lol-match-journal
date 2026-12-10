@@ -60,7 +60,7 @@ func (h *httpHandler) progress(w http.ResponseWriter, r *http.Request, j SyncJob
 	}
 	// Phase/work telemetry may overlap a batch receipt. Merge against the current
 	// version so it can never overwrite acknowledged counters or a terminal state.
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < 8; attempt++ {
 		current, e := h.sessions.SyncSession(r.Context(), bearer(r))
 		if e != nil {
 			httpError(w, e)
@@ -94,7 +94,13 @@ func (h *httpHandler) progress(w http.ResponseWriter, r *http.Request, j SyncJob
 		}
 		current.observeTimings(r)
 		e = h.sessions.UpdateJob(r.Context(), current, current.Version)
-		if errors.Is(e, ErrConflict) && attempt < 2 {
+		if errors.Is(e, ErrConflict) && attempt < 7 {
+			select {
+			case <-r.Context().Done():
+				httpError(w, r.Context().Err())
+				return
+			case <-time.After(5 * time.Millisecond):
+			}
 			continue
 		}
 		if e != nil {
@@ -148,9 +154,15 @@ func (h *httpHandler) failSync(w http.ResponseWriter, r *http.Request, j SyncJob
 			httpRespond(w, result, readErr)
 			return
 		}
-		if !errors.Is(err, ErrConflict) || attempt >= 4 {
+		if !errors.Is(err, ErrConflict) || attempt >= 5 {
 			httpError(w, err)
 			return
+		}
+		select {
+		case <-r.Context().Done():
+			httpError(w, r.Context().Err())
+			return
+		case <-time.After(5 * time.Millisecond):
 		}
 		j, err = h.sessions.SyncReceipt(r.Context(), bearer(r))
 		if err != nil {

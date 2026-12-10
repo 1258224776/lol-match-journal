@@ -71,6 +71,7 @@ func (s *Store) UpdateMember(ctx context.Context, id, nickname string, avatar *[
 	if result.RowsAffected() != 1 {
 		return User{}, ErrNotFound
 	}
+	s.accel.InvalidateUser(ctx, id)
 	return s.UserByID(ctx, id)
 }
 func (s *Store) MemberAvatar(ctx context.Context, id string) ([]byte, error) {
@@ -86,5 +87,6 @@ func (s *Store) RevokeMemberSessions(ctx context.Context, id string, version int
 	if result.RowsAffected() != 1 {
 		return ErrConflict
 	}
+	s.accel.InvalidateUser(ctx, id)
 	return nil
 }

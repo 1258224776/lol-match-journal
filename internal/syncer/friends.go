@@ -12,7 +12,10 @@ import (
 // Friends uploads one final observation per sync job. This optional stage makes
 // one bounded request; a later sync can retry with a new observation.
 func (c *Cloud) Friends(ctx context.Context, snapshot backend.FriendSnapshot) error {
-	if !c.ready || !ticketRE.MatchString(c.token) {
+	c.stateMu.RLock()
+	ready, token := c.ready, c.token
+	c.stateMu.RUnlock()
+	if !ready || !ticketRE.MatchString(token) {
 		return errors.New("好友同步需要已确认绑定的同步会话")
 	}
 	var receipt backend.FriendSyncReceipt
@@ -30,7 +33,10 @@ type FriendsCloud interface {
 }
 
 func (c *Cloud) Collection(ctx context.Context, snapshot backend.CollectionUpload) error {
-	if !c.ready {
+	c.stateMu.RLock()
+	ready := c.ready
+	c.stateMu.RUnlock()
+	if !ready {
 		return errors.New("需要先确认账号绑定")
 	}
 	var ack struct {

@@ -82,7 +82,13 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 		httpJSON(w, http.StatusUpgradeRequired, map[string]string{"error": "syncer_update_required", "required_version": job.RequiredVersion})
 		return
 	}
-	httpJSON(w, 200, map[string]any{"sync_token": token, "job": job, "batch_format": "fields-v1"})
+	httpJSON(w, 200, map[string]any{
+		"sync_token":              token,
+		"job":                     job,
+		"batch_format":            "fields-v1",
+		"supported_batch_formats": []string{CompactSyncBatchFormat, CompactSyncBatchFormatV2},
+		"max_batch_size":          15,
+	})
 }
 func (h *httpHandler) identity(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	if j.State != "started" && j.State != "needs_binding" {
@@ -241,24 +247,26 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 		return
 	}
 	defer func() { <-h.uploadSlots }()
-	var b struct {
-		Matches []MatchUpload `json:"matches"`
-	}
+	var b syncBatchRequest
 	if !decodeSyncBatch(w, r, &b) {
 		return
 	}
-	if len(b.Matches) == 0 || len(b.Matches) > 10 {
+	maxMatches := 10
+	if r.Header.Get("X-Haidou-Batch-Format") == CompactSyncBatchFormatV2 {
+		maxMatches = 25
+	}
+	if len(b.Matches) == 0 || len(b.Matches) > maxMatches {
 		httpFail(w, 400, "batch requires 1..10 matches")
 		return
 	}
-	seen := map[string]bool{}
+	seen := make(map[string]bool, len(b.Matches))
 	for index := range b.Matches {
 		u := &b.Matches[index]
 		if u.PlatformID != j.Identity.PlatformID || u.CollectorPUUID != j.Identity.PUUID || u.QueueID != j.QueueID {
 			httpFail(w, 400, "match does not belong to sync identity and queue")
 			return
 		}
-		if e := u.Normalize(); e != nil {
+		if e := u.normalizeOwned(); e != nil {
 			httpFail(w, 400, "invalid normalized match")
 			return
 		}
@@ -273,10 +281,24 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 		Status string        `json:"status"`
 		Result *IngestResult `json:"result,omitempty"`
 	}
-	results := make([]item, 0, len(b.Matches))
+	byGame := make(map[string]item, len(b.Matches))
 	uploaded := 0
 	remaining := b.Matches
-	if bulk, ok := h.repo.(interface {
+	if fast, ok := h.repo.(interface {
+		ingestBatchFast(context.Context, string, string, []MatchUpload) ([]IngestResult, []MatchUpload, error)
+	}); ok {
+		fresh, rest, err := fast.ingestBatchFast(r.Context(), j.UserID, j.AccountID, b.Matches)
+		if err != nil {
+			httpError(w, err)
+			return
+		}
+		for i := range fresh {
+			res := fresh[i]
+			byGame[res.GameID] = item{GameID: res.GameID, Status: "stored", Result: &res}
+		}
+		uploaded += len(fresh)
+		remaining = rest
+	} else if bulk, ok := h.repo.(interface {
 		ingestFreshBatch(context.Context, string, string, []MatchUpload) ([]IngestResult, bool, error)
 	}); ok {
 		fresh, used, err := bulk.ingestFreshBatch(r.Context(), j.UserID, j.AccountID, b.Matches)
@@ -286,7 +308,8 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 		}
 		if used {
 			for i := range fresh {
-				results = append(results, item{GameID: fresh[i].GameID, Status: "stored", Result: &fresh[i]})
+				res := fresh[i]
+				byGame[res.GameID] = item{GameID: res.GameID, Status: "stored", Result: &res}
 			}
 			uploaded = len(fresh)
 			remaining = nil
@@ -296,7 +319,7 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	for _, u := range remaining {
 		result, e := h.repo.Ingest(r.Context(), j.UserID, j.AccountID, u)
 		if errors.Is(e, ErrConflict) {
-			results = append(results, item{GameID: u.GameID(), Status: "conflict"})
+			byGame[u.GameID()] = item{GameID: u.GameID(), Status: "conflict"}
 			continue
 		}
 		if e != nil {
@@ -311,13 +334,17 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 		} else {
 			uploaded++
 		}
-		results = append(results, item{GameID: u.GameID(), Status: status, Result: &result})
+		res := result
+		byGame[u.GameID()] = item{GameID: u.GameID(), Status: status, Result: &res}
 	}
 	if uploaded > 0 {
 		// These writes have already committed even if the client lost its connection.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Second)
 		err := h.sessions.RecordUpload(ctx, bearer(r), j, uploaded)
 		cancel()
+		if h.accel != nil && j.AccountID != "" {
+			h.analysisCache.invalidate(j.UserID, j.AccountID)
+		}
 		if err != nil {
 			httpError(w, err)
 			return
@@ -326,6 +353,12 @@ func (h *httpHandler) batch(w http.ResponseWriter, r *http.Request, j SyncJob) {
 	if ingestErr != nil {
 		httpError(w, ingestErr)
 		return
+	}
+	results := make([]item, 0, len(b.Matches))
+	for _, u := range b.Matches {
+		if it, ok := byGame[u.GameID()]; ok {
+			results = append(results, it)
+		}
 	}
 	httpJSON(w, 200, map[string]any{"results": results})
 }
@@ -340,10 +373,67 @@ func (h *httpHandler) complete(w http.ResponseWriter, r *http.Request, j SyncJob
 		httpFail(w, 400, "invalid completion reason")
 		return
 	}
-	j.State = "completed"
-	j.StopReason = b.StopReason
-	j.observeTimings(r)
-	h.updateAndRespond(w, r, j)
+	if j.AccountID == "" || j.Identity == nil {
+		httpFail(w, 409, "sync is not ready")
+		return
+	}
+	a, e := h.repo.Account(r.Context(), j.UserID, j.AccountID)
+	if e != nil {
+		httpError(w, e)
+		return
+	}
+	if !sameIdentity(a.Identity, *j.Identity) {
+		httpFail(w, 409, "bound account does not match sync")
+		return
+	}
+	// Phase/work telemetry or a late batch receipt may bump job.Version right as
+	// /sync/complete arrives. Retry CAS against fresh receipts so completion never
+	// fails with a spurious 409 Conflict.
+	for attempt := 0; ; attempt++ {
+		switch j.State {
+		case "completed":
+			if j.StopReason == b.StopReason {
+				httpJSON(w, http.StatusOK, j)
+			} else {
+				httpFail(w, http.StatusConflict, "sync has already completed")
+			}
+			return
+		case "ready":
+		default:
+			httpFail(w, http.StatusConflict, "sync is not ready")
+			return
+		}
+		j.State = "completed"
+		j.StopReason = b.StopReason
+		j.observeTimings(r)
+		err := h.sessions.UpdateJob(r.Context(), j, j.Version)
+		if err == nil {
+			if j.AccountID != "" {
+				h.analysisCache.invalidate(j.UserID, j.AccountID)
+			}
+			current, readErr := h.sessions.Job(r.Context(), j.UserID, j.ID)
+			if readErr == nil && current.State == "completed" {
+				h.recordActivity(r.Context(), j.UserID, j.AuthVersion, "sync")
+			}
+			httpRespond(w, current, readErr)
+			return
+		}
+		if !errors.Is(err, ErrConflict) || attempt >= 5 {
+			httpError(w, err)
+			return
+		}
+		select {
+		case <-r.Context().Done():
+			httpError(w, r.Context().Err())
+			return
+		case <-time.After(5 * time.Millisecond):
+		}
+		j, err = h.sessions.SyncReceipt(r.Context(), bearer(r))
+		if err != nil {
+			httpError(w, err)
+			return
+		}
+	}
 }
 
 func (h *httpHandler) readFilter(w http.ResponseWriter, r *http.Request, s BrowserSession) (MatchFilter, bool) {
@@ -389,6 +479,16 @@ func (h *httpHandler) matches(w http.ResponseWriter, r *http.Request, s BrowserS
 		}
 		f.ChampionID = v
 	}
+	if h.accel != nil {
+		h.analysis(w, r, analysisCacheKey{Filter: f, Endpoint: "matches"}, func(ctx context.Context) (json.RawMessage, error) {
+			v, e := h.repo.ListMatches(ctx, f)
+			if e != nil {
+				return nil, e
+			}
+			return json.Marshal(v)
+		})
+		return
+	}
 	v, e := h.repo.ListMatches(r.Context(), f)
 	httpRespond(w, v, e)
 }
@@ -404,6 +504,16 @@ func (h *httpHandler) profile(w http.ResponseWriter, r *http.Request, s BrowserS
 func (h *httpHandler) patches(w http.ResponseWriter, r *http.Request, s BrowserSession) {
 	f, ok := h.readFilter(w, r, s)
 	if !ok {
+		return
+	}
+	if h.accel != nil {
+		h.analysis(w, r, analysisCacheKey{Filter: MatchFilter{UserID: s.UserID, AccountID: f.AccountID, QueueID: f.QueueID}, Endpoint: "patches"}, func(ctx context.Context) (json.RawMessage, error) {
+			v, e := h.repo.Patches(ctx, s.UserID, f.AccountID, f.QueueID)
+			if e != nil {
+				return nil, e
+			}
+			return json.Marshal(map[string]any{"items": v})
+		})
 		return
 	}
 	v, e := h.repo.Patches(r.Context(), s.UserID, f.AccountID, f.QueueID)

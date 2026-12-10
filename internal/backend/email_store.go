@@ -131,5 +131,9 @@ func (s *Store) ConsumeEmailChallenge(ctx context.Context, id, username, hash, n
 	if _, e = tx.Exec(ctx, `DELETE FROM email_challenges WHERE user_id=$1`, uid); e != nil {
 		return e
 	}
-	return tx.Commit(ctx)
+	if e = tx.Commit(ctx); e != nil {
+		return e
+	}
+	s.accel.InvalidateUser(ctx, uid)
+	return nil
 }

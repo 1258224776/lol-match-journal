@@ -249,11 +249,10 @@ func replaceUpdate(stage, target, digest string) error {
 	if copyErr != nil || syncErr != nil || closeErr != nil {
 		return errors.New("cannot save replacement image")
 	}
-	// MoveFileEx replaces atomically on the same volume. Failure leaves the
-	// existing executable intact, and neither path touches checkpoint files.
-	from, _ := windows.UTF16PtrFromString(tmp)
-	to, _ := windows.UTF16PtrFromString(target)
-	if err := windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH); err != nil {
+	// MoveFileEx replaces atomically on the same volume. Bounded retry tolerates
+	// brief Windows Defender scan or exiting-process image-handle release locks.
+	// Failure leaves the existing executable intact and never touches checkpoints.
+	if err := replaceFileWithRetry(tmp, target); err != nil {
 		return errors.New("cannot replace installed helper; the previous version was retained")
 	}
 	return nil

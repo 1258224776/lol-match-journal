@@ -93,6 +93,14 @@ func unsafeDetailKey(key string) bool {
 	return false
 }
 func normalizeDetails(version int, in map[string]any, fields map[string]byte) (map[string]any, error) {
+	return normalizeDetailsMode(version, in, fields, false)
+}
+
+func normalizeDetailsOwned(version int, in map[string]any, fields map[string]byte) (map[string]any, error) {
+	return normalizeDetailsMode(version, in, fields, true)
+}
+
+func normalizeDetailsMode(version int, in map[string]any, fields map[string]byte, owned bool) (map[string]any, error) {
 	if version == 0 && in == nil {
 		return nil, nil
 	}
@@ -104,8 +112,7 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 	}
 	// Complete the reviewed nullable projection before measuring the tree. A
 	// sparse HTTP payload must not pass the pre-completion budget and then return
-	// an object that fails its next normalization. Use a shallow copy so the
-	// caller's map is never mutated; nested values are still deeply cloned below.
+	// an object that fails its next normalization.
 	missing := 0
 	for key := range fields {
 		if _, present := in[key]; !present {
@@ -117,9 +124,11 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 	}
 	source := in
 	if missing > 0 {
-		source = make(map[string]any, len(in)+missing)
-		for key, value := range in {
-			source[key] = value
+		if !owned {
+			source = make(map[string]any, len(in)+missing)
+			for key, value := range in {
+				source[key] = value
+			}
 		}
 		for key := range fields {
 			if _, present := source[key]; !present {
@@ -127,10 +136,9 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 			}
 		}
 	}
-	// SGP and HTTP decode JSON with UseNumber. Clone and validate that native
-	// tree directly instead of serializing and reparsing every participant.
-	// Other Go representations retain the original JSON conversion semantics.
-	walk := detailTreeCopy{}
+	// SGP and HTTP decode JSON with UseNumber. Validate native trees directly;
+	// owned HTTP graphs skip defensive map/slice deep-cloning to slash GC churn.
+	walk := detailTreeCopy{inPlace: owned}
 	value, native, err := walk.copy(source, 0)
 	if err != nil {
 		return nil, err
@@ -210,8 +218,9 @@ func normalizeDetails(version int, in map[string]any, fields map[string]byte) (m
 // returns a map/slice owned by the caller. A non-native value uses the legacy
 // conversion path, preserving typed Go maps/slices and custom JSON marshalers.
 type detailTreeCopy struct {
-	nodes int
-	bytes int
+	nodes   int
+	bytes   int
+	inPlace bool
 }
 
 func (w *detailTreeCopy) addBytes(n int) error {
@@ -277,7 +286,10 @@ func (w *detailTreeCopy) copy(value any, depth int) (any, bool, error) {
 		if len(v) > 512 || w.addBytes(2+max(0, len(v)-1)) != nil {
 			return nil, true, ErrInvalid
 		}
-		out := make(map[string]any, len(v))
+		out := v
+		if !w.inPlace {
+			out = make(map[string]any, len(v))
+		}
 		for key, item := range v {
 			if !validDetailKey(key) || unsafeDetailKey(key) || w.addBytes(len(key)+3) != nil {
 				return nil, true, ErrInvalid
@@ -286,7 +298,11 @@ func (w *detailTreeCopy) copy(value any, depth int) (any, bool, error) {
 			if !native || err != nil {
 				return nil, native, err
 			}
-			out[key] = cloned
+			if !w.inPlace {
+				out[key] = cloned
+			} else if n, ok := item.(json.Number); ok && n == "" {
+				out[key] = cloned
+			}
 		}
 		return out, true, nil
 	case []any:
@@ -298,13 +314,20 @@ func (w *detailTreeCopy) copy(value any, depth int) (any, bool, error) {
 		if len(v) > 4096 || w.addBytes(2+max(0, len(v)-1)) != nil {
 			return nil, true, ErrInvalid
 		}
-		out := make([]any, len(v))
+		out := v
+		if !w.inPlace {
+			out = make([]any, len(v))
+		}
 		for i, item := range v {
 			cloned, native, err := w.copy(item, depth+1)
 			if !native || err != nil {
 				return nil, native, err
 			}
-			out[i] = cloned
+			if !w.inPlace {
+				out[i] = cloned
+			} else if n, ok := item.(json.Number); ok && n == "" {
+				out[i] = cloned
+			}
 		}
 		return out, true, nil
 	default:

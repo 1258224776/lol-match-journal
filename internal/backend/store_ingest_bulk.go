@@ -5,21 +5,34 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"sort"
 
 	"github.com/jackc/pgx/v5"
 )
 
 // Called only after this transaction has inserted the parent match. Existing
 // matches retain the field-by-field conflict and merge path in Ingest.
-func freshParticipantRows(u MatchUpload) ([][]any, [][]any, bool, error) {
+func freshParticipantRows(u MatchUpload) ([][]any, [][]any, []byte, bool, error) {
 	participants := make([][]any, 0, len(u.Participants))
 	augments := make([][]any, 0, len(u.Participants)*4)
+	type encodedParticipant struct {
+		puuid string
+		raw   []byte
+	}
+	encodedList := make([]encodedParticipant, 0, len(u.Participants))
+	sorted := true
+	prevPUUID := ""
 	complete := len(u.Participants) == 10
 	for _, p := range u.Participants {
 		encoded, err := json.Marshal(p)
 		if err != nil {
-			return nil, nil, false, err
+			return nil, nil, nil, false, err
 		}
+		if prevPUUID != "" && p.PUUID < prevPUUID {
+			sorted = false
+		}
+		prevPUUID = p.PUUID
+		encodedList = append(encodedList, encodedParticipant{puuid: p.PUUID, raw: encoded})
 		digest := sha256.Sum256(encoded)
 		fingerprint := hex.EncodeToString(digest[:])
 		valid := p.Complete() && (u.QueueID != 2400 || p.Augments != nil)
@@ -38,15 +51,28 @@ func freshParticipantRows(u MatchUpload) ([][]any, [][]any, bool, error) {
 			name, _ = p.Details["summonerName"].(string)
 		}
 		tag, _ := p.Details["riotIdTagline"].(string)
-		participants = append(participants, []any{u.GameID(), p.PUUID, u.StartedAt, p.ChampionID, p.Win, p.Kills, p.Deaths, p.Assists, p.Damage, p.DamageTaken, p.Gold, p.Healing, fingerprint, u.PlatformID, u.Patch, u.QueueID, p.Items, encoded, valid, p.DetailVersion, metrics.Participation, metrics.Healing, metrics.Shielding, metrics.Control, team, name, tag})
+		// Store full lossless JSON once in match_payload_archive; keep hot
+		// match_participants free of TOAST chunks.
+		participants = append(participants, []any{u.GameID(), p.PUUID, u.StartedAt, p.ChampionID, p.Win, p.Kills, p.Deaths, p.Assists, p.Damage, p.DamageTaken, p.Gold, p.Healing, fingerprint, u.PlatformID, u.Patch, u.QueueID, p.Items, nil, valid, p.DetailVersion, metrics.Participation, metrics.Healing, metrics.Shielding, metrics.Control, team, name, tag})
 		for _, a := range p.Augments {
 			augments = append(augments, []any{u.GameID(), p.PUUID, a.Slot, p.ChampionID, a.ID, p.Win, u.PlatformID, u.Patch, u.QueueID})
 		}
 	}
-	return participants, augments, complete, nil
+	if !sorted {
+		sort.Slice(encodedList, func(i, j int) bool { return encodedList[i].puuid < encodedList[j].puuid })
+	}
+	rawSlices := make([][]byte, len(encodedList))
+	for i := range encodedList {
+		rawSlices[i] = encodedList[i].raw
+	}
+	arcGz, err := gzipCompressJSONArray(rawSlices)
+	if err != nil {
+		return nil, nil, nil, false, err
+	}
+	return participants, augments, arcGz, complete, nil
 }
 
-func copyParticipantRows(ctx context.Context, tx pgx.Tx, participants, augments [][]any) error {
+func copyParticipantRows(ctx context.Context, tx pgx.Tx, participants, augments, archives [][]any) error {
 	columns := []string{"game_id", "puuid", "game_created_at", "champion_id", "is_win", "kills", "deaths", "assists", "damage_to_champions", "damage_taken", "gold_earned", "healing", "fingerprint", "platform_id", "patch", "queue_id", "items", "payload", "data_complete", "detail_version", "kill_participation", "healing_to_teammates", "shielding_to_teammates", "crowd_control_seconds", "team_id", "player_name", "player_tag"}
 	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"match_participants"}, columns, pgx.CopyFromRows(participants)); err != nil {
 		return err
@@ -57,15 +83,20 @@ func copyParticipantRows(ctx context.Context, tx pgx.Tx, participants, augments 
 			return err
 		}
 	}
+	if len(archives) > 0 {
+		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"match_payload_archive"}, []string{"game_id", "participants_gz"}, pgx.CopyFromRows(archives)); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func ingestNewParticipants(ctx context.Context, tx pgx.Tx, u MatchUpload) error {
-	participants, augments, complete, err := freshParticipantRows(u)
+	participants, augments, arcGz, complete, err := freshParticipantRows(u)
 	if err != nil {
 		return err
 	}
-	if err = copyParticipantRows(ctx, tx, participants, augments); err != nil {
+	if err = copyParticipantRows(ctx, tx, participants, augments, [][]any{{u.GameID(), arcGz}}); err != nil {
 		return err
 	}
 	var details any
@@ -76,6 +107,8 @@ func ingestNewParticipants(ctx context.Context, tx pgx.Tx, u MatchUpload) error 
 		}
 		details = encoded
 	}
-	_, err = tx.Exec(ctx, "UPDATE matches SET detail_version=$2,details=$3,data_complete=$4 WHERE game_id=$1", u.GameID(), u.DetailVersion, details, complete)
-	return err
+	if _, err = tx.Exec(ctx, "UPDATE matches SET detail_version=$2,details=$3,data_complete=$4 WHERE game_id=$1", u.GameID(), u.DetailVersion, details, complete); err != nil {
+		return err
+	}
+	return updateRollupsFreshBatch(ctx, tx, []MatchUpload{u}, []bool{complete})
 }

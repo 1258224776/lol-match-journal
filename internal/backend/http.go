@@ -1,6 +1,7 @@
 package backend
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -33,18 +34,59 @@ type httpHandler struct {
 	mailer        MailSender
 	mailSlots     chan struct{}
 	analysisCache *analysisCache
+	accel         *RedisAccel
+	telemetry     *TrafficTelemetry
+}
+
+type HandlerOptions struct {
+	HashSlots     int
+	LoginWaiters  int
+	UploadSlots   int
+	UploadWaiters int
+	Accel         *RedisAccel
+	Telemetry     *TrafficTelemetry
 }
 
 func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready func(context.Context) error, secureCookies bool, mailers ...MailSender) http.Handler {
+	return NewHandlerWithOptions(repo, sessions, adminToken, ready, secureCookies, HandlerOptions{}, mailers...)
+}
+
+func NewHandlerWithOptions(repo Repository, sessions SessionStore, adminToken string, ready func(context.Context) error, secureCookies bool, opts HandlerOptions, mailers ...MailSender) http.Handler {
 	if len(adminToken) < 32 {
 		panic("admin token requires at least 32 characters")
 	}
-	h := &httpHandler{repo: repo, sessions: sessions, admin: sha256.Sum256([]byte(adminToken)), secure: secureCookies, hashSlots: make(chan struct{}, 2)}
-	h.loginWaiters = make(chan struct{}, 20)
-	h.uploadSlots = make(chan struct{}, 4)
-	h.uploadWaiters = make(chan struct{}, 100)
-	h.mailSlots = make(chan struct{}, 4)
-	h.analysisCache = newAnalysisCache()
+	if opts.HashSlots <= 0 {
+		opts.HashSlots = 2
+	}
+	if opts.LoginWaiters <= 0 {
+		opts.LoginWaiters = 20
+	}
+	if opts.UploadSlots <= 0 {
+		opts.UploadSlots = 4
+	}
+	if opts.UploadWaiters <= 0 {
+		opts.UploadWaiters = 100
+	}
+	h := &httpHandler{
+		repo:          repo,
+		sessions:      sessions,
+		admin:         sha256.Sum256([]byte(adminToken)),
+		secure:        secureCookies,
+		hashSlots:     make(chan struct{}, opts.HashSlots),
+		loginWaiters:  make(chan struct{}, opts.LoginWaiters),
+		uploadSlots:   make(chan struct{}, opts.UploadSlots),
+		uploadWaiters: make(chan struct{}, opts.UploadWaiters),
+		mailSlots:     make(chan struct{}, 4),
+		analysisCache: newAnalysisCache(),
+		accel:         opts.Accel,
+		telemetry:     opts.Telemetry,
+	}
+	h.analysisCache.accel = opts.Accel
+	if opts.Accel != nil {
+		h.analysisCache.maxEntries = 2048
+		h.analysisCache.maxBytes = 16 * 1024 * 1024
+		h.analysisCache.maxFlights = 256
+	}
 	if len(mailers) > 0 {
 		h.mailer = mailers[0]
 	}
@@ -58,6 +100,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	mux.HandleFunc("GET /api/v2/admin/users", h.browser(false, h.websiteUsers))
 	mux.HandleFunc("GET /api/v2/admin/overview", h.browser(false, h.adminOverview))
 	mux.HandleFunc("GET /api/v2/admin/usage", h.browser(false, h.adminUsage))
+	mux.HandleFunc("GET /api/v2/admin/traffic", h.browser(false, h.adminTraffic))
 	mux.HandleFunc("POST /api/v2/admin/users/{id}/reset-password", h.browser(true, h.adminResetPassword))
 	mux.HandleFunc("POST /api/v2/admin/users", h.browser(true, h.websiteUsers))
 	h.registerPublicAccounts(mux)
@@ -65,9 +108,13 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	mux.HandleFunc("POST /api/v2/auth/logout", h.browser(true, h.logout))
 	mux.HandleFunc("POST /api/v2/auth/password", h.browser(true, h.changePassword))
 	mux.HandleFunc("GET /api/v2/auth/me", h.browser(false, func(w http.ResponseWriter, r *http.Request, s BrowserSession) {
-		u, ok := h.authenticatedUser(w, r, s.UserID, s.AuthVersion)
-		if !ok {
-			return
+		u := s.User
+		if u.ID == "" {
+			var ok bool
+			u, ok = h.authenticatedUser(w, r, s.UserID, s.AuthVersion)
+			if !ok {
+				return
+			}
 		}
 		httpJSON(w, 200, map[string]any{"user_id": u.ID, "username": u.Username, "csrf": s.CSRF, "user": u})
 	}))
@@ -86,7 +133,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	mux.HandleFunc("POST /api/v2/sync/friends", h.sync(true, h.friends))
 	mux.HandleFunc("POST /api/v2/sync/collection", h.sync(true, h.saveCollection))
 	mux.HandleFunc("GET /api/v2/collection", h.browser(false, h.readCollection))
-	mux.HandleFunc("POST /api/v2/sync/complete", h.sync(true, h.complete))
+	mux.HandleFunc("POST /api/v2/sync/complete", h.sync(false, h.complete))
 	mux.HandleFunc("POST /api/v2/sync/{id}/confirm", h.browser(true, h.confirm))
 	mux.HandleFunc("GET /api/v2/sync/{id}", h.browser(false, func(w http.ResponseWriter, r *http.Request, s BrowserSession) {
 		v, e := h.sessions.Job(r.Context(), s.UserID, r.PathValue("id"))
@@ -103,7 +150,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 	}))
 	mux.HandleFunc("GET /api/v2/profile", h.browser(false, h.profile))
 	mux.HandleFunc("GET /api/v2/patches", h.browser(false, h.patches))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	baseHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		budget := 12 * time.Second
@@ -141,6 +188,7 @@ func NewHandler(repo Repository, sessions SessionStore, adminToken string, ready
 		}
 		mux.ServeHTTP(w, r)
 	})
+	return h.telemetry.Wrap(baseHandler)
 }
 
 func sameOriginRequest(r *http.Request) bool {
@@ -187,7 +235,12 @@ func (h *httpHandler) browser(mutation bool, next func(http.ResponseWriter, *htt
 			h.invalidCredential(w, r, "login required")
 			return
 		}
-		s, e := h.sessions.BrowserSession(r.Context(), cookie.Value)
+		var s BrowserSession
+		if h.accel != nil {
+			s, e = h.accel.GetBrowserSession(r.Context(), cookie.Value, h.sessions.BrowserSession)
+		} else {
+			s, e = h.sessions.BrowserSession(r.Context(), cookie.Value)
+		}
 		if e != nil || s.UserID == "" {
 			if e != nil && !authError(e) {
 				httpError(w, e)
@@ -207,6 +260,7 @@ func (h *httpHandler) browser(mutation bool, next func(http.ResponseWriter, *htt
 			return
 		}
 		s.Username = user.Username
+		s.User = user
 		if mutation {
 			provided := r.Header.Get("X-CSRF-Token")
 			if provided == "" || s.CSRF == "" || subtle.ConstantTimeCompare([]byte(provided), []byte(s.CSRF)) != 1 {
@@ -226,7 +280,13 @@ func (h *httpHandler) authenticatedUser(w http.ResponseWriter, r *http.Request, 
 		httpFail(w, 401, "login required")
 		return User{}, false
 	}
-	u, err := h.repo.UserByID(r.Context(), id)
+	var u User
+	var err error
+	if h.accel != nil {
+		u, err = h.accel.GetUser(r.Context(), id, h.repo.UserByID)
+	} else {
+		u, err = h.repo.UserByID(r.Context(), id)
+	}
 	if err != nil {
 		if authError(err) {
 			httpFail(w, 401, "login required")
@@ -240,6 +300,17 @@ func (h *httpHandler) authenticatedUser(w http.ResponseWriter, r *http.Request, 
 		return User{}, false
 	}
 	return u, true
+}
+
+func (h *httpHandler) adminTraffic(w http.ResponseWriter, r *http.Request, s BrowserSession) {
+	if _, ok := h.requireAdmin(w, r, s); !ok {
+		return
+	}
+	if h.telemetry == nil {
+		httpFail(w, 503, "traffic telemetry unavailable")
+		return
+	}
+	httpJSON(w, 200, h.telemetry.Snapshot(r.Context()))
 }
 func bearer(r *http.Request) string {
 	a := r.Header.Get("Authorization")
@@ -326,7 +397,7 @@ func decodeHTTP(w http.ResponseWriter, r *http.Request, v any, max int64) bool {
 		}
 		return false
 	}
-	d := json.NewDecoder(strings.NewReader(string(body)))
+	d := json.NewDecoder(bytes.NewReader(body))
 	d.UseNumber()
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
@@ -454,6 +525,7 @@ func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user
 	}
 	// Rotate any browser session already present after successful authentication.
 	if old, e := r.Cookie(sessionCookie); e == nil {
+		h.accel.InvalidateBrowserSession(old.Value)
 		_ = h.sessions.DeleteBrowserSession(r.Context(), old.Value)
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: token, Path: "/api/v2", HttpOnly: true, Secure: h.secure, SameSite: http.SameSiteStrictMode, MaxAge: maxAge})
@@ -462,6 +534,7 @@ func (h *httpHandler) loginResponse(w http.ResponseWriter, r *http.Request, user
 }
 func (h *httpHandler) logout(w http.ResponseWriter, r *http.Request, _ BrowserSession) {
 	c, _ := r.Cookie(sessionCookie)
+	h.accel.InvalidateBrowserSession(c.Value)
 	if e := h.sessions.DeleteBrowserSession(r.Context(), c.Value); e != nil {
 		httpError(w, e)
 		return

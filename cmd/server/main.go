@@ -34,8 +34,20 @@ func secret(name string) (string, error) {
 	}
 	return s, nil
 }
+func envInt(name string, fallback, minVal, maxVal int) int {
+	raw := os.Getenv(name)
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v < minVal || v > maxVal {
+		return fallback
+	}
+	return v
+}
 func main() {
 	health := flag.Bool("healthcheck", false, "check local readiness")
+	archiveBackfill := flag.Bool("archive-backfill", false, "losslessly backfill match_payload_archive and clear legacy TOAST payloads")
 	flag.Parse()
 	if *health {
 		c := http.Client{Timeout: 4 * time.Second}
@@ -49,10 +61,49 @@ func main() {
 		}
 		return
 	}
+	if *archiveBackfill {
+		if e := runArchiveBackfill(); e != nil {
+			slog.Error("archive backfill failed", "error", e)
+			os.Exit(1)
+		}
+		return
+	}
 	if e := run(); e != nil {
 		slog.Error("server stopped", "error", e)
 		os.Exit(1)
 	}
+}
+func runArchiveBackfill() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	password, e := secret("POSTGRES_APP_FILE")
+	if e != nil {
+		return e
+	}
+	cfg, e := pgxpool.ParseConfig("host=postgres user=lol_app dbname=lol sslmode=disable")
+	if e != nil {
+		return e
+	}
+	cfg.ConnConfig.Host = env("DATABASE_HOST", "postgres")
+	cfg.ConnConfig.Database = env("DATABASE_NAME", "lol")
+	cfg.ConnConfig.Password = password
+	cfg.MaxConns = 4
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "180000"
+	db, e := pgxpool.NewWithConfig(ctx, cfg)
+	if e != nil {
+		return e
+	}
+	defer db.Close()
+	repo := &backend.Store{Pool: db}
+	if e = repo.Migrate(ctx); e != nil {
+		return e
+	}
+	archived, rawBytes, gzBytes, e := repo.BackfillPayloadArchive(ctx, true)
+	if e != nil {
+		return e
+	}
+	slog.Info("archive backfill completed", "matches", archived, "raw_bytes", rawBytes, "gzip_bytes", gzBytes)
+	return nil
 }
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -76,8 +127,8 @@ func run() error {
 	cfg.ConnConfig.Host = env("DATABASE_HOST", "postgres")
 	cfg.ConnConfig.Database = env("DATABASE_NAME", "lol")
 	cfg.ConnConfig.Password = password
-	cfg.MaxConns = 6
-	cfg.MinConns = 1
+	cfg.MaxConns = int32(envInt("PG_MAX_CONNS", 12, 2, 64))
+	cfg.MinConns = int32(envInt("PG_MIN_CONNS", 2, 1, int(cfg.MaxConns)))
 	cfg.MaxConnLifetime = 30 * time.Minute
 	cfg.ConnConfig.ConnectTimeout = 5 * time.Second
 	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "10000"
@@ -86,7 +137,15 @@ func run() error {
 		return e
 	}
 	defer db.Close()
-	cache := redis.NewClient(&redis.Options{Addr: env("REDIS_ADDR", "redis:6379"), Password: redisPassword, PoolSize: 4, DialTimeout: 3 * time.Second, ReadTimeout: 3 * time.Second, WriteTimeout: 3 * time.Second})
+	cache := redis.NewClient(&redis.Options{
+		Addr:         env("REDIS_ADDR", "redis:6379"),
+		Password:     redisPassword,
+		PoolSize:     envInt("REDIS_POOL_SIZE", 24, 4, 128),
+		MinIdleConns: 4,
+		DialTimeout:  3 * time.Second,
+		ReadTimeout:  3 * time.Second,
+		WriteTimeout: 3 * time.Second,
+	})
 	defer cache.Close()
 	ready := func(c context.Context) error {
 		if e := db.Ping(c); e != nil {
@@ -99,6 +158,9 @@ func run() error {
 	if e = ready(start); e != nil {
 		return e
 	}
+	prefix := "lol:v2:" + cfg.ConnConfig.Database
+	accel := backend.NewRedisAccel(cache, prefix)
+	telemetry := backend.NewTrafficTelemetry(cache, prefix, db)
 	repo := &backend.Store{Pool: db}
 	migrationContext, migrationCancel := context.WithTimeout(ctx, 5*time.Minute)
 	e = repo.Migrate(migrationContext)
@@ -106,26 +168,36 @@ func run() error {
 	if e != nil {
 		return e
 	}
+	repo.SetRedisAccel(accel)
 	repo.EnableRankingCache()
 	secureCookies, e := strconv.ParseBool(env("COOKIE_SECURE", "true"))
 	if e != nil {
 		return fmt.Errorf("invalid COOKIE_SECURE: %w", e)
 	}
-	sessions := backend.NewSessions(cache, "lol:v2:"+cfg.ConnConfig.Database)
+	sessions := backend.NewSessions(cache, prefix)
 	mailer, e := backend.LoadSMTPMailer(env("SMTP_CONFIG_FILE", "/run/mail/smtp.json"))
 	if e != nil {
 		return e
 	}
-	handler, e := backend.WithTrustedProxyClientIP(backend.NewHandler(repo, sessions, token, ready, secureCookies, mailer), env("TRUSTED_PROXY_CIDRS", ""))
+	opts := backend.HandlerOptions{
+		HashSlots:     envInt("HASH_SLOTS", 4, 1, 16),
+		LoginWaiters:  envInt("LOGIN_WAITERS", 40, 5, 200),
+		UploadSlots:   envInt("UPLOAD_SLOTS", 8, 1, 32),
+		UploadWaiters: envInt("UPLOAD_WAITERS", 200, 10, 500),
+		Accel:         accel,
+		Telemetry:     telemetry,
+	}
+	handler, e := backend.WithTrustedProxyClientIP(backend.NewHandlerWithOptions(repo, sessions, token, ready, secureCookies, opts, mailer), env("TRUSTED_PROXY_CIDRS", ""))
 	if e != nil {
 		return e
 	}
-	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
+	srv := &http.Server{Addr: env("LISTEN_ADDR", ":8080"), Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 25 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 * 1024}
 	feedback, e := backend.ConfigureFeedbackMailer(mailer, env("FEEDBACK_EMAIL_TO", ""))
 	if e != nil {
 		return e
 	}
 	go repo.RunFeedbackWorker(ctx, feedback)
+	go telemetry.RunFlusher(ctx)
 	errors := make(chan error, 1)
 	go func() { slog.Info("server listening", "address", srv.Addr); errors <- srv.ListenAndServe() }()
 	select {

@@ -11,12 +11,36 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 	"lol.local/arena/internal/capture"
 )
+
+func replaceFileWithRetry(tmp, target string) error {
+	from, err := windows.UTF16PtrFromString(tmp)
+	if err != nil {
+		return err
+	}
+	to, err := windows.UTF16PtrFromString(target)
+	if err != nil {
+		return err
+	}
+	var moveErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		moveErr = windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH)
+		if moveErr == nil {
+			return nil
+		}
+		if !errors.Is(moveErr, windows.ERROR_SHARING_VIOLATION) && !errors.Is(moveErr, windows.ERROR_ACCESS_DENIED) {
+			return moveErr
+		}
+		time.Sleep(time.Duration(50<<attempt) * time.Millisecond)
+	}
+	return moveErr
+}
 
 var ntQueryInformationProcess = windows.NewLazySystemDLL("ntdll.dll").NewProc("NtQueryInformationProcess")
 var messageBox = windows.NewLazySystemDLL("user32.dll").NewProc("MessageBoxW")
@@ -253,9 +277,7 @@ func Install() error {
 		if copyErr != nil || syncErr != nil || closeErr != nil {
 			return errors.New("could not copy the helper executable")
 		}
-		from, _ := windows.UTF16PtrFromString(tmp)
-		to, _ := windows.UTF16PtrFromString(target)
-		if err := windows.MoveFileEx(from, to, windows.MOVEFILE_REPLACE_EXISTING|windows.MOVEFILE_WRITE_THROUGH); err != nil {
+		if err := replaceFileWithRetry(tmp, target); err != nil {
 			return errors.New("cannot replace the installed helper; close any running sync and retry")
 		}
 	}
