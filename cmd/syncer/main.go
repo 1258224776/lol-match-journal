@@ -111,7 +111,8 @@ func run(args []string) error {
 			Collection string `json:"collection,omitempty"`
 		}{cloud.TimingSnapshot(), collection.Status()})
 	}()
-	ctx, cancel := context.WithDeadline(ctx, job.ExpiresAt.Add(-5*time.Second))
+	expiresAt := cloud.LocalDeadline(job.ExpiresAt)
+	ctx, cancel := context.WithDeadline(ctx, expiresAt.Add(-5*time.Second))
 	defer cancel()
 	complete := false
 	defer func() {
@@ -229,7 +230,7 @@ func run(args []string) error {
 	launchDiagnostic("sync_history", nil)
 	result, e := syncer.Run(ctx, cloud, fetch, checkIdentity, syncer.Options{
 		MaxPages: 5000, PageSize: 200, Prefetch: true, ParallelUploads: true, Collection: collection,
-		FinishBy: job.ExpiresAt.Add(-50 * time.Second), Resume: resume, ForceFull: job.Mode == backend.SyncModeFull,
+		FinishBy: expiresAt.Add(-50 * time.Second), Resume: resume, ForceFull: job.Mode == backend.SyncModeFull,
 		EstimateTotal: func(c context.Context) (int, bool, error) {
 			estimate, err := selected.EstimateCount(c, identity)
 			return estimate.Total, estimate.Known, err

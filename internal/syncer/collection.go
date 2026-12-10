@@ -91,7 +91,10 @@ func (t *CollectionTask) beforeComplete(ctx context.Context, finishBy time.Time)
 // worker. HTTP transport is concurrency-safe. No late callback can access the
 // main client's mutable ready/token fields during Close.
 func (c *Cloud) StartCollection(ctx context.Context, expected backend.Identity, read func(context.Context, backend.Identity) (backend.CollectionUpload, error)) *CollectionTask {
-	session := &Cloud{base: c.base, client: c.client, token: c.token, ready: c.ready}
+	c.stateMu.RLock()
+	token, ready := c.token, c.ready
+	c.stateMu.RUnlock()
+	session := &Cloud{base: c.base, client: c.client, token: token, ready: ready}
 	return StartCollection(ctx, func(ctx context.Context) error {
 		if !session.ready {
 			return errors.New("需要先确认账号绑定")

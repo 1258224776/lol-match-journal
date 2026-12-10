@@ -157,13 +157,32 @@ func (c *Client) readState(ctx context.Context) (backend.Identity, string, error
 	if err != nil {
 		return empty, "", err
 	}
-	raw, err := c.localGet(ctx, "/entitlements/v1/token")
-	if err != nil {
-		return empty, "", safeIdentityError(ctx, err)
+	// Entitlements and chat metadata are independent read-only local LCU endpoints;
+	// issuing them concurrently cuts local guard latency without weakening bracketing.
+	var (
+		raw, chatRaw    []byte
+		entErr, chatErr error
+		wg              sync.WaitGroup
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		raw, entErr = c.localGet(ctx, "/entitlements/v1/token")
+	}()
+	go func() {
+		defer wg.Done()
+		chatRaw, chatErr = c.localGet(ctx, "/lol-chat/v1/me")
+	}()
+	wg.Wait()
+	if entErr != nil {
+		clear(chatRaw)
+		return empty, "", safeIdentityError(ctx, entErr)
 	}
 	ent, err := decodeObject(raw)
+	clear(raw)
 	raw = nil
 	if err != nil {
+		clear(chatRaw)
 		return empty, "", ErrIdentity
 	}
 	issuer, _ := ent["issuer"].(string)
@@ -173,16 +192,18 @@ func (c *Client) readState(ctx context.Context) (backend.Identity, string, error
 	delete(ent, "accessToken")
 	ent = nil
 	if token == "" || len(token) > 64*1024 || strings.ContainsAny(token, "\r\n\x00") {
+		clear(chatRaw)
 		return empty, "", ErrIdentity
 	}
-	chatRaw, chatErr := c.localGet(ctx, "/lol-chat/v1/me")
 	if ctx.Err() != nil {
+		clear(chatRaw)
 		return empty, "", ctx.Err()
 	}
 	var chat map[string]any
 	if chatErr == nil {
 		chat, _ = decodeObject(chatRaw)
 	}
+	clear(chatRaw)
 	chatRaw = nil
 	platform, err := resolvePlatform(issuer, chat)
 	if err != nil {
@@ -192,16 +213,30 @@ func (c *Client) readState(ctx context.Context) (backend.Identity, string, error
 	if account.Validate() != nil {
 		return empty, "", ErrIdentity
 	}
-	// Login can change between current-summoner and entitlement calls.
-	current, err := c.currentSummoner(ctx)
-	if err != nil {
-		return empty, "", err
+	// Login or game phase can change between pre-check and entitlement calls.
+	// Verify both post-conditions concurrently after the entitlement read completes.
+	var (
+		current          backend.Identity
+		curErr, phaseErr error
+	)
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		current, curErr = c.currentSummoner(ctx)
+	}()
+	go func() {
+		defer wg.Done()
+		phaseErr = c.checkPhase(ctx)
+	}()
+	wg.Wait()
+	if curErr != nil {
+		return empty, "", curErr
 	}
 	if current.PUUID != account.PUUID {
 		return empty, "", ErrIdentityChanged
 	}
-	if err = c.checkPhase(ctx); err != nil {
-		return empty, "", err
+	if phaseErr != nil {
+		return empty, "", phaseErr
 	}
 	if err = ctx.Err(); err != nil {
 		return empty, "", err
@@ -324,8 +359,12 @@ func resolvePlatform(issuer string, chat map[string]any) (string, error) {
 }
 
 func newHTTPClient(local bool) *http.Client {
+	maxIdle := 2
+	if local {
+		maxIdle = 6
+	}
 	transport := &http.Transport{Proxy: nil, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, InsecureSkipVerify: local},
-		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: 2, MaxIdleConnsPerHost: 2,
+		TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 15 * time.Second, IdleConnTimeout: 30 * time.Second, MaxIdleConns: maxIdle, MaxIdleConnsPerHost: maxIdle,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, port, err := net.SplitHostPort(address)
 			allowed := false

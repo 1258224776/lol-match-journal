@@ -142,6 +142,9 @@ func TestMembersDatabaseIntegration(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
+	if e = s.refreshRollupsForAccount(ctx, "HN1", pb); e != nil {
+		t.Fatal(e)
+	}
 	f.Metric = "taken_avg"
 	r, e = s.MemberRankings(ctx, b.ID, f)
 	if e != nil {

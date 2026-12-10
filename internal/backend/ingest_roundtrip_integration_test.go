@@ -289,6 +289,17 @@ func assertBulkMatchComplete(t *testing.T, ctx context.Context, s *Store, expect
 	if err := s.Pool.QueryRow(ctx, "SELECT count(*) FROM match_participants WHERE game_id=$1", expected.GameID()).Scan(&count); err != nil || count != len(expected.Participants) {
 		t.Fatal("missing or duplicate participants", expected.GameID(), count, err)
 	}
+	archivedByPUUID := map[string]Participant{}
+	var arcGz []byte
+	if err := s.Pool.QueryRow(ctx, "SELECT participants_gz FROM match_payload_archive WHERE game_id=$1", expected.GameID()).Scan(&arcGz); err == nil && len(arcGz) > 0 {
+		list, err := decodeParticipantsArchive(arcGz)
+		if err != nil {
+			t.Fatal("archived participants corrupt", expected.GameID(), err)
+		}
+		for _, p := range list {
+			archivedByPUUID[p.PUUID] = p
+		}
+	}
 	wantAugments := 0
 	for _, participant := range expected.Participants {
 		var payload []byte
@@ -296,8 +307,12 @@ func assertBulkMatchComplete(t *testing.T, ctx context.Context, s *Store, expect
 			t.Fatal("participant missing or changed", expected.GameID(), participant.PUUID, err)
 		}
 		var stored Participant
-		if err := decodeStoredJSON(payload, &stored); err != nil || stored.Fingerprint() != participant.Fingerprint() {
-			t.Fatal("participant payload changed", expected.GameID(), participant.PUUID, err)
+		if len(payload) > 0 {
+			if err := decodeStoredJSON(payload, &stored); err != nil || stored.Fingerprint() != participant.Fingerprint() {
+				t.Fatal("participant payload changed", expected.GameID(), participant.PUUID, err)
+			}
+		} else if archived, ok := archivedByPUUID[participant.PUUID]; !ok || archived.Fingerprint() != participant.Fingerprint() {
+			t.Fatal("archived participant payload missing or changed", expected.GameID(), participant.PUUID)
 		}
 		for _, augment := range participant.Augments {
 			wantAugments++

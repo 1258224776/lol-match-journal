@@ -21,8 +21,17 @@ import (
 var migrations embed.FS
 
 type Store struct {
-	Pool      *pgxpool.Pool
-	rankCache *rankingCache
+	Pool         *pgxpool.Pool
+	rankCache    *rankingCache
+	accel        *RedisAccel
+	feedbackWake chan struct{}
+}
+
+func (s *Store) SetRedisAccel(a *RedisAccel) {
+	s.accel = a
+	if s.rankCache != nil {
+		s.rankCache.accel = a
+	}
 }
 
 var _ Repository = (*Store)(nil)
@@ -135,6 +144,7 @@ func (s *Store) ChangePassword(ctx context.Context, id, expectedHash, newHash st
 	if result.RowsAffected() != 1 {
 		return ErrConflict
 	}
+	s.accel.InvalidateUser(ctx, id)
 	return nil
 }
 
@@ -146,7 +156,13 @@ func scanAccount(row pgx.Row) (Account, error) {
 	return a, dbError(err)
 }
 func (s *Store) Account(ctx context.Context, user, id string) (Account, error) {
-	return scanAccount(s.Pool.QueryRow(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 AND id=$2", user, id))
+	load := func(ctx context.Context, u, a string) (Account, error) {
+		return scanAccount(s.Pool.QueryRow(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 AND id=$2", u, a))
+	}
+	if s.accel != nil {
+		return s.accel.GetAccount(ctx, user, id, load)
+	}
+	return load(ctx, user, id)
 }
 func (s *Store) FindAccount(ctx context.Context, user string, i Identity) (Account, error) {
 	return scanAccount(s.Pool.QueryRow(ctx, "SELECT "+accountColumns+" FROM user_game_accounts WHERE user_id=$1 AND platform_id=$2 AND puuid=$3", user, i.PlatformID, i.PUUID))
@@ -190,6 +206,10 @@ func (s *Store) BindAccount(ctx context.Context, user string, i Identity) (Accou
 	a, err := scanAccount(row)
 	if errors.Is(err, ErrNotFound) {
 		return Account{}, ErrConflict
+	}
+	if err == nil {
+		s.accel.InvalidateAccount(ctx, user, a.ID)
+		_ = s.refreshRollupsForAccount(ctx, a.PlatformID, a.PUUID)
 	}
 	return a, err
 }

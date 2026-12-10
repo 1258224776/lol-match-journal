@@ -22,8 +22,18 @@ func (h *httpHandler) changePassword(w http.ResponseWriter, r *http.Request, ses
 		return
 	}
 	defer func() { <-h.hashSlots }()
-	user, ok := h.authenticatedUser(w, r, session.UserID, session.AuthVersion)
-	if !ok {
+	// Always read authoritative password hash from PostgreSQL.
+	user, err := h.repo.UserByID(r.Context(), session.UserID)
+	if err != nil {
+		if authError(err) {
+			httpFail(w, 401, "login required")
+		} else {
+			httpError(w, err)
+		}
+		return
+	}
+	if user.ID != session.UserID || user.AuthVersion != session.AuthVersion {
+		httpFail(w, 401, "login required")
 		return
 	}
 	if !verifyUserPassword(user, body.CurrentPassword) {
@@ -43,9 +53,11 @@ func (h *httpHandler) changePassword(w http.ResponseWriter, r *http.Request, ses
 		httpError(w, err)
 		return
 	}
+	h.accel.InvalidateUser(r.Context(), user.ID)
 	// Revocation committed with the password in PostgreSQL. Redis deletion is
 	// cleanup only: a failed deletion cannot keep any older credentials usable.
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
+		h.accel.InvalidateBrowserSession(cookie.Value)
 		_ = h.sessions.DeleteBrowserSession(r.Context(), cookie.Value)
 	}
 	// Do not mutate the cookie: a delayed response could otherwise clear a newer

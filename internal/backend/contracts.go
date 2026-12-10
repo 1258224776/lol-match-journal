@@ -87,6 +87,7 @@ type BrowserSession struct {
 	CSRF        string `json:"csrf"`
 	AuthVersion int64  `json:"-"`
 	Username    string `json:"-"`
+	User        User   `json:"-"`
 }
 
 // SyncWorkProgress is bounded client telemetry, not an acknowledged ingest

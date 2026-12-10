@@ -128,6 +128,11 @@ func (snapshot rankingSnapshot) forMember(out MemberRanking, user string) Member
 }
 
 func (s *Store) memberRankingSnapshot(ctx context.Context, f RankingFilter, minimum int) (rankingSnapshot, error) {
+	if f.Period == "all" {
+		if snap, ok, err := s.memberRankingSnapshotFromRollup(ctx, f, minimum); err == nil && ok {
+			return snap, nil
+		}
+	}
 	var out rankingSnapshot
 	metric := rankingMetrics[f.Metric]
 	measure := "p.measure"
@@ -176,6 +181,117 @@ func (s *Store) memberRankingSnapshot(ctx context.Context, f RankingFilter, mini
 		row.Nickname = row.displayAlias()
 	}
 	return out, nil
+}
+
+func (s *Store) memberRankingSnapshotFromRollup(ctx context.Context, f RankingFilter, minimum int) (rankingSnapshot, bool, error) {
+	var allReady bool
+	err := s.Pool.QueryRow(ctx, `SELECT NOT EXISTS(
+ SELECT 1 FROM user_game_accounts a
+ LEFT JOIN account_rollup_state s ON s.platform_id=a.platform_id AND s.puuid=a.puuid
+ WHERE s.puuid IS NULL)`).Scan(&allReady)
+	if err != nil || !allReady {
+		return rankingSnapshot{}, false, err
+	}
+	var scoreCTE string
+	switch f.Metric {
+	case "games":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_games),0)::bigint AS samples,
+ CASE WHEN COALESCE(sum(r.rank_games),0)>0 THEN sum(r.rank_games)::numeric END AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "damage_total":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_damage_n),0)::bigint AS samples,
+ CASE WHEN COALESCE(sum(r.rank_damage_n),0)>0 THEN sum(r.rank_damage_sum)::numeric END AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "damage_avg":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_damage_n),0)::bigint AS samples,
+ CASE WHEN COALESCE(sum(r.rank_damage_n),0)>0 THEN round(sum(r.rank_damage_sum)::numeric/sum(r.rank_damage_n),2) END AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "taken_total":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_taken_n),0)::bigint AS samples,
+ CASE WHEN COALESCE(sum(r.rank_taken_n),0)>0 THEN sum(r.rank_taken_sum)::numeric END AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "taken_avg":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_taken_n),0)::bigint AS samples,
+ CASE WHEN COALESCE(sum(r.rank_taken_n),0)>0 THEN round(sum(r.rank_taken_sum)::numeric/sum(r.rank_taken_n),2) END AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "assists_peak":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_assists_n),0)::bigint AS samples,
+ max(r.rank_assists_max)::numeric AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "longest_game":
+		scoreCTE = `SELECT a.id AS account_id, COALESCE(sum(r.rank_games),0)::bigint AS games,
+ COALESCE(sum(r.rank_wins),0)::bigint AS wins, COALESCE(sum(r.rank_duration_n),0)::bigint AS samples,
+ max(r.rank_duration_max)::numeric AS value
+ FROM user_game_accounts a
+ JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+ WHERE r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))
+ GROUP BY a.id`
+	case "champion_pool":
+		scoreCTE = `SELECT a.id AS account_id,
+ COALESCE((SELECT sum(r.rank_games) FROM account_patch_rollup r WHERE r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400 AND r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))),0)::bigint AS games,
+ COALESCE((SELECT sum(r.rank_wins) FROM account_patch_rollup r WHERE r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400 AND r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%'))),0)::bigint AS wins,
+ COALESCE((SELECT sum(c.rank_games) FROM account_champion_rollup c WHERE c.platform_id=a.platform_id AND c.puuid=a.puuid AND c.queue_id=2400 AND c.champion_id>0 AND c.rank_games>0 AND ($1='' OR c.patch LIKE replace($1,'*','%'))),0)::bigint AS samples,
+ (SELECT count(DISTINCT c.champion_id)::numeric FROM account_champion_rollup c WHERE c.platform_id=a.platform_id AND c.puuid=a.puuid AND c.queue_id=2400 AND c.champion_id>0 AND c.rank_games>0 AND ($1='' OR c.patch LIKE replace($1,'*','%'))) AS value
+ FROM user_game_accounts a
+ WHERE EXISTS(SELECT 1 FROM account_patch_rollup r WHERE r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400 AND r.rank_games>0 AND ($1='' OR r.patch LIKE replace($1,'*','%')))`
+	default:
+		return rankingSnapshot{}, false, nil
+	}
+	query := fmt.Sprintf(`WITH scores AS (%s),
+ members AS (
+  SELECT a.id,a.user_id AS owner_id,a.game_name,a.tag_line,a.platform_id,
+   COALESCE(s.games,0) AS games,COALESCE(s.wins,0) AS wins,COALESCE(s.samples,0) AS samples,s.value
+  FROM user_game_accounts a LEFT JOIN scores s ON s.account_id=a.id
+ ),
+ ranked AS (
+  SELECT id,rank() OVER(ORDER BY value DESC)::integer AS rank FROM members WHERE samples>=$2 AND value IS NOT NULL
+ )
+ SELECT jsonb_build_object(
+  'members',COALESCE((SELECT jsonb_agg((to_jsonb(m)-'id')||jsonb_build_object('rank',r.rank) ORDER BY r.rank NULLS LAST,m.platform_id,m.game_name,m.tag_line,m.id)
+   FROM members m LEFT JOIN ranked r ON r.id=m.id),'[]'::jsonb),
+  'patches',COALESCE((SELECT jsonb_agg(patch ORDER BY major DESC,minor DESC) FROM (
+   SELECT DISTINCT r.patch,split_part(r.patch,'.',1)::integer AS major,split_part(r.patch,'.',2)::integer AS minor
+   FROM user_game_accounts a
+   JOIN account_patch_rollup r ON r.platform_id=a.platform_id AND r.puuid=a.puuid AND r.queue_id=2400
+   WHERE r.rank_games>0 AND r.patch ~ '^[0-9]+\.[0-9]+$'
+  ) p),'[]'::jsonb))`, scoreCTE)
+	var raw []byte
+	if err = s.Pool.QueryRow(ctx, query, f.Patch, minimum).Scan(&raw); err != nil {
+		return rankingSnapshot{}, false, err
+	}
+	var out rankingSnapshot
+	if err = json.Unmarshal(raw, &out); err != nil {
+		return rankingSnapshot{}, false, err
+	}
+	for i := range out.Members {
+		row := &out.Members[i]
+		row.Nickname = row.displayAlias()
+	}
+	return out, true, nil
 }
 
 func (row MemberRank) displayAlias() string {

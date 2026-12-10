@@ -171,9 +171,20 @@ func (s *Store) ResetManagedPassword(ctx context.Context, actor, target User, ne
 	if _, err = tx.Exec(ctx, `INSERT INTO admin_actions(actor_id,target_id,action) VALUES($1,$2,'password_reset')`, actor.ID, target.ID); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := tx.Commit(ctx); err != nil {
+		return err
+	}
+	s.accel.InvalidateUser(ctx, target.ID)
+	return nil
 }
 func (h *httpHandler) requireAdmin(w http.ResponseWriter, r *http.Request, s BrowserSession) (User, bool) {
+	if s.User.ID == s.UserID && s.User.AuthVersion == s.AuthVersion {
+		if !s.User.IsAdmin {
+			httpFail(w, 403, "administrator required")
+			return s.User, false
+		}
+		return s.User, true
+	}
 	u, ok := h.authenticatedUser(w, r, s.UserID, s.AuthVersion)
 	if !ok {
 		return u, false
@@ -248,10 +259,20 @@ func (h *httpHandler) adminResetPassword(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	defer func() { <-h.hashSlots }()
-	if !verifyUserPassword(actor, body.Password) {
+	freshActor, err := h.repo.UserByID(r.Context(), actor.ID)
+	if err != nil {
+		httpError(w, err)
+		return
+	}
+	if !freshActor.IsAdmin || freshActor.AuthVersion != s.AuthVersion {
+		httpFail(w, 401, "login required")
+		return
+	}
+	if !verifyUserPassword(freshActor, body.Password) {
 		httpFail(w, 400, "current password is incorrect")
 		return
 	}
+	actor = freshActor
 	target, err := h.repo.UserByID(r.Context(), id)
 	if err != nil {
 		httpError(w, err)
@@ -273,5 +294,6 @@ func (h *httpHandler) adminResetPassword(w http.ResponseWriter, r *http.Request,
 		httpError(w, err)
 		return
 	}
+	h.accel.InvalidateUser(r.Context(), target.ID)
 	httpJSON(w, 200, map[string]any{"reset": true, "username": target.Username, "initial_password_same_as_username": true, "data_preserved": true})
 }

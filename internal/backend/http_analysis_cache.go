@@ -43,16 +43,27 @@ type analysisFlight struct {
 	err               error
 }
 type analysisCache struct {
-	mu       sync.Mutex
-	entries  map[analysisCacheKey]analysisCacheEntry
-	flights  map[analysisCacheKey]*analysisFlight
-	bytes    int
-	sequence uint64
-	now      func() time.Time
+	mu         sync.Mutex
+	entries    map[analysisCacheKey]analysisCacheEntry
+	flights    map[analysisCacheKey]*analysisFlight
+	bytes      int
+	sequence   uint64
+	now        func() time.Time
+	accel      *RedisAccel
+	maxEntries int
+	maxBytes   int
+	maxFlights int
 }
 
 func newAnalysisCache() *analysisCache {
-	return &analysisCache{entries: make(map[analysisCacheKey]analysisCacheEntry), flights: make(map[analysisCacheKey]*analysisFlight), now: time.Now}
+	return &analysisCache{
+		entries:    make(map[analysisCacheKey]analysisCacheEntry),
+		flights:    make(map[analysisCacheKey]*analysisFlight),
+		now:        time.Now,
+		maxEntries: analysisCacheEntries,
+		maxBytes:   analysisCacheBytes,
+		maxFlights: analysisCacheFlights,
+	}
 }
 
 func (c *analysisCache) remove(key analysisCacheKey) {
@@ -73,18 +84,16 @@ func (c *analysisCache) get(ctx context.Context, key analysisCacheKey, load func
 		}
 		c.mu.Lock()
 		now := c.now()
-		for k, entry := range c.entries {
-			if !now.Before(entry.expires) {
-				c.remove(k)
-			}
-		}
 		if entry, ok := c.entries[key]; ok {
-			c.sequence++
-			entry.used = c.sequence
-			c.entries[key] = entry
-			result := append(json.RawMessage(nil), entry.body...)
-			c.mu.Unlock()
-			return result, nil
+			if now.Before(entry.expires) {
+				c.sequence++
+				entry.used = c.sequence
+				c.entries[key] = entry
+				result := append(json.RawMessage(nil), entry.body...)
+				c.mu.Unlock()
+				return result, nil
+			}
+			c.remove(key)
 		}
 		flight := c.flights[key]
 		if flight != nil && flight.finished && flight.invalid {
@@ -94,7 +103,11 @@ func (c *analysisCache) get(ctx context.Context, key analysisCacheKey, load func
 			flight = nil
 		}
 		if flight == nil {
-			if len(c.flights) >= analysisCacheFlights {
+			maxFlights := c.maxFlights
+			if maxFlights <= 0 {
+				maxFlights = analysisCacheFlights
+			}
+			if len(c.flights) >= maxFlights {
 				c.mu.Unlock()
 				return nil, errAnalysisBusy
 			}
@@ -156,8 +169,23 @@ func (c *analysisCache) compute(ctx context.Context, key analysisCacheKey, fligh
 		if !flight.invalid && err == nil {
 			flight.body = append(json.RawMessage(nil), body...)
 			cost := key.cost(body)
-			if cost <= analysisCacheBytes {
-				for len(c.entries) >= analysisCacheEntries || c.bytes+cost > analysisCacheBytes {
+			maxEntries, maxBytes := c.maxEntries, c.maxBytes
+			if maxEntries <= 0 {
+				maxEntries = analysisCacheEntries
+			}
+			if maxBytes <= 0 {
+				maxBytes = analysisCacheBytes
+			}
+			if cost <= maxBytes {
+				now := c.now()
+				if len(c.entries) >= maxEntries || c.bytes+cost > maxBytes {
+					for k, entry := range c.entries {
+						if !now.Before(entry.expires) {
+							c.remove(k)
+						}
+					}
+				}
+				for len(c.entries) >= maxEntries || c.bytes+cost > maxBytes {
 					var oldest analysisCacheKey
 					var sequence uint64
 					first := true
@@ -169,7 +197,7 @@ func (c *analysisCache) compute(ctx context.Context, key analysisCacheKey, fligh
 					c.remove(oldest)
 				}
 				c.sequence++
-				c.entries[key] = analysisCacheEntry{body: flight.body, expires: c.now().Add(analysisCacheTTL), used: c.sequence, cost: cost}
+				c.entries[key] = analysisCacheEntry{body: flight.body, expires: now.Add(analysisCacheTTL), used: c.sequence, cost: cost}
 				c.bytes += cost
 			}
 		}
@@ -178,7 +206,16 @@ func (c *analysisCache) compute(ctx context.Context, key analysisCacheKey, fligh
 		}
 		close(flight.done)
 	}()
+	if c.accel != nil {
+		if cached, ok := c.accel.GetAnalysisL2(ctx, key); ok {
+			body, err = cached, nil
+			return
+		}
+	}
 	body, err = load(ctx)
+	if err == nil && c.accel != nil {
+		c.accel.SetAnalysisL2(ctx, key, body)
+	}
 }
 
 func (c *analysisCache) invalidate(user, account string) {
@@ -186,7 +223,6 @@ func (c *analysisCache) invalidate(user, account string) {
 		return
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	for key := range c.entries {
 		if key.Filter.UserID == user && key.Filter.AccountID == account {
 			c.remove(key)
@@ -197,6 +233,10 @@ func (c *analysisCache) invalidate(user, account string) {
 			flight.invalid = true
 			flight.cancel()
 		}
+	}
+	c.mu.Unlock()
+	if c.accel != nil {
+		c.accel.BumpAccountEpoch(context.Background(), user, account)
 	}
 }
 

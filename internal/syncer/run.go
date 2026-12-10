@@ -17,14 +17,16 @@ type SyncCloud interface {
 }
 type PageFetch func(context.Context, int, int) ([]backend.MatchUpload, int, error)
 type Options struct {
-	MaxPages        int
-	PageSize        int  // Zero keeps the legacy 20-record default; native imports use 200.
-	Prefetch        bool // At most one future source page.
-	ParallelUploads bool // The cloud client must support two concurrent Batch calls.
-	FinishBy        time.Time
-	Resume          *ResumeStore
-	ForceFull       bool
-	Collection      *CollectionTask
+	MaxPages          int
+	PageSize          int  // Zero keeps the legacy 20-record default; native imports use 200.
+	BatchSize         int  // Zero defaults to server-negotiated size (10 legacy, up to 25 v2).
+	UploadConcurrency int  // Zero defaults to 2 when ParallelUploads is true, else 1; capped at 4.
+	Prefetch          bool // At most one future source page.
+	ParallelUploads   bool // The cloud client must support concurrent Batch calls.
+	FinishBy          time.Time
+	Resume            *ResumeStore
+	ForceFull         bool
+	Collection        *CollectionTask
 	// Optional best-effort estimate, never used for pagination or completion.
 	EstimateTotal func(context.Context) (int, bool, error)
 }
@@ -205,17 +207,24 @@ scan:
 		reportWork(offset, count, 0)
 		if !estimated && !skipEstimate && opt.EstimateTotal != nil {
 			estimated = true
-			phase("estimating")
-			total, known, err := opt.EstimateTotal(ctx)
-			if err != nil {
-				return r, err
+			if offset == 0 && count < pageSize {
+				// Page 0 already observed fewer records than the page budget, so
+				// there is no deeper history to probe; skip 7-10s of serial SGP probes.
+				work.total = count
+				reportWork(offset, count, 0)
+			} else {
+				phase("estimating")
+				total, known, err := opt.EstimateTotal(ctx)
+				if err != nil {
+					return r, err
+				}
+				if known && total >= offset+count && total <= 100000 {
+					work.total = total
+				}
+				// The optional boundary search is one-time setup, not upload speed.
+				work.started = time.Now()
+				reportWork(offset, count, 0)
 			}
-			if known && total >= offset+count && total <= 100000 {
-				work.total = total
-			}
-			// The optional boundary search is one-time setup, not upload speed.
-			work.started = time.Now()
-			reportWork(offset, count, 0)
 		}
 		unique := make(map[string]backend.MatchUpload)
 		ids := []string{}
@@ -264,7 +273,28 @@ scan:
 			r.Skipped += len(ids) - len(missing)
 			pageDone += len(ids) - len(missing)
 			reportWork(offset, count, pageDone)
-			e = uploadPage(ctx, cloud, batch, guard, opt.ParallelUploads, func(receipt batchReceipt) {
+			batchSize := opt.BatchSize
+			if batchSize <= 0 {
+				batchSize = 10
+				if sized, ok := cloud.(interface{ MaxBatchSize() int }); ok {
+					if n := sized.MaxBatchSize(); n >= 1 && n <= 25 {
+						batchSize = n
+					}
+				}
+			} else if batchSize > 25 {
+				batchSize = 25
+			}
+			concurrency := opt.UploadConcurrency
+			if concurrency <= 0 {
+				if opt.ParallelUploads {
+					concurrency = 2
+				} else {
+					concurrency = 1
+				}
+			} else if concurrency > 4 {
+				concurrency = 4
+			}
+			e = uploadPage(ctx, cloud, batch, guard, batchSize, concurrency, func(receipt batchReceipt) {
 				r.Stored += receipt.stored
 				r.Skipped += receipt.duplicates
 				if receipt.err == nil {
@@ -396,16 +426,19 @@ type batchReceipt struct {
 // Keep the page and its checkpoint on one goroutine. Only independently
 // guarded, disjoint batches from that page may overlap. A failed upload or
 // identity check cancels its peers; every launched request is joined.
-func uploadPage(ctx context.Context, cloud SyncCloud, matches []backend.MatchUpload, guard func(context.Context) error, parallel bool, confirm func(batchReceipt)) error {
+func uploadPage(ctx context.Context, cloud SyncCloud, matches []backend.MatchUpload, guard func(context.Context) error, batchSize, concurrency int, confirm func(batchReceipt)) error {
 	if len(matches) == 0 {
 		return nil
 	}
+	if batchSize < 1 {
+		batchSize = 10
+	}
+	if concurrency < 1 {
+		concurrency = 1
+	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	limit := 1
-	if parallel {
-		limit = 2
-	}
+	limit := concurrency
 	receipts := make(chan batchReceipt, limit)
 	active := 0
 	for len(matches) > 0 || active > 0 {
@@ -417,7 +450,7 @@ func uploadPage(ctx context.Context, cloud SyncCloud, matches []backend.MatchUpl
 			if ctx.Err() != nil {
 				continue
 			}
-			chunk := matches[:min(10, len(matches))]
+			chunk := matches[:min(batchSize, len(matches))]
 			matches = matches[len(chunk):]
 			active++
 			go func() {
@@ -464,7 +497,7 @@ func uploadBatch(ctx context.Context, cloud SyncCloud, chunk []backend.MatchUplo
 		switch results[match.GameID()] {
 		case "stored":
 			receipt.stored++
-		case "duplicate":
+		case "duplicate", "skipped":
 			receipt.duplicates++
 		case "conflict":
 			receipt.err = errors.New("conflict: 云端已有不一致数据，请保留记录并联系管理员")

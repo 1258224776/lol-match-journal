@@ -128,6 +128,9 @@ func (s *Store) CreateFeedback(ctx context.Context, user string, input FeedbackI
 	if e == nil && f.fingerprint != fingerprint {
 		return FeedbackReport{}, ErrConflict
 	}
+	if e == nil {
+		s.wakeFeedback()
+	}
 	return f, e
 }
 func (s *Store) ListFeedback(ctx context.Context, user, status string, page int, admin bool) (FeedbackPage, error) {
@@ -171,6 +174,9 @@ func (s *Store) UpdateFeedback(ctx context.Context, id, action string) error {
 	}
 	if r.RowsAffected() != 1 {
 		return ErrConflict
+	}
+	if action == "retry" {
+		s.wakeFeedback()
 	}
 	return nil
 }
@@ -223,9 +229,20 @@ func deliverFeedback(ctx context.Context, q feedbackQueue, m FeedbackSender) err
 	defer cancel()
 	return q.FinishFeedback(finish, f, e == nil)
 }
+func (s *Store) wakeFeedback() {
+	if s.feedbackWake != nil {
+		select {
+		case s.feedbackWake <- struct{}{}:
+		default:
+		}
+	}
+}
 func (s *Store) RunFeedbackWorker(ctx context.Context, m FeedbackSender) {
 	if m == nil || !m.FeedbackReady() {
 		return
+	}
+	if s.feedbackWake == nil {
+		s.feedbackWake = make(chan struct{}, 1)
 	}
 	timer := time.NewTimer(time.Second)
 	defer timer.Stop()
@@ -233,11 +250,19 @@ func (s *Store) RunFeedbackWorker(ctx context.Context, m FeedbackSender) {
 		select {
 		case <-ctx.Done():
 			return
+		case <-s.feedbackWake:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(50 * time.Millisecond)
 		case <-timer.C:
 			delay := time.Second
 			e := deliverFeedback(ctx, s, m)
 			if errors.Is(e, ErrNotFound) {
-				delay = 20 * time.Second
+				delay = 5 * time.Minute
 			} else if e != nil {
 				delay = time.Minute
 			}

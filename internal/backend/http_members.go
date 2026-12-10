@@ -16,6 +16,10 @@ type memberRepository interface {
 
 func (h *httpHandler) registerMembers(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v2/members/me", h.browser(false, func(w http.ResponseWriter, r *http.Request, s BrowserSession) {
+		if s.User.ID != "" {
+			httpJSON(w, 200, map[string]any{"user": s.User})
+			return
+		}
 		u, e := h.repo.UserByID(r.Context(), s.UserID)
 		httpRespond(w, map[string]any{"user": u}, e)
 	}))
@@ -70,6 +74,9 @@ func (h *httpHandler) updateMember(w http.ResponseWriter, r *http.Request, s Bro
 		b.AvatarPNG = &empty
 	}
 	u, e := repo.UpdateMember(r.Context(), s.UserID, name, b.AvatarPNG)
+	if e == nil {
+		h.accel.InvalidateUser(r.Context(), s.UserID)
+	}
 	httpRespond(w, map[string]any{"user": u}, e)
 }
 func (h *httpHandler) memberAvatar(w http.ResponseWriter, r *http.Request, s BrowserSession) {
@@ -139,7 +146,9 @@ func (h *httpHandler) logoutAll(w http.ResponseWriter, r *http.Request, s Browse
 		httpError(w, e)
 		return
 	}
+	h.accel.InvalidateUser(r.Context(), s.UserID)
 	c, _ := r.Cookie(sessionCookie)
+	h.accel.InvalidateBrowserSession(c.Value)
 	_ = h.sessions.DeleteBrowserSession(r.Context(), c.Value)
 	h.clearBrowserCookie(w)
 	httpJSON(w, 200, map[string]bool{"logged_out": true, "all_devices": true})

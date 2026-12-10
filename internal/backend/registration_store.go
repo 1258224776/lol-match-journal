@@ -155,5 +155,6 @@ func (s *Store) CompleteVerification(ctx context.Context, c VerificationRequest,
 	if err = tx.Commit(ctx); err != nil {
 		return User{}, err
 	}
+	s.accel.InvalidateUser(ctx, uid)
 	return u, nil
 }

@@ -36,13 +36,14 @@ type rankingCache struct {
 	entries map[rankingCacheKey]rankingCacheEntry
 	flights map[rankingCacheKey]*rankingFlight
 	ttl     time.Duration
+	accel   *RedisAccel
 }
 
 // EnableRankingCache is called once before serving requests. Public leaderboard
 // snapshots may lag by 15 seconds; authentication and private account data never
 // use this cache. Pagination and the current member are derived per request.
 func (s *Store) EnableRankingCache() {
-	s.rankCache = &rankingCache{ttl: 15 * time.Second}
+	s.rankCache = &rankingCache{ttl: 15 * time.Second, accel: s.accel}
 }
 
 func (c *rankingCache) get(ctx context.Context, key rankingCacheKey, fetch func(context.Context) (rankingSnapshot, error)) (rankingSnapshot, error) {
@@ -66,7 +67,16 @@ func (c *rankingCache) get(ctx context.Context, key rankingCacheKey, fetch func(
 	flight := &rankingFlight{done: make(chan struct{})}
 	c.flights[key] = flight
 	c.mu.Unlock()
-	value, err := fetch(ctx)
+	var value rankingSnapshot
+	var err error
+	if snap, ok := c.accel.GetRankingL2(ctx, key); ok {
+		value = snap
+	} else {
+		value, err = fetch(ctx)
+		if err == nil {
+			c.accel.SetRankingL2(ctx, key, value)
+		}
+	}
 	c.mu.Lock()
 	if err == nil && len(value.Members) <= 5000 {
 		if c.entries == nil {

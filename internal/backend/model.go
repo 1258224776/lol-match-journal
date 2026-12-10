@@ -111,11 +111,23 @@ func NormalizePatch(raw string) string {
 	return fmt.Sprintf("%d.%d", major, minor)
 }
 func (u *MatchUpload) Normalize() error {
+	return u.normalize(false)
+}
+
+func (u *MatchUpload) normalizeOwned() error {
+	return u.normalize(true)
+}
+
+func (u *MatchUpload) normalize(owned bool) error {
 	if u.SchemaVersion != 2 {
 		return fmt.Errorf("%w: schema_version must be 2", ErrInvalid)
 	}
 	var detailErr error
-	u.Details, detailErr = normalizeDetails(u.DetailVersion, u.Details, matchDetailFields)
+	if owned {
+		u.Details, detailErr = normalizeDetailsOwned(u.DetailVersion, u.Details, matchDetailFields)
+	} else {
+		u.Details, detailErr = normalizeDetails(u.DetailVersion, u.Details, matchDetailFields)
+	}
 	if detailErr != nil {
 		return detailErr
 	}
@@ -144,7 +156,11 @@ func (u *MatchUpload) Normalize() error {
 	seen := map[string]bool{}
 	for n := range u.Participants {
 		p := &u.Participants[n]
-		p.Details, detailErr = normalizeDetails(p.DetailVersion, p.Details, participantDetailFields)
+		if owned {
+			p.Details, detailErr = normalizeDetailsOwned(p.DetailVersion, p.Details, participantDetailFields)
+		} else {
+			p.Details, detailErr = normalizeDetails(p.DetailVersion, p.Details, participantDetailFields)
+		}
 		if detailErr != nil {
 			return detailErr
 		}

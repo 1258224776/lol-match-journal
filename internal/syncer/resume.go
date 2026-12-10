@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"lol.local/arena/internal/backend"
 )
@@ -50,7 +51,15 @@ func NewResumeStore(directory, site, accountID string, identity backend.Identity
 // Load treats missing, outdated and corrupt checkpoints as an ordinary full
 // scan. A checkpoint is an optimization, never evidence that source data exists.
 func (s *ResumeStore) Load() (*Checkpoint, error) {
-	f, err := os.Open(s.path)
+	var f *os.File
+	var err error
+	for attempt := 0; attempt < 3; attempt++ {
+		f, err = os.Open(s.path)
+		if err == nil || errors.Is(err, os.ErrNotExist) {
+			break
+		}
+		time.Sleep(time.Duration(20<<attempt) * time.Millisecond)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -93,10 +102,18 @@ func (s *ResumeStore) Save(cp Checkpoint) error {
 	if writeErr != nil || syncErr != nil || closeErr != nil {
 		return errors.New("cannot save history checkpoint")
 	}
-	if os.Rename(tmp, s.path) != nil {
-		return errors.New("cannot replace history checkpoint")
+	// Antivirus scanners on Windows may transiently hold a share lock on the
+	// freshly closed temp file or target checkpoint. Bounded backoff prevents
+	// aborting a long sync over a brief AV scan window.
+	var renameErr error
+	for attempt := 0; attempt < 6; attempt++ {
+		renameErr = os.Rename(tmp, s.path)
+		if renameErr == nil {
+			return nil
+		}
+		time.Sleep(time.Duration(25<<attempt) * time.Millisecond)
 	}
-	return nil
+	return errors.New("cannot replace history checkpoint")
 }
 
 func validCheckpoint(cp Checkpoint) bool {

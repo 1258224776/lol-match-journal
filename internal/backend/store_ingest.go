@@ -174,6 +174,40 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
 		}
 		changed = true
 	}
+	archivedMap, hasArchive, err := loadArchivedParticipantsMap(ctx, tx, u.GameID())
+	if err != nil {
+		return result, err
+	}
+	if !hasArchive {
+		archivedMap = make(map[string]Participant, 10)
+		// Load any legacy payload rows so archive stays complete on partial merge.
+		pRows, qErr := tx.Query(ctx, "SELECT puuid, payload FROM match_participants WHERE game_id=$1 AND payload IS NOT NULL", u.GameID())
+		if qErr != nil {
+			return result, qErr
+		}
+		for pRows.Next() {
+			var pu string
+			var raw []byte
+			if qErr = pRows.Scan(&pu, &raw); qErr != nil {
+				pRows.Close()
+				return result, qErr
+			}
+			var prev Participant
+			if len(raw) > 0 {
+				if qErr = decodeStoredJSON(raw, &prev); qErr != nil {
+					pRows.Close()
+					return result, qErr
+				}
+				archivedMap[pu] = prev
+			}
+		}
+		if qErr = pRows.Err(); qErr != nil {
+			pRows.Close()
+			return result, qErr
+		}
+		pRows.Close()
+	}
+	archiveDirty := false
 	for _, p := range u.Participants {
 		var payload []byte
 		err = tx.QueryRow(ctx, "SELECT payload FROM match_participants WHERE game_id=$1 AND puuid=$2", u.GameID(), p.PUUID).Scan(&payload)
@@ -183,10 +217,15 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
 		}
 		if exists {
 			var previous Participant
-			if len(payload) > 0 {
+			prevStored := false
+			if prev, ok := archivedMap[p.PUUID]; ok {
+				previous = prev
+				prevStored = true
+			} else if len(payload) > 0 {
 				if err = decodeStoredJSON(payload, &previous); err != nil {
 					return result, err
 				}
+				prevStored = true
 			} else {
 				previous, err = legacyParticipant(ctx, tx, u.GameID(), p.PUUID)
 				if err != nil {
@@ -197,7 +236,7 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
 			if e != nil {
 				return result, e
 			}
-			if len(payload) > 0 && merged.Fingerprint() == previous.Fingerprint() {
+			if prevStored && merged.Fingerprint() == previous.Fingerprint() {
 				continue
 			}
 			p = merged
@@ -206,15 +245,13 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
 			result.Added++
 			changed = true
 		}
-		encoded, e := json.Marshal(p)
-		if e != nil {
-			return result, e
-		}
+		archivedMap[p.PUUID] = p
+		archiveDirty = true
 		complete := p.Complete() && (u.QueueID != 2400 || p.Augments != nil)
 		metrics := participantRadarValues(p)
 		_, err = tx.Exec(ctx, `INSERT INTO match_participants(game_id,puuid,game_created_at,champion_id,is_win,kills,deaths,assists,damage_to_champions,damage_taken,gold_earned,healing,fingerprint,platform_id,patch,queue_id,items,payload,data_complete,detail_version,kill_participation,healing_to_teammates,shielding_to_teammates,crowd_control_seconds)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
-   ON CONFLICT(game_id,puuid) DO UPDATE SET kills=EXCLUDED.kills,deaths=EXCLUDED.deaths,assists=EXCLUDED.assists,damage_to_champions=EXCLUDED.damage_to_champions,damage_taken=EXCLUDED.damage_taken,gold_earned=EXCLUDED.gold_earned,healing=EXCLUDED.healing,fingerprint=EXCLUDED.fingerprint,platform_id=EXCLUDED.platform_id,patch=EXCLUDED.patch,queue_id=EXCLUDED.queue_id,items=EXCLUDED.items,payload=EXCLUDED.payload,data_complete=EXCLUDED.data_complete,detail_version=EXCLUDED.detail_version,kill_participation=EXCLUDED.kill_participation,healing_to_teammates=EXCLUDED.healing_to_teammates,shielding_to_teammates=EXCLUDED.shielding_to_teammates,crowd_control_seconds=EXCLUDED.crowd_control_seconds`, u.GameID(), p.PUUID, u.StartedAt, p.ChampionID, p.Win, p.Kills, p.Deaths, p.Assists, p.Damage, p.DamageTaken, p.Gold, p.Healing, p.Fingerprint(), u.PlatformID, u.Patch, u.QueueID, p.Items, encoded, complete, p.DetailVersion, metrics.Participation, metrics.Healing, metrics.Shielding, metrics.Control)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,NULL,$18,$19,$20,$21,$22,$23)
+   ON CONFLICT(game_id,puuid) DO UPDATE SET kills=EXCLUDED.kills,deaths=EXCLUDED.deaths,assists=EXCLUDED.assists,damage_to_champions=EXCLUDED.damage_to_champions,damage_taken=EXCLUDED.damage_taken,gold_earned=EXCLUDED.gold_earned,healing=EXCLUDED.healing,fingerprint=EXCLUDED.fingerprint,platform_id=EXCLUDED.platform_id,patch=EXCLUDED.patch,queue_id=EXCLUDED.queue_id,items=EXCLUDED.items,payload=NULL,data_complete=EXCLUDED.data_complete,detail_version=EXCLUDED.detail_version,kill_participation=EXCLUDED.kill_participation,healing_to_teammates=EXCLUDED.healing_to_teammates,shielding_to_teammates=EXCLUDED.shielding_to_teammates,crowd_control_seconds=EXCLUDED.crowd_control_seconds`, u.GameID(), p.PUUID, u.StartedAt, p.ChampionID, p.Win, p.Kills, p.Deaths, p.Assists, p.Damage, p.DamageTaken, p.Gold, p.Healing, p.Fingerprint(), u.PlatformID, u.Patch, u.QueueID, p.Items, complete, p.DetailVersion, metrics.Participation, metrics.Healing, metrics.Shielding, metrics.Control)
 		if err != nil {
 			return result, err
 		}
@@ -252,9 +289,37 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
 	if participantCount > 10 {
 		return result, ErrConflict
 	}
+	if archiveDirty && len(archivedMap) > 0 {
+		allParticipants := make([]Participant, 0, len(archivedMap))
+		for _, item := range archivedMap {
+			allParticipants = append(allParticipants, item)
+		}
+		if err = saveArchivedParticipants(ctx, tx, u.GameID(), allParticipants); err != nil {
+			return result, err
+		}
+	}
 	_, err = tx.Exec(ctx, `UPDATE matches m SET data_complete=(SELECT count(*)=10 AND bool_and(p.data_complete) FROM match_participants p WHERE p.game_id=m.game_id) WHERE m.game_id=$1`, u.GameID())
 	if err != nil {
 		return result, err
+	}
+	if changed {
+		allPUUIDs := make([]string, 0, len(archivedMap)+len(u.Participants))
+		seenPU := map[string]bool{}
+		for pu := range archivedMap {
+			if !seenPU[pu] {
+				seenPU[pu] = true
+				allPUUIDs = append(allPUUIDs, pu)
+			}
+		}
+		for _, p := range u.Participants {
+			if !seenPU[p.PUUID] {
+				seenPU[p.PUUID] = true
+				allPUUIDs = append(allPUUIDs, p.PUUID)
+			}
+		}
+		if err = refreshRollupsForMatch(ctx, tx, u.PlatformID, u.QueueID, u.Patch, allPUUIDs); err != nil {
+			return result, err
+		}
 	}
 	result.Duplicate = !changed
 	return result, tx.Commit(ctx)
