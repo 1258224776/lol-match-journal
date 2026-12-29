@@ -4,10 +4,37 @@
   const names = {champion:'英雄',item:'装备',augment:'强化',spell:'召唤师技能',rune:'符文'};
   let data = null;
   let load = null;
-  const ready = () => load || (load = Promise.all([window.MayhemEras?.ready(), fetch(window.SiteResources?.['/game-assets/manifest.json']||'/game-assets/manifest.json', {credentials:'same-origin',signal:AbortSignal.timeout(15000)})
-    .then(response => { if (!response.ok) throw new Error('游戏素材暂不可用'); return response.json(); })
-    .then(value => { if (value.schemaVersion !== 1 || !value.current) throw new Error('游戏素材格式不支持'); data = value; return true; })
-    .catch(() => false)]).then(([,ok])=>{if(!ok)load=null;return ok;}));
+  let fullLoad = null;
+  let fullReady = false;
+  function ensureFull() {
+    if (fullReady || fullLoad) return fullLoad || Promise.resolve(true);
+    const fullUrl = window.SiteResources?.['/game-assets/manifest.json'] || '/game-assets/manifest.json';
+    fullLoad = fetch(fullUrl, {credentials:'same-origin',signal:AbortSignal.timeout(20000)})
+      .then(r => { if (!r.ok) throw new Error('full manifest unavailable'); return r.json(); })
+      .then(v => {
+        if (v.schemaVersion === 1 && v.current) {
+          data = v;
+          fullReady = true;
+          try { window.dispatchEvent(new CustomEvent('haidou:assets-full')); } catch {}
+          return true;
+        }
+        return false;
+      })
+      .catch(() => { fullLoad = null; return false; });
+    return fullLoad;
+  }
+  const ready = () => load || (load = Promise.all([
+    window.MayhemEras?.ready(),
+    fetch(window.SiteResources?.['/game-assets/manifest-current.json'] || window.SiteResources?.['/game-assets/manifest.json'] || '/game-assets/manifest.json', {credentials:'same-origin',signal:AbortSignal.timeout(15000)})
+      .then(response => { if (!response.ok) throw new Error('游戏素材暂不可用'); return response.json(); })
+      .then(value => {
+        if (value.schemaVersion !== 1 || !value.current) throw new Error('游戏素材格式不支持');
+        data = value;
+        if (value.versions && Object.keys(value.versions).length) fullReady = true;
+        return true;
+      })
+      .catch(() => false)
+  ]).then(([,ok])=>{if(!ok)load=null;return ok;}));
   function lookup(kind, id, patch) {
     const key = String(Number(id) || 0);
     const rawPatch = String(patch || '');
@@ -23,6 +50,7 @@
     const reference = kind==='augment'?window.PublicData?.augment(key,normalizedPatch):null;
     const current = data?.current?.[kind]?.[key] || (reference?{id:Number(id),name:reference.name,description:'',icon:unknownIcon,sourceVersion:reference.sourcePatch,sourcePatch:reference.sourcePatch,rarity:({kPrismatic:'prism',kGold:'gold',kSilver:'silver'})[reference.tier]||reference.tier}:null);
     if (!current) return {id:Number(id)||0,name:(Number(id)===0?'未选择':'未知'+names[kind]+' #'+key),title:'',description:'',icon:unknownIcon,splash:unknownIcon,sourceVersion:'unknown',sourcePatch:'',iconSourceVersion:'unknown',fallback:true,unknown:true,rarity:'unknown',rarityLabel:'未知品质'};
+    if (normalizedPatch && data && normalizedPatch !== data.currentPatch && !fullReady) ensureFull();
     const historical = data?.versions?.[normalizedPatch]?.[kind]?.[key];
     const exact = normalizedPatch && (historical || normalizedPatch === current.sourcePatch);
     const result = {...current,...historical,fallback:Boolean(normalizedPatch&&!exact),unknown:false};

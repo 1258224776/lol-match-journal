@@ -8,7 +8,7 @@
  const fallback={id:222,name:'金克丝',title:'暴走萝莉',alias:'JINX',src:'/ui/hero.webp'};
  let mounted=null,dispose=()=>{},catalogPromise=null;
  function catalog(){
-  return catalogPromise||(catalogPromise=fetch('/ui/hero-rotation.json',{cache:'no-cache',signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
+  return catalogPromise||(catalogPromise=fetch('/ui/hero-rotation.json',{signal:AbortSignal.timeout(8000)}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(data=>{
    if(data.schema!==1||!Array.isArray(data.heroes))throw Error();
    return data.heroes.filter(h=>Number.isInteger(h.id)&&h.id>0&&typeof h.name==='string'&&h.name.length<60&&/^\/game-assets\/images\/[a-f0-9]+\.webp$/.test(h.src));
   }).catch(()=>{catalogPromise=null;return [];}));
@@ -28,7 +28,7 @@
   root.querySelector('.entry-ticker').innerHTML='<div class="entry-ticker-track">'+[0,1].map(n=>`<div${n?' aria-hidden="true"':''}><strong class="num">PLAY. SYNC. REPEAT.</strong><b>///</b><span>打完尽兴的一局，留下一页你的记录。</span><b>↗</b><strong class="num">ONE MORE GAME.</strong><b>///</b></div>`).join('')+'</div>';
   const live=document.createElement('p');live.className='entry-live';live.innerHTML='<i aria-hidden="true"></i><span>登录客户端，随时开始同步</span>';root.querySelector('.entry-kicker').after(live);
   if(Number.isFinite(profile?.games))live.querySelector('span').textContent=`当前账号已收录 ${profile.games.toLocaleString('zh-CN')} 场海斗`;
-  else fetch('/data-catalog/index.json',{signal,cache:'no-cache'}).then(r=>r.ok?r.json():null).then(data=>{const at=Date.parse(data?.generated_at);if(Number.isFinite(at)&&!signal.aborted)live.querySelector('span').textContent='资料更新于 '+new Date(at).toLocaleDateString('zh-CN')+' · 登录后同步战绩';}).catch(()=>{});
+  else fetch('/data-catalog/index.json',{signal}).then(r=>r.ok?r.json():null).then(data=>{const at=Date.parse(data?.generated_at);if(Number.isFinite(at)&&!signal.aborted)live.querySelector('span').textContent='资料更新于 '+new Date(at).toLocaleDateString('zh-CN')+' · 登录后同步战绩';}).catch(()=>{});
   const paused=()=>manual||hover||focus||reduced.matches||document.hidden||!!document.querySelector('dialog[open]');
   function preload(hero){
    if(!images.has(hero.src)){images.set(hero.src,new Promise(resolve=>{const picture=new Image();let timer;

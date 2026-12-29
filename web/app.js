@@ -60,7 +60,8 @@
       const headers = {Accept:'application/json'};
       if(body !== undefined) headers['Content-Type'] = 'application/json';
       if(method !== 'GET' && auth) headers['X-CSRF-Token'] = state.csrf;
-      const response = await fetch('/api/v2/'+path, {method, headers, credentials:'same-origin', cache:'no-store', body:body === undefined ? undefined : JSON.stringify(body), signal:controller.signal});
+      const pre=(method==='GET'&&path==='auth/me'&&window.__haidouBoot?.takeMe)?window.__haidouBoot.takeMe():null;
+      const response = pre ? await pre : await fetch('/api/v2/'+path, {method, headers, credentials:'same-origin', cache:'no-store', body:body === undefined ? undefined : JSON.stringify(body), signal:controller.signal});
       const data = await response.json().catch(() => null);
       if(!response.ok) {
         if(response.status===428&&data?.user&&requestSessionVersion===accountSessionVersion){state.user=data.user;state.accounts=[];state.matches=[];state.profile=null;stopPolling();render();}
