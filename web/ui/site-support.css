@@ -30,3 +30,66 @@
 @media(max-width:1050px){.feedback-routing>article{padding:25px}.feedback-routing h2{font-size:26px}.feedback-story{padding:28px}.feedback-story h2{font-size:25px}.feedback-story>article+article{padding-left:22px}}
 @media(max-width:750px){.feedback-story{grid-template-columns:1fr;gap:24px}.feedback-story>article{padding:0}.feedback-story>article+article{padding:25px 0 0;border-left:0;border-top:2px solid #111}.feedback-routing .btn{min-width:0;width:100%;font-size:13px;padding-inline:10px}.feedback-routing>article{padding:22px}.feedback-dialog-heading{padding:18px 20px}}
 @media(max-width:480px){.feedback-routing{gap:20px}.feedback-routing .btn{font-size:14px}.feedback-story{padding:24px 22px}.feedback-story h2{font-size:25px}.feedback-dialog{max-height:90dvh}.feedback-dialog .feedback-form{padding:24px 18px}.feedback-email{font-size:18px}}
+
+/* Global quick-feedback dialog (Option A) — 2XKO inked comic style, zero radius */
+.quick-feedback-dialog{width:min(640px,calc(100% - 28px));max-width:calc(100% - 28px);max-height:88dvh;border:3px solid #111;box-shadow:8px 8px 0 #111;border-radius:0;padding:0;background:#fff;color:#111;overscroll-behavior:contain}
+.quick-feedback-dialog::backdrop{background:#1119}
+.quick-feedback-dialog .feedback-dialog-heading{padding:16px 22px;border-bottom:3px solid #ccff00}
+.quick-feedback-dialog .feedback-dialog-heading h2{font-size:21px;margin:4px 0 0}
+.quick-feedback-dialog .feedback-form{padding:18px 22px 20px}
+.quick-feedback-dialog .feedback-result{min-height:0;margin:8px 0 0}
+.quick-feedback-dialog .feedback-result:empty{display:none}
+.qf-mode-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.qf-mode-btn{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:9px 12px;border:2px solid #111;border-radius:0;background:#fff;color:#111;text-align:left;cursor:pointer;transition:transform .12s,box-shadow .12s,background-color .12s}
+.qf-mode-btn strong{font-size:13px;font-weight:900;line-height:1.25}
+.qf-mode-btn small{font-size:10px;color:#52525b;font-weight:600;line-height:1.3}
+.qf-mode-btn:hover{transform:translate(-1px,-1px);box-shadow:3px 3px 0 #111}
+.qf-mode-btn:active{transform:translate(1px,1px);box-shadow:1px 1px 0 #111}
+.qf-mode-btn.is-active[data-qf-mode="bug"]{background:#ff2a55;color:#fff;box-shadow:3px 3px 0 #111}
+.qf-mode-btn.is-active[data-qf-mode="bug"] small{color:#ffe4ea}
+.qf-mode-btn.is-active[data-qf-mode="correction"]{background:#111;color:#ccff00;box-shadow:3px 3px 0 #ccff00}
+.qf-mode-btn.is-active[data-qf-mode="correction"] small{color:#d4d4d8}
+.qf-mode-btn.is-active[data-qf-mode="suggestion"]{background:#ccff00;color:#111;box-shadow:3px 3px 0 #111}
+.qf-mode-btn.is-active[data-qf-mode="suggestion"] small{color:#27272a}
+.qf-context-strip{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;margin:0 0 14px;background:#f2f2ec;border:2px solid #111;border-left:6px solid #111;font-size:11px;font-weight:700}
+.qf-context-strip code{font-family:Barlow,"Arial Narrow",sans-serif;font-size:12px;font-weight:800;color:#111;background:#fff;border:1px solid #111;padding:1px 6px}
+.qf-context-strip span{color:#52525b}
+.quick-feedback-dialog .feedback-field-grid{margin-top:0;gap:12px}
+.quick-feedback-dialog .feedback-form input,.quick-feedback-dialog .feedback-form textarea,.quick-feedback-dialog .feedback-form select{padding:10px 11px;font-size:13px}
+.quick-feedback-dialog .feedback-form textarea{min-height:96px}
+.qf-optional{grid-column:1/-1;border:2px solid #111;background:#f8f8f4;padding:0}
+.qf-optional summary{padding:8px 12px;font-size:12px;font-weight:800;cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between}
+.qf-optional summary::-webkit-details-marker{display:none}
+.qf-optional summary:after{content:'+ 展开';font-size:11px;color:#52525b}
+.qf-optional[open] summary{border-bottom:1px solid #d4d4ce;background:#f2f2ec}
+.qf-optional[open] summary:after{content:'− 收起'}
+.qf-optional-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px}
+.qf-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-top:14px;padding-top:14px;border-top:2px solid #111}
+.qf-footer .btn-lime{min-height:42px;padding:0 20px;font-size:13px;font-weight:900}
+.qf-gh-link{font-size:11px;font-weight:800;color:#52525b;text-decoration:none;border-bottom:2px solid #111;padding:2px 0}
+.qf-gh-link:hover{color:#111;background:#ccff00}
+.quick-feedback-dialog .feedback-login{padding:28px 24px}
+.quick-feedback-dialog .feedback-login p{margin:0 0 18px;font-size:13px;color:#52525b;line-height:1.7}
+.quick-feedback-dialog .feedback-login-actions{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.quick-feedback-dialog button:focus-visible,.quick-feedback-dialog a:focus-visible,.quick-feedback-dialog input:focus-visible,.quick-feedback-dialog textarea:focus-visible,.quick-feedback-dialog select:focus-visible,.quick-feedback-dialog summary:focus-visible{outline:3px solid #00c2ff;outline-offset:3px}
+@media(max-width:540px){
+ .quick-feedback-dialog{width:calc(100% - 24px);max-width:calc(100% - 24px);max-height:86dvh;box-shadow:5px 5px 0 #111}
+ .quick-feedback-dialog .feedback-dialog-heading{padding:12px 14px}
+ .quick-feedback-dialog .feedback-dialog-heading h2{font-size:18px}
+ .quick-feedback-dialog .feedback-dialog-tabs button{padding:11px;font-size:13px}
+ .quick-feedback-dialog .feedback-form{padding:13px 14px 15px}
+ .qf-mode-row{gap:6px;margin-bottom:10px}
+ .qf-mode-btn{padding:7px 7px;gap:2px}
+ .qf-mode-btn strong{font-size:12px}
+ .qf-mode-btn small{font-size:9px}
+ .qf-context-strip{padding:6px 10px;margin-bottom:10px;font-size:10px}
+ .quick-feedback-dialog .feedback-field-grid{gap:9px}
+ .quick-feedback-dialog .feedback-form input,.quick-feedback-dialog .feedback-form textarea,.quick-feedback-dialog .feedback-form select{padding:8px 10px;font-size:13px}
+ .quick-feedback-dialog .feedback-form textarea{min-height:76px}
+ .qf-optional summary{padding:7px 10px;font-size:11px}
+ .qf-optional-grid{grid-template-columns:1fr}
+ .qf-footer{flex-direction:column;align-items:stretch;gap:10px;margin-top:11px;padding-top:11px}
+ .qf-footer .btn-lime{width:100%;min-height:40px}
+ .qf-gh-link{align-self:flex-start}
+}
+@media(prefers-reduced-motion:reduce){.qf-mode-btn{transition:none}}

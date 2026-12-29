@@ -75,7 +75,7 @@
     } finally { clearTimeout(timeout); }
   }
   function expireSession() {
-    accountTools.reset();authAssist.reset();publicRegistration.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();siteSupport.invalidate();
+    accountTools.reset();authAssist.reset();publicRegistration.reset();onboarding.reset();adminConsole.invalidate();memberCenter.invalidate();memberRanks.invalidate();siteSupport.invalidate();siteSupport.closeQuick?.();
     state.insights=null;
     stopHistoryLoading();stopPolling(); epoch++; detailEpoch++; state.csrf=''; state.user=null; state.auth='guest'; state.accounts=[]; state.account=''; state.matches=[]; state.profile=null; state.sync=null;state.patches=[];state.version='all';state.cursor='';state.error='';state.profileError='';state.matchError='';state.loading=false;
     $('#syncModeDialog')?.close('cancel'); $('#syncDialog').close(); $('#detailDialog').close(); render(); toast('登录已失效，请重新登录。',{kind:'error'});
@@ -604,6 +604,7 @@
     if(button.dataset.history){state.history=button.dataset.history;render();return;}
     if(button.dataset.account){selectAccount(button.dataset.account);return;}
     switch(button.dataset.action){
+      case 'quick-feedback':navigation.closeMenu();siteSupport.openQuick(location.hash,button);break;
       case 'login':openAuth();break;
       case 'account-settings':navigate('settings');break;
       case 'change-password':navigation.closeMenu();accountTools.openPassword();break;

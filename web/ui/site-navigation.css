@@ -54,4 +54,14 @@ html{scrollbar-gutter:stable}
  .topbar-inner{gap:9px;padding-inline:12px}.topbar .brand-name{display:none}.topbar .brand-mark{width:38px;height:38px;font-size:28px}.nav-toggle{min-width:54px;min-height:41px;padding:5px 6px;gap:3px}.nav-toggle span{font-size:18px}.nav-toggle b{font-size:11px}.topbar-controls{gap:7px}.topbar .sync-button{padding-inline:10px}.topbar #sessionButton.member-session{padding-inline:2px;max-width:106px}.topbar #sessionButton.member-session strong{max-width:60px}.topbar .member-session .member-avatar{width:28px;height:28px}.topbar .member-session small{display:none}
 }
 @media(max-height:760px) and (min-width:1000px){.nav-rail .nav-sections{gap:7px;padding-block:14px}}
-@media(prefers-reduced-motion:reduce){.nav-entry{transition:none}}
+.bug-trigger{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:40px;padding:0 12px;border:2px solid var(--ink);border-radius:0;background:#fff;color:var(--ink);box-shadow:3px 3px 0 var(--ink);font-size:12px;font-weight:900;letter-spacing:.3px;white-space:nowrap;flex:none;transition:transform .12s,box-shadow .12s,background-color .12s,color .12s}
+.bug-trigger .bug-dot{width:8px;height:8px;flex:none;background:#ff2a55;border:1.5px solid var(--ink);transform:rotate(45deg);transition:border-color .12s}
+.bug-trigger .bug-label-short{display:none}
+.bug-trigger:hover{background:var(--ink);color:var(--lime);transform:translate(-1px,-1px);box-shadow:4px 4px 0 var(--ink)}
+.bug-trigger:hover .bug-dot{border-color:#fff}
+.bug-trigger:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+.bug-trigger:focus-visible{outline:3px solid var(--cyan);outline-offset:4px}
+@media(max-width:1000px){.bug-trigger{height:36px;padding:0 10px;font-size:11px;gap:6px}}
+@media(max-width:767px){.bug-trigger{height:34px;padding:0 9px;font-size:11px}}
+@media(max-width:540px){.bug-trigger{height:34px;padding:0 8px;gap:5px;box-shadow:2px 2px 0 var(--ink);font-family:Barlow,sans-serif;font-size:12px;letter-spacing:.6px}.bug-trigger .bug-label-full{display:none}.bug-trigger .bug-label-short{display:inline}.bug-trigger .bug-dot{width:7px;height:7px}}
+@media(prefers-reduced-motion:reduce){.nav-entry,.bug-trigger{transition:none}}

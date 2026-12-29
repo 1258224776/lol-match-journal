@@ -8,6 +8,121 @@
  function about(){return `<section class="support-about"><div class="support-hero"><div><span class="eyebrow">MADE FOR FRIENDS / 海斗数据</span><h2>打得尽兴。<br>记得<span>漂亮。</span></h2><p>把一起打过的海斗，变成随时能翻的战绩册。</p><div class="support-actions">${link(repo,'去 GitHub 点个 Star ☆','btn btn-lime')}<a class="text-link" href="#/feedback">一起把它变好 →</a></div></div><div class="support-hero-art" aria-hidden="true"><b class="num">H×</b><span>PLAY. SYNC.<br>REPEAT.</span><i>FRIENDS<br>ONLY!</i></div></div><div class="support-features">${[['01','你的战绩，有迹可循。','完整结算、英雄场数、伙伴记录与个人能力图。'],['02','资料有版本，选择有依据。','海克斯胜率、装备合成、英雄图鉴与版本公告。'],['03','朋友的高光，一起上榜。','场数、伤害和承伤排行，以及自己的昵称与头像。']].map(([n,t,p])=>`<article><span class="num">${n}/</span><h3>${t}</h3><p>${p}</p></article>`).join('')}</div><section class="support-start"><div><span class="eyebrow">THREE STEPS / 开始使用</span><h2>打完了？<br>把战绩带回来。</h2></div><ol><li><b class="num">01</b><div><h3>登录 LOL 客户端</h3><p>在 Windows 登录目标游戏账号，停留在大厅。</p></div></li><li><b class="num">02</b><div><h3>安装同步器，点「同步战绩」</h3><p>允许浏览器打开同步器，首次使用确认游戏账号绑定。</p></div></li><li><b class="num">03</b><div><h3>补齐新对局，随时复盘</h3><p>同步完成后程序退出。下次打完，再点一次即可。</p></div></li></ol></section><div class="support-project"><div><span class="eyebrow">BUILT IN THE OPEN</span><h2>你的一个 Star，<br>也是继续迭代的动力。</h2><p>代码、更新和程序问题都在 GitHub。发现资料写错了，就在站内告诉我。</p></div><div class="support-actions">${link(repo,'项目主页 / Star ☆','btn btn-lime')}${link(issue,'提交程序 BUG')}<a class="btn" href="#/feedback">纠错与建议 →</a></div></div></section>`;}
  window.SiteSupport={repo,issue,create({api,getUser,sessionGeneration,onLogin}){
   let generation=0,root=null,kind='',context='',page=1,status='all',admin=false,busy=false,draft=null,retryKey='',retryBody='';
+  let quickDialog=null,quickOpener=null,quickMode='bug',quickDraft=null,quickBusy=false,quickRetryKey='',quickRetryBody='',quickPage=1,quickGen=0;
+  const quickModes={
+   bug:{label:'程序 BUG',sub:'报错 / 卡顿 / 同步异常',titlePh:'例如：点某个英雄战绩没反应，或页面显示错位',bodyPh:'写下你在哪一步遇到异常、实际看到了什么，方便我快速定位修复。',submit:'提交 BUG 报告 ↗'},
+   correction:{label:'数据纠错',sub:'装备 / 海克斯 / 统计有误',titlePh:'例如：某海克斯效果描述或装备归属有误',bodyPh:'现在显示什么、你核对后正确的应该是什么？',submit:'提交数据纠错 ↗'},
+   suggestion:{label:'功能建议',sub:'想要的新功能 / 体验优化',titlePh:'例如：希望增加某个筛选或快捷入口',bodyPh:'现在哪里不顺手，或者希望加上什么功能？',submit:'发送优化建议 ↗'}
+  };
+  function parseRoute(hash){
+   const [view,tab]=String(hash||'').replace(/^#\/?/,'').split('?')[0].split('/');
+   if(!/^(dashboard|leaderboard|guides|library|skins|rankings|settings|champions|about|feedback)$/.test(view))return {loc:'#/dashboard',view:'dashboard',tab:''};
+   let loc='#/'+view;
+   if(/^[a-z0-9_-]{1,40}$/i.test(tab||''))loc+='?tab='+encodeURIComponent(tab);
+   return {loc,view,tab:tab||''};
+  }
+  function inferCategory(view,tab,mode){
+   if(mode==='bug')return 'experience';
+   if(mode==='suggestion')return 'feature';
+   if(view==='skins'||view==='champions')return 'champion';
+   if(view==='leaderboard')return 'augment';
+   if(view==='guides')return tab==='rules'?'map':'augment';
+   if(view==='library')return tab==='items'?'item':tab==='notices'?'patch':'champion';
+   return 'experience';
+  }
+  function envTag(){return (innerWidth<768?'手机端 ':'桌面端 ')+innerWidth+'×'+innerHeight;}
+  function closeQuick(){
+   if(quickDialog?.open)quickDialog.close();
+   quickGen++;quickBusy=false;quickRetryKey='';quickRetryBody='';
+  }
+  function ensureQuickDialog(){
+   if(quickDialog&&quickDialog.isConnected)return quickDialog;
+   const d=document.createElement('dialog');
+   d.id='quickFeedbackDialog';
+   d.className='feedback-dialog quick-feedback-dialog';
+   d.setAttribute('aria-labelledby','quickFeedbackTitle');
+   document.body.appendChild(d);
+   d.addEventListener('click',e=>{const r=d.getBoundingClientRect();if(e.target===d&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))d.close();});
+   d.addEventListener('close',()=>{if(quickOpener?.isConnected)quickOpener.focus({preventScroll:true});});
+   quickDialog=d;
+   return d;
+  }
+  function renderQuick(routeInfo){
+   const d=ensureQuickDialog(),gen=++quickGen,sess=sessionGeneration(),current=()=>quickGen===gen&&sess===sessionGeneration()&&d.isConnected;
+   const modeCfg=quickModes[quickMode]||quickModes.bug;
+   const v=quickDraft||{};
+   const cat=v.category||inferCategory(routeInfo.view,routeInfo.tab,quickMode);
+   const loc=v.location??routeInfo.loc;
+   const user=getUser();
+   const modeButtons=Object.entries(quickModes).map(([m,c])=>`<button type="button" class="qf-mode-btn${quickMode===m?' is-active':''}" data-qf-mode="${m}" aria-pressed="${quickMode===m}"><strong>${c.label}</strong><small>${c.sub}</small></button>`).join('');
+   const writeBody=user?`<form id="quickFeedbackForm" class="feedback-form"><div class="qf-mode-row" role="group" aria-label="反馈类型">${modeButtons}</div><div class="qf-context-strip"><div><span>当前位置</span> <code>${esc(loc)}</code></div><span>自动附带：${esc(envTag())}</span></div><div class="feedback-field-grid"><label class="form-field feedback-wide">涉及模块<select name="category">${Object.entries(categories).map(([k,n])=>`<option value="${k}"${cat===k?' selected':''}>${n}</option>`).join('')}</select></label><label class="form-field feedback-wide">一句话概括<input name="title" minlength="4" maxlength="92" value="${esc(v.title||'')}" placeholder="${esc(modeCfg.titlePh)}" required></label><label class="form-field feedback-wide">具体说明<textarea name="body" minlength="10" maxlength="3900" rows="4" required placeholder="${esc(modeCfg.bodyPh)}">${esc(v.body||'')}</textarea></label><details class="qf-optional"${v.patch||v.entry?' open':''}><summary>补充信息（版本号 / 条目名，选填）</summary><div class="qf-optional-grid"><label class="form-field">游戏版本<input name="patch" maxlength="24" value="${esc(v.patch||'')}" placeholder="例如 26.23"></label><label class="form-field">涉及条目<input name="entry" maxlength="100" value="${esc(v.entry||'')}" placeholder="英雄 / 装备 / 海克斯名"></label></div></details></div><input type="hidden" name="location" value="${esc(loc)}"><div class="feedback-result" role="status" aria-live="polite"></div><div class="qf-footer"><button class="btn btn-lime" type="submit">${esc(modeCfg.submit)}</button><a class="qf-gh-link" href="${issue}" target="_blank" rel="noopener noreferrer">开发者？去 GitHub 提 Issue ↗</a></div></form>`:`<section class="feedback-login"><span class="num">PLAYER PASS / 快速反馈</span><h2>登录后，10 秒站内直提 BUG</h2><p>无需 GitHub 账号，提交后会生成编号并立即邮件通知站长，也能随时查看处理进度。</p><div class="feedback-login-actions"><button class="btn btn-lime" type="button" data-qf-login>登录并提交反馈 ↗</button><a class="qf-gh-link" href="${issue}" target="_blank" rel="noopener noreferrer">或直接去 GitHub 提 Issue ↗</a></div></section>`;
+   d.innerHTML=`<header class="feedback-dialog-heading"><div><span class="eyebrow">BUG REPORT &amp; IDEAS / 快速反馈</span><h2 id="quickFeedbackTitle">遇到问题？直接告诉我</h2></div><button type="button" class="close-button" data-qf-close aria-label="关闭快速反馈">×</button></header><nav class="feedback-dialog-tabs" aria-label="反馈标签"><button type="button" class="active" data-qf-tab="write" aria-pressed="true" aria-controls="qfWrite">快速提交</button><button type="button" data-qf-tab="history" aria-pressed="false" aria-controls="qfHistory">我的反馈</button></nav><div id="qfWrite">${writeBody}</div><section id="qfHistory" class="feedback-history" hidden><header><span class="eyebrow">YOUR REPORTS</span><h2>我的反馈</h2><button type="button" class="text-link" data-qf-refresh>刷新 ↻</button></header><div class="feedback-records" aria-live="polite"></div></section>`;
+   d.querySelector('[data-qf-close]')?.addEventListener('click',()=>d.close());
+   d.querySelector('[data-qf-login]')?.addEventListener('click',()=>{d.close();onLogin();});
+   d.querySelectorAll('[data-qf-tab]').forEach(btn=>btn.addEventListener('click',()=>{
+    const writing=btn.dataset.qfTab==='write';
+    d.querySelector('#qfWrite').hidden=!writing;d.querySelector('#qfHistory').hidden=writing;
+    d.querySelectorAll('[data-qf-tab]').forEach(b=>{const act=b===btn;b.setAttribute('aria-pressed',String(act));b.classList.toggle('active',act);});
+    if(!writing)loadQuickHistory();
+   }));
+   d.querySelectorAll('[data-qf-mode]').forEach(btn=>btn.addEventListener('click',()=>{
+    const next=btn.dataset.qfMode;if(!quickModes[next]||next===quickMode)return;
+    const f=d.querySelector('#quickFeedbackForm');
+    if(f){quickDraft=Object.fromEntries(new FormData(f));delete quickDraft.category;}
+    quickMode=next;renderQuick(routeInfo);
+   }));
+   const list=d.querySelector('#qfHistory .feedback-records');
+   let qReadVer=0;
+   async function loadQuickHistory(){
+    const ver=++qReadVer,live=()=>current()&&ver===qReadVer;
+    if(!getUser()){list.innerHTML='<p class="feedback-empty">登录后查看提交记录。</p>';return;}
+    list.innerHTML='<p class="feedback-empty">正在读取反馈…</p>';
+    try{
+     const r=await api('feedback?'+new URLSearchParams({status:'all',page:quickPage}));
+     if(!live())return;
+     list.innerHTML=(r.items||[]).map(f=>`<article class="feedback-record"><div class="feedback-record-meta"><span class="report-state ${f.status==='resolved'?'resolved':''}">${f.status==='resolved'?'已处理':'待处理'}</span><time>${date(f.created_at)}</time></div><h3>${esc(f.title)}</h3><p>${f.title?.startsWith('[BUG]')?'程序 BUG':f.kind==='suggestion'?'优化建议':'内容纠错'} · ${esc(categories[f.category]||f.category)}${f.entry?' · '+esc(f.entry):''}${f.patch?' · '+esc(f.patch):''}</p><details><summary>查看内容与编号</summary><p class="feedback-body">${esc(f.body)}</p><p class="feedback-context">${esc(f.location||'未指定页面')}</p><code>#${esc(f.id)}</code></details><small>${esc(mailStates[f.notification]||'邮件状态待确认')}</small></article>`).join('')||'<p class="feedback-empty">还没有提交记录。发现异常或有想法，随时在这里告诉我。</p>';
+     list.insertAdjacentHTML('beforeend',`<div class="feedback-pagination"><button type="button" class="btn small" data-qf-prev${quickPage<=1?' disabled':''}>←</button><span>${quickPage} / ${Math.max(1,Math.ceil(r.total/r.page_size))}</span><button type="button" class="btn small" data-qf-next${quickPage*r.page_size>=r.total?' disabled':''}>→</button></div>`);
+     list.querySelector('[data-qf-prev]').onclick=()=>{quickPage--;loadQuickHistory();};
+     list.querySelector('[data-qf-next]').onclick=()=>{quickPage++;loadQuickHistory();};
+    }catch(e){if(live())list.innerHTML='<p class="feedback-empty">'+esc(e.message)+'</p>';}
+   }
+   d.querySelector('[data-qf-refresh]')?.addEventListener('click',loadQuickHistory);
+   const form=d.querySelector('#quickFeedbackForm');
+   if(!form)return;
+   form.addEventListener('input',()=>{quickDraft=Object.fromEntries(new FormData(form));});
+   form.onsubmit=async e=>{
+    e.preventDefault();if(quickBusy)return;
+    const raw=Object.fromEntries(new FormData(form));
+    Object.keys(raw).forEach(k=>{raw[k]=String(raw[k]||'').trim();});
+    const isBug=quickMode==='bug';
+    let title=raw.title;
+    if(isBug&&!/^\[BUG\]/i.test(title))title=('[BUG] '+title).slice(0,100);
+    let body=raw.body;
+    if(isBug&&!body.includes('[环境:'))body=(body+'\n\n[环境: '+envTag()+']').slice(0,4000);
+    const payload={kind:quickMode==='suggestion'?'suggestion':'correction',category:raw.category||'experience',patch:raw.patch||'',entry:raw.entry||'',title,body,location:raw.location||routeInfo.loc};
+    const keyText=JSON.stringify(payload);
+    if(quickRetryBody!==keyText){quickRetryBody=keyText;quickRetryKey=crypto.randomUUID();}
+    const result=form.querySelector('.feedback-result');
+    quickBusy=true;form.querySelectorAll('input,select,textarea,button').forEach(el=>el.disabled=true);
+    result.textContent='正在提交反馈…';
+    try{
+     const r=await api('feedback',{method:'POST',body:{...payload,request_id:quickRetryKey}});
+     if(!current())return;
+     if(!r.report?.id)throw Error('无法确认提交结果，请切到「我的反馈」查看。');
+     result.textContent='已收到！编号 #'+r.report.id+'，站长将收到邮件提醒。';
+     form.reset();quickDraft=null;quickRetryKey='';quickRetryBody='';quickPage=1;
+    }catch(err){if(current())result.textContent=err.message;}
+    finally{if(current()){quickBusy=false;form.querySelectorAll('input,select,textarea,button').forEach(el=>el.disabled=false);}}
+   };
+  }
+  function openQuick(hash,opener){
+   quickOpener=opener||document.activeElement;
+   const info=parseRoute(hash||location.hash);
+   if(!quickDraft)quickMode='bug';
+   const d=ensureQuickDialog();
+   renderQuick(info);
+   if(!d.open)d.showModal();
+  }
   const shell=()=>'<section id="siteSupport" class="site-support"></section>';
   function invalidate(){root?.querySelector('.feedback-dialog')?.close();generation++;root=null;busy=false;draft=null;retryKey='';retryBody='';}
   function capture(hash){const [view,tab]=String(hash||'').replace(/^#\/?/,'').split('?')[0].split('/');if(/^(dashboard|leaderboard|guides|library|skins|rankings|settings|champions)$/.test(view)){context='#/'+view;if(/^[a-z0-9_-]{1,40}$/i.test(tab||''))context+='?tab='+encodeURIComponent(tab);}}
@@ -56,6 +171,6 @@
     finally{if(current()){busy=false;form.querySelectorAll('input,select,textarea,button').forEach(e=>e.disabled=false)}}
    };
   }
-  return {shell,mount,mountAdmin,invalidate,capture};
+  return {shell,mount,mountAdmin,invalidate,capture,openQuick,closeQuick};
  }};
 })();
