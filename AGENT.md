@@ -1,80 +1,116 @@
-# AGENTS.md — 海斗数据（haidoudata.top）工程与协作行为准则
+# AGENTS.md — 海斗数据（haidoudata.top）工程、设计、运营与协作行为准则
 
-本文件适用于在本仓库工作的所有 AI Agent 与开发者（公司 / 家里双端同步通用）。任何改动、测试、部署或发信操作都必须严格遵守以下准则。
-
----
-
-## 1. 项目定位与业务硬规矩
-
-- **核心业务**：英雄联盟 **海克斯大乱斗（Queue ID `2400`）** 战绩同步器、数据看板、皮肤收藏与年度总结特刊（`https://haidoudata.top/`）。
-- **地图表述规范**：海克斯大乱斗轮换三张地图，**禁止**在年报、海报、邮件或主站文案中写死「嚎哭深渊」「在桥上」「桥头」等单一地图称呼，统一使用「海克斯大乱斗」「海斗」「乱斗」。
-- **重开局过滤**：所有对局聚合、排行榜、洞察、年度报告及数据库 Rollup 统一过滤 `COALESCE(duration_seconds, 0) >= 240`（剔除 `< 4` 分钟重开局/异常秒退局）。
-- **皮肤收藏规范**：
-  - 剔除经典原皮（classic base skin），仅展示与同步非经典皮肤及炫彩；
-  - 默认按客户端真实获取时间（`acquired_at`）从新到旧排序；
-  - 界面不放「尚未记录获取时间」类提示横幅，用户后续同步自然更新。
-- **装备统计规范**：仅统计成装，严格排除鞋子、魄罗佳肴、药水、合剂、守卫；不在页面上额外展示「已排除鞋子/魄罗」等常识性说明小字。
-- **UI 克制原则**：避免堆砌解释性小字、公式注释、多余边框和调试面板；每屏/每个模块聚焦核心信息。
+本文件是本仓库的唯一行为规范（公司 / 家里双端通用，与 `AGENT.md` 保持一致）。凡在本仓库进行开发、视觉调整、性能优化、部署发布或邮件运营，均须严格遵守以下全部条款。
 
 ---
 
-## 2. 基础设施与部署红线
+## 1. 协作流程与交付铁律
 
-- **唯一生产目标**：腾讯云新加坡 Lighthouse（应用根目录 `/opt/lol`）。服务器 IP 与 SSH 登录信息仅保存在本机 `~/.ssh/config`，**严禁写入本仓库、文档或云盘**。
-- **旧阿里云节点已清空另作他用**：禁止向旧阿里云节点执行任何部署、建容器或同步操作。
-- **必须保留 `HAIDOU_COMPACT_STORAGE=1`**：每次构建 `lol-backend` 镜像都必须在 `Dockerfile` 中显式保留 `ENV HAIDOU_COMPACT_STORAGE=1`，绝不可丢失。
-- **禁止堆砌备份，同类严格上限 2 份**：
-  - 日常小改动不额外新建备份目录；
-  - 生产机已启用 `/opt/lol/ops/cleanup_old_backups.sh` + `lol-retention-clean.timer`（每日 04:15 自动清理），强制限制 `/opt/lol/releases/*`、`/var/backups/lol/postgres/*.dump`、`/opt/lol/web/bundles/site.*.{js,css}`、`nginx/redis/*.bak*` 及 `lol-backend` Docker 镜像同类均不超过 **2** 份（当前线上运行版本永远受保护）。
-- **防生产漂移（Anti-Drift）**：改动线上主站静态文件（`index.html`、`bundles/site.*.js`、`app.js` 等）前，必须先比对线上当前文件；发布时必须更新内容哈希文件名及 `.gz` 预压缩副本，并实测 `curl` 返回 `200 OK`。
-- **跨境构建规范**：向新加坡生产机发布 Go 后端时，仅打包轻量源码（排除 `*_test.go` 与无关大文件），在宿主机编译 Linux `amd64` 二进制并构建精简镜像，完成后立即删除临时构建目录与 `golang:alpine` 编译镜像。
+- **先预览验收，再发布上线**：除用户明确授权「直接上线」外，视觉/功能改动必须先在本地跑起预览页（PC 端与固定 `390×844` 手机框预览页）让用户亲自查看，确认无误后再推生产。
+- **杜绝「本地预览与线上不一致」**：生产构建包（`web/annual/`、`bundles/site.*.js`）必须从单一源码构建并核对内容哈希与 `.gz` 文件，上线后用真实 `curl` / 浏览器校验线上实际加载的资源版本。
+- **先验证后结论（Verification Before Completion）**：禁止凭记忆或推断宣称完成；所有性能数据（`EXPLAIN ANALYZE` 耗时、Buffers）、接口状态码、浏览器排版、邮件送达统计必须来自当次真实执行结果。
+- **重大更新同步站内公告**：每次面向玩家的重要功能上线或大改，同步更新 `web/ui/site-updates.json` 公告记录。
+- **先查状态再动手**：涉及线上静态文件、数据库、Redis、Nginx、云配额（如 SES `DailyQuota`）的改动，操作前先查实时配置与现状，避免覆盖未同步改动或撞上限。
 
 ---
 
-## 3. 数据库与高并发性能规范
+## 2. 产品领域与数据准确性规则
 
-- **直连紧凑存储**：在 `compactStorage` 模式下，高频或全量聚合查询（如 `annual.go`、`insights.go`）必须直连 `capacity.participants`（直接使用 `p.slots`、`player_id`）与 `capacity.players`，**严禁**经由兼容视图 `public.match_participants` / `public.match_augments` 做大表循环 Join。
-- **持久化分析快照与事务失效**：
-  - `public.account_analysis_snapshots`（迁移 `024_fast_snapshots.sql`、`internal/backend/snapshots.go`）存储 gzip 压缩的 `annual` / `insights` 快照，支持 `< 1 ms` 热读且跨重启有效；
-  - 凡涉及对局写入（`archive_rollup.go`）、好友同步（`store_friends.go`）或拍档变更，必须在**同一数据库事务内**调用 `invalidateAccountSnapshotsTx` 精准失效，不得产生脏读。
-- **禁止恢复废弃回滚表**：已清理的 `rollback_augments` / `rollback_participants` 与 `rollback_log` 行级触发器不再恢复。
-- **线上资源基线**：
-  - PostgreSQL：`mem_limit: 1024m`、`shm_size: 512m`、`shared_buffers=384MB`、`effective_cache_size=1536MB`、`work_mem=8MB`、`random_page_cost=1.1`、`jit=off`、`max_connections=60`；
-  - Redis：`maxmemory 96mb` + `maxmemory-policy volatile-lru`（禁止 `noeviction`）；
-  - Nginx：`gzip_static on`、`client_max_body_size 8m`（适配同步器 `25` 场/批上传）；
-  - Go 后端：`mem_limit: 512m`、`GOMEMLIMIT=384MiB`、`PG_MAX_CONNS=20`、`UPLOAD_SLOTS=8`。
-
----
-
-## 4. 年度总结（PC + 手机竖屏）开发与验收规范
-
-- **单一源码真源**：`web/preview/annual-cinema/`（`cinema.css`、`scenes.js`、`stats.js`、`poster.js`、`engine.js`、`index.template.html`）。
-- **构建命令**：
-  - 本地离线预览：`python scripts/build-annual-cinema.py`（产出 `web/preview/haidou-2026-cinema.html`；手机框预览见 `web/preview/haidou-2026-mobile.html`）；
-  - 线上生产包：`python scripts/build-annual-cinema.py --web`（产出 `web/annual/2026.html` 与带内容哈希的 CSS/JS/字体及 `.gz`）。
-- **视觉画风锁定**：纯平无框美漫高反差海报系统（`#08080b` 黑、`#ccff00` 荧光绿、`#ff2a5f` 洋红、`#ffe135` 明黄、`#f5f1e6` 纸白），不使用模糊卡片阴影或廉价渐变。
-- **双端互不破坏**：PC 16:9（`@media (min-width: 900px)`）与手机竖屏 9:19.5（`@media (max-width: 899px)`）样式严格隔离；任何视觉改动上线前都必须在真实浏览器核验 `1440×900` 与 `390×844`，确保零溢出、零遮挡、零破图。
+- **核心模式**：英雄联盟 **海克斯大乱斗（Queue ID `2400`）** 战绩同步与分析平台。
+- **三张地图事实（严禁写死单一地图）**：海克斯大乱斗轮换三张地图，**禁止**在年报、海报、邮件、公告或主站文案中写死「嚎哭深渊」「在桥上」「桥头」等表述，统一使用「海克斯大乱斗」「海斗」「乱斗」。
+- **重开局过滤（全链路一致）**：
+  - 后端聚合、年报、洞察、榜单、数据库 Rollups（迁移 `023_filter_remake_matches.sql`）及前端统计统一过滤 `COALESCE(duration_seconds, 0) >= 240`（剔除 `< 4` 分钟重开/秒退局）；
+  - 同步器后续采集与上传亦遵循剔除重开局原则。
+- **数据自洽与动态更新**：
+  - 年报各章节间数据必须严格自洽（例如单局最高伤害、最强大腿、总场次等不可互相冲突）；
+  - 玩家先看年报后又补传新对局时，重新打开年报必须按最新同步数据自动刷新（快照在写入事务中精准失效），不锁死过时数据。
+- **皮肤收藏规则**：
+  - 彻底剔除经典原皮（classic base skin），同步器与展示层均不再录入/展示经典皮肤；
+  - 默认按客户端真实获取时间（`acquired_at`，迁移 `022_skin_acquired_at.sql`）从新到旧排序；
+  - 禁止展示「当前皮肤快照尚未记录获取时间」及引导重同步提示横幅，由玩家后续自然同步更新；
+  - **年度总结中不展示皮肤相关数据**。
+- **装备统计规则**：
+  - 严格只统计成装，排除鞋子、魄罗佳肴、药水、合剂、守卫；
+  - 页面上不要写「已排除魄罗与鞋子，只统计成装」这类常识性废话说明。
 
 ---
 
-## 5. 邮件通道与安全红线
+## 3. 主站 UI 极简与性能规范
 
-- **通道隔离**：站外批量通知走 **腾讯云邮件推送 SES（广州 `ap-guangzhou`，API 3.0，`notice@mail.haidoudata.top`）**；网站注册/找回密码验证码与群发通道解耦，互不抢占配额。
+- **点击切换不能卡顿/久等**：主站各模块切换必须快速响应，避免慢查询阻塞前端加载；新增查询必须配合索引或缓存验证耗时。
+- **主站去繁杂黑名单（严禁重新加回）**：
+  - 不展示「10 人及必要字段完整」等技术/样本校验提示；
+  - 不展示六维图下方各个参数的解释小字与「这张图如何计算？」；
+  - 不展示「贡献分怎么算？」等冗长说明；
+  - 不展示面向开发者的调试源校验面板；
+  - 不展示皮肤衣柜顶部「尚未记录获取时间」提示框。
+- **年度总结限时入口**：由 `/api/v2/site-config` 统一控制活动起止时间（限时 2 周窗口），顶栏保留醒目特殊字体年报入口。
+
+---
+
+## 4. 年度总结视觉、动效与双端规范
+
+- **单一源码与构建**：
+  - 唯一源码目录：`web/preview/annual-cinema/`（`cinema.css`、`scenes.js`、`stats.js`、`poster.js`、`engine.js`、`index.template.html`）；
+  - 预览构建：`python scripts/build-annual-cinema.py`（预览页 `haidou-2026-cinema.html` + 手机框预览页 `haidou-2026-mobile.html`）；
+  - 生产构建：`python scripts/build-annual-cinema.py --web`（生成 `web/annual/2026.html` + 内容哈希 CSS/JS/字体 + `.gz`）。
+- **核心美学红线**：
+  - **能清楚看到英雄原画为第一准则**：不得因装饰遮挡人脸、不得把原画压成一团黑；
+  - **纯平无框美漫高反差画风**：黑 `#08080b`、荧光绿 `#ccff00`、洋红 `#ff2a5f`、明黄 `#ffe135`、纸白 `#f5f1e6`，尽量无边框、注意画面对称、去除 AI 模板味，字体选用有设计感的展示字体（得意黑 `SmileyTitle` + `Bangers` + `Barlow`），动效须贴合美漫画风；
+  - **原画来源统一**：除双城拍档固定使用金克丝与蔚外，其余章节全部按玩家真实数据决定，且**统一使用英雄经典原画**（不混用皮肤原画）。
+- **交互与叙事规范**：
+  - **纯滚动浏览**：不放「上一页 / 下一页」切换按钮，左上角常驻「退出年报」返回主站；
+  - **授权弹窗与记忆**：首次查看通过弹窗确认数据使用授权（不放首页破坏封面美观），同意一次后通过 `localStorage` 记住，不再重复弹出；往回翻回第一页绝不能出现空白；
+  - **防剧透**：封面与开场总场次画面不得提前暴露玩家出场最多的本命英雄；
+  - **节奏、组装动画与悬念**：
+    - 滚动不可过于灵敏，动画节奏宁慢勿急，让玩家能从容看完；
+    - 每一页都要有元素逐块组装入场动画 + 顺滑切页转场，不能只是生硬切图；
+    - 重点章节（本命、最高伤害、头号宿敌、海克斯档案、拍档、福星/内鬼）配悬念揭幕或撕封条互动；
+    - 海克斯章节不做「猜答案」，改用旋转美漫星盘幕布揭幕 + 全量强化筛选/排序列表；
+    - 装备武器架切换英雄或装备时，主展示与底部金币换算文案必须动态联动，禁止锁死；
+    - 所有章节（含「全年最头疼的对手」）必须带明确中文标题，杜绝玩家看不懂。
+- **双端独立体验与低配流畅度**：
+  - PC 16:9（`@media (min-width: 900px)`）与手机竖屏 9:19.5（`@media (max-width: 899px)`）互不破坏；
+  - 手机端必须具备原生竖屏海报张力（满宽巨字、胜负英雄点阵墙、24 小时雷达表盘、跑马灯章节条、动态装备壁纸墙、不透底章节目录），不能仅做 PC 窄屏折行；
+  - 必须通过浏览器 4× CPU 限速流畅度测试（确保中低配电脑与手机均不卡顿、图片不裂、无长帧掉帧）。
+
+---
+
+## 5. 服务器基础设施、数据库与运维红线
+
+- **唯一生产服务器**：腾讯云新加坡 Lighthouse（部署目录 `/opt/lol`）。真实公网 IP 与 SSH 配置仅存于本机 `~/.ssh/config`，**严禁写入本仓库、文档或公开云盘**。
+- **旧阿里云服务器已清空**：禁止向旧阿里云节点执行部署、建容器或同步操作。
+- **必须保留 `ENV HAIDOU_COMPACT_STORAGE=1`**：任何后端镜像构建均须显式保留该环境变量。
+- **严禁堆砌备份，同类上限严格 ≤ 2 份**：
+  - 日常修改不额外堆积临时备份目录；
+  - 生产机已启用 `/opt/lol/ops/cleanup_old_backups.sh` + `lol-retention-clean.timer`（每日 04:15 自动执行），确保 `/opt/lol/releases/*`、`/var/backups/lol/postgres/*.dump`、`/opt/lol/web/bundles/site.*.{js,css}`、`nginx/redis/*.bak*`、`lol-backend` Docker 镜像同类均最多保留 **2** 份（当前线上运行版本永远受保护）。
+- **防生产漂移**：修改线上主站静态文件前先核对线上现行版本；改后生成新内容哈希 + `.gz` 并验证 `200 OK`。
+- **跨境构建习惯**：中国→新加坡仅传轻量源码包（数百 KB），在新加坡宿主机用 `golang:alpine` 编译后立即清理临时源码与编译镜像，保持磁盘余量。
+- **数据库与高峰期抗冲击架构**：
+  - `compactStorage` 下重查询直连 `capacity.participants`（含 `p.slots`、`player_id`）与 `capacity.players`，严禁经由兼容视图 `match_participants` / `match_augments` 循环 Join；
+  - 持久化快照表 `public.account_analysis_snapshots`（迁移 `024_fast_snapshots.sql`、`internal/backend/snapshots.go`）提供 `< 1 ms` 热读，所有写入路径（`archive_rollup.go`、`store_friends.go`、`MarkCompanion`）必须在同事务内精准失效；
+  - 不恢复已删除的 `rollback_augments` / `rollback_participants` 死表与 `rollback_log` 行级触发器；
+  - 线上配置基线：PostgreSQL（`mem_limit: 1024m`、`shm_size: 512m`、`shared_buffers=384MB`、`effective_cache_size=1536MB`、`work_mem=8MB`、`random_page_cost=1.1`、`jit=off`、`max_connections=60`）、Redis（`maxmemory 96mb` + `volatile-lru`）、Nginx（`gzip_static on`、`client_max_body_size 8m`）、Go 后端（`mem_limit: 512m`、`GOMEMLIMIT=384MiB`、`PG_MAX_CONNS=20`、`UPLOAD_SLOTS=8`、同步器 `max_batch_size=25`）。
+
+---
+
+## 6. 邮件运营与安全红线
+
+- **通道隔离与演进**：
+  - 站外批量通知走 **腾讯云邮件推送 SES（广州 `ap-guangzhou`，API 3.0，`notice@mail.haidoudata.top`）**；
+  - 网站注册/找回密码验证码目前由独立 SMTP 隔离保护，后续升级方向为「腾讯云 SES 为主（仅授 `ses:SendEmail` 最小权限）+ QQ SMTP 限额/故障自动降级兜底」双通道。
+- **邮件模板设计准则**：
+  - **拒绝元素堆砌，也拒绝纯文字墙**：聚焦单一行动按钮，使用**零外链图纯 HTML/CSS 美漫大刊头 + 1 句核心文案 + 3 枚短字彩边卡（390px 手机严格单行不折行）+ 唯一主按钮**；
+  - 腾讯云个人新号 SES 仅开放 API 模板发信（无 SMTP `cid:` 内嵌图），使用零外链图纯 HTML 刊头可避免 QQ 邮箱弹出「隐藏外部图片」顶栏黄条，实现 0.1 秒满屏直达。
 - **群发铁律（未经用户明确批准严禁发送）**：
-  1. 严格按实时数据库记录拆分为 **A 组（已有 2026 有效战绩）** 与 **B 组（尚未导入战绩）**，验证零重叠后分别投递对应模板；
-  2. 优先使用**零外链图纯 HTML/CSS 美漫刊头模板**（`docs/email-templates/`），避免 QQ 邮箱弹出「隐藏外部图片」顶栏拦截；
-  3. 正式发送前必须先用 `--test` 给管理员测试邮箱单发验收；正式发信使用 `scripts/send_annual_ses.py` 控速（默认 `2/s`）并持久化 `.jsonl` 断点续传日志，严守腾讯云单日配额（`DailyQuota`）。
-- **零密钥入库原则**：严禁将任何云厂商 `SecretId`/`SecretKey`、SMTP 密码、数据库密码、真实服务器 IP、用户邮箱清单写入 Git 仓库、提交记录或公开云盘。所有密钥仅存于服务器 `/opt/lol/secrets/`（`chmod 600`）。
+  1. 严格按实时数据库记录拆分为 **A 组（已有有效 2026 战绩）** 与 **B 组（尚未导入战绩）**，校验零重叠后投递对应差异化模板；
+  2. 发前先查 SES 实时日配额（`DailyQuota`），绝不盲发撞限；
+  3. 必先 `--test` 单封发管理员邮箱真机验收；正式发信走 `scripts/send_annual_ses.py` 控速（`2/s`）并写 `.jsonl` 断点续传日志，跨天补发前再次刷新数据库剔除新同步用户。
+- **零密钥入库原则**：严禁将任何云厂商 `SecretId`/`SecretKey`、SMTP 密码、数据库密码、真实服务器 IP、用户邮箱清单提交到 Git 仓库或公开云盘；密钥仅存于服务器 `/opt/lol/secrets/`（`chmod 600`），批量任务用过的临时放权子密钥用完应及时收回权限或轮换。
 
 ---
 
-## 6. 公司 ↔ 家里双端协作与验证规范
+## 7. 公司 ↔ 家里双端同步规范
 
-- **代码同步主通道（Git `main` 分支）**：
-  - 每次开始工作前先 `git pull origin main`；
-  - 后端改动必须先通过 `go test -count=1 -short ./...` 与 `go vet ./...`；
-  - 提交前扫描暂存区，确认无任何密钥、公网 IP、个人邮箱清单或 `.gz`/临时构建产物。
-- **云端镜像文件夹（Google Drive `haidoudata-lol`）**：
-  - 同步存放最新 `AGENTS.md`、`AGENT.md`、干净脱敏源码归档包与邮件模板，供公司/家里快速对照或无 Git 环境应急获取；
-  - 严禁把 `tmp/`、`dist/`、`output/`、`web/skin-art/` 等大体积二进制/素材目录或任何密钥文件上传至云端代码文件夹。
-- **先验证后结论（Verification Before Completion）**：所有性能数字、接口状态、浏览器排版与发送统计必须来自当次真实命令/工具输出，绝不凭记忆猜测或夸大结果。
+- **主力同步（Git `main` 分支）**：每次开工前 `git pull origin main`，改完执行 `go vet ./...`、`go test -count=1 -short ./...` 与密钥脱敏扫描后再 `git push origin main`。
+- **云端镜像（Google Drive `haidoudata-lol`）**：存放最新 `AGENTS.md`、`AGENT.md` 与纯净脱敏源码归档包，严禁同步 `tmp/`、`dist/`、`output/`、`web/skin-art/` 等大体积产物及任何密钥。
