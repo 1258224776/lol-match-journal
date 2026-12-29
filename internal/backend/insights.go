@@ -3,10 +3,14 @@ package backend
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 type insightPlayer struct {
@@ -16,6 +20,7 @@ type insightPlayer struct {
 	Duration                                   int       `json:"duration_seconds"`
 	Champion                                   int       `json:"champion_id"`
 	Win                                        *bool     `json:"is_win"`
+	PID                                        int64     `json:"-"`
 	PU                                         string    `json:"-"`
 	Team                                       *int      `json:"-"`
 	Name                                       string    `json:"name"`
@@ -114,15 +119,71 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 	if err != nil {
 		return nil, err
 	}
-	// Preserve account-first indexed lookups and stream matches in order; a
-	// flattened join can spill a whole-table peer sort during large imports.
-	rows, err := s.Pool.Query(ctx, `SELECT m.game_id,m.patch,m.game_created_at,m.duration_seconds,p.champion_id,p.is_win,p.puuid,p.team_id,p.player_name,p.player_tag,
+	scopeKey := strconv.Itoa(f.QueueID) + ":" + f.Patch
+	if cached, ok := s.loadAccountSnapshot(ctx, account.PlatformID, account.PUUID, "insights", scopeKey); ok {
+		return cached, nil
+	}
+	var ownPID int64
+	var rows pgx.Rows
+	if compactStorage {
+		err = s.Pool.QueryRow(ctx, `SELECT player_id FROM capacity.players WHERE platform_id=$1 AND puuid=$2`, account.PlatformID, account.PUUID).Scan(&ownPID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			peers := map[string]*companion{}
+			friendSync, fErr := s.applyFriendEvidence(ctx, f.AccountID, peers)
+			if fErr != nil {
+				return nil, fErr
+			}
+			companions := []*companion{}
+			for _, c := range peers {
+				if c.FriendStatus == "" {
+					c.FriendStatus = "unconfirmed"
+					c.FriendSource = "matches"
+				}
+				if knownFriend(c) {
+					companions = append(companions, c)
+				}
+			}
+			out, mErr := json.Marshal(map[string]any{"games": 0, "patch": f.Patch, "companions": companions, "highlights": rankCompanions(companions), "friend_sync": friendSync, "records": map[string][]insightPlayer{"longest": {}, "damage": {}, "taken": {}}, "heroes": []*heroPreference{}, "unknown_team_games": 0, "minimum_games": 5, "score_method": "同队五人六维分位等权平均（输出/承伤/参团/经济/友军治疗护盾/控制），六维齐全才计入。受英雄和阵容影响，非官方评分。"})
+			if mErr == nil {
+				s.saveAccountSnapshot(ctx, account.PlatformID, account.PUUID, "insights", scopeKey, out)
+			}
+			return out, mErr
+		}
+		if err != nil {
+			return nil, dbError(err)
+		}
+		rows, err = s.Pool.Query(ctx, `SELECT m.game_id,m.patch,m.game_created_at,m.duration_seconds,p.champion_id,p.is_win,p.player_id,p.team_id,p.player_name,p.player_tag,
+ p.kills::float8,p.deaths::float8,p.assists::float8,p.damage_to_champions::float8,p.damage_taken::float8,p.gold_earned::float8,
+ p.kill_participation,p.healing_to_teammates,p.shielding_to_teammates,p.crowd_control_seconds
+ FROM (
+  SELECT game_id FROM capacity.participants
+  WHERE player_id=$2 AND queue_id=$3 AND ($4='' OR patch LIKE replace($4,'*','%'))
+  ORDER BY game_id
+ ) own
+ CROSS JOIN LATERAL (
+  SELECT game_id,patch,game_created_at,duration_seconds FROM matches
+  WHERE game_id=own.game_id AND schema_version=2 AND platform_id=$1 AND queue_id=$3
+   AND COALESCE(duration_seconds,0)>=240
+   AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
+ ) m
+ CROSS JOIN LATERAL (
+  SELECT champion_id,is_win,player_id,team_id,player_name,player_tag,kills,deaths,assists,
+   damage_to_champions,damage_taken,gold_earned,kill_participation,
+   healing_to_teammates,shielding_to_teammates,crowd_control_seconds
+  FROM capacity.participants WHERE game_id=m.game_id ORDER BY player_id OFFSET 0
+ ) p
+ ORDER BY own.game_id`, account.PlatformID, ownPID, f.QueueID, f.Patch)
+	} else {
+		// Preserve account-first indexed lookups and stream matches in order; a
+		// flattened join can spill a whole-table peer sort during large imports.
+		rows, err = s.Pool.Query(ctx, `SELECT m.game_id,m.patch,m.game_created_at,m.duration_seconds,p.champion_id,p.is_win,p.puuid,p.team_id,p.player_name,p.player_tag,
  p.kills::float8,p.deaths::float8,p.assists::float8,p.damage_to_champions::float8,p.damage_taken::float8,p.gold_earned::float8,
  p.kill_participation,p.healing_to_teammates,p.shielding_to_teammates,p.crowd_control_seconds
  FROM (SELECT game_id FROM match_participants WHERE puuid=$2 ORDER BY game_id) own
  CROSS JOIN LATERAL (
   SELECT game_id,patch,game_created_at,duration_seconds FROM matches
   WHERE game_id=own.game_id AND schema_version=2 AND platform_id=$1 AND queue_id=$3
+   AND COALESCE(duration_seconds,0)>=240
    AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
  ) m
  CROSS JOIN LATERAL (
@@ -132,10 +193,12 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
   FROM match_participants WHERE game_id=m.game_id ORDER BY puuid OFFSET 0
  ) p
  ORDER BY own.game_id`, account.PlatformID, account.PUUID, f.QueueID, f.Patch)
+	}
 	if err != nil {
 		return nil, err
 	}
 	peers := map[string]*companion{}
+	peersByPID := map[int64]*companion{}
 	heroes := map[int]*heroPreference{}
 	records := map[string][]insightPlayer{"longest": {}, "damage": {}, "taken": {}}
 	total := 0
@@ -145,7 +208,7 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 	flush := func() {
 		var own *insightPlayer
 		for i := range group {
-			if group[i].PU == account.PUUID {
+			if (compactStorage && group[i].PID == ownPID) || (!compactStorage && group[i].PU == account.PUUID) {
 				own = &group[i]
 				break
 			}
@@ -201,13 +264,22 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 			}
 		}
 		for index, p := range team {
-			if p.PU == account.PUUID {
+			if (compactStorage && p.PID == ownPID) || (!compactStorage && p.PU == account.PUUID) {
 				continue
 			}
-			c := peers[p.PU]
-			if c == nil {
-				c = &companion{PUUID: p.PU}
-				peers[p.PU] = c
+			var c *companion
+			if compactStorage {
+				c = peersByPID[p.PID]
+				if c == nil {
+					c = &companion{}
+					peersByPID[p.PID] = c
+				}
+			} else {
+				c = peers[p.PU]
+				if c == nil {
+					c = &companion{PUUID: p.PU}
+					peers[p.PU] = c
+				}
 			}
 			c.Games++
 			if p.Win != nil && *p.Win {
@@ -233,7 +305,12 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 	}
 	for rows.Next() {
 		var p insightPlayer
-		if err = rows.Scan(&p.GameID, &p.Patch, &p.At, &p.Duration, &p.Champion, &p.Win, &p.PU, &p.Team, &p.Name, &p.Tag, &p.Kills, &p.Deaths, &p.Assists, &p.Damage, &p.Taken, &p.Gold, &p.Participation, &p.Healing, &p.Shielding, &p.Control); err != nil {
+		if compactStorage {
+			err = rows.Scan(&p.GameID, &p.Patch, &p.At, &p.Duration, &p.Champion, &p.Win, &p.PID, &p.Team, &p.Name, &p.Tag, &p.Kills, &p.Deaths, &p.Assists, &p.Damage, &p.Taken, &p.Gold, &p.Participation, &p.Healing, &p.Shielding, &p.Control)
+		} else {
+			err = rows.Scan(&p.GameID, &p.Patch, &p.At, &p.Duration, &p.Champion, &p.Win, &p.PU, &p.Team, &p.Name, &p.Tag, &p.Kills, &p.Deaths, &p.Assists, &p.Damage, &p.Taken, &p.Gold, &p.Participation, &p.Healing, &p.Shielding, &p.Control)
+		}
+		if err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -253,6 +330,33 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 	}
 	if len(group) > 0 {
 		flush()
+	}
+	if compactStorage && len(peersByPID) > 0 {
+		pids := make([]int64, 0, len(peersByPID))
+		for pid := range peersByPID {
+			pids = append(pids, pid)
+		}
+		pRows, pErr := s.Pool.Query(ctx, `SELECT player_id, puuid FROM capacity.players WHERE player_id = ANY($1)`, pids)
+		if pErr != nil {
+			return nil, pErr
+		}
+		for pRows.Next() {
+			var pid int64
+			var pu string
+			if pErr = pRows.Scan(&pid, &pu); pErr != nil {
+				pRows.Close()
+				return nil, pErr
+			}
+			if c := peersByPID[pid]; c != nil {
+				c.PUUID = pu
+				peers[pu] = c
+			}
+		}
+		pErr = pRows.Err()
+		pRows.Close()
+		if pErr != nil {
+			return nil, pErr
+		}
 	}
 	friendSync, err := s.applyFriendEvidence(ctx, f.AccountID, peers)
 	if err != nil {
@@ -306,7 +410,11 @@ func (s *Store) Insights(ctx context.Context, f MatchFilter) (json.RawMessage, e
 	if len(preferences) > 20 {
 		preferences = preferences[:20]
 	}
-	return json.Marshal(map[string]any{"games": total, "patch": f.Patch, "companions": companions, "highlights": highlights, "friend_sync": friendSync, "records": records, "heroes": preferences, "unknown_team_games": unknownTeams, "minimum_games": 5, "score_method": "同队五人六维分位等权平均（输出/承伤/参团/经济/友军治疗护盾/控制），六维齐全才计入。受英雄和阵容影响，非官方评分。"})
+	out, mErr := json.Marshal(map[string]any{"games": total, "patch": f.Patch, "companions": companions, "highlights": highlights, "friend_sync": friendSync, "records": records, "heroes": preferences, "unknown_team_games": unknownTeams, "minimum_games": 5, "score_method": "同队五人六维分位等权平均（输出/承伤/参团/经济/友军治疗护盾/控制），六维齐全才计入。受英雄和阵容影响，非官方评分。"})
+	if mErr == nil {
+		s.saveAccountSnapshot(ctx, account.PlatformID, account.PUUID, "insights", scopeKey, out)
+	}
+	return out, mErr
 }
 func (s *Store) MarkCompanion(ctx context.Context, user, account, puuid string, yes bool) error {
 	a, e := s.Account(ctx, user, account)
@@ -325,6 +433,9 @@ func (s *Store) MarkCompanion(ctx context.Context, user, account, puuid string, 
 		return ErrNotFound
 	}
 	_, e = s.Pool.Exec(ctx, `INSERT INTO account_companions(account_id,puuid,is_friend) VALUES($1,$2,$3) ON CONFLICT(account_id,puuid) DO UPDATE SET is_friend=EXCLUDED.is_friend`, account, puuid, yes)
+	if e == nil {
+		s.invalidateAccountSnapshots(ctx, a.PlatformID, a.PUUID, "insights")
+	}
 	return e
 }
 
@@ -339,16 +450,47 @@ func (s *Store) AugmentStats(ctx context.Context, f MatchFilter, champion int, s
 	if champion < 0 || champion > 10000 || (scope != "personal" && scope != "observed") {
 		return nil, ErrInvalid
 	}
+	var ownPID int64
+	if compactStorage {
+		e = s.Pool.QueryRow(ctx, `SELECT player_id FROM capacity.players WHERE platform_id=$1 AND puuid=$2`, a.PlatformID, a.PUUID).Scan(&ownPID)
+		if errors.Is(e, pgx.ErrNoRows) {
+			patchOut := f.Patch
+			if patchOut == "" {
+				patchOut = "unknown"
+			}
+			return json.Marshal(map[string]any{"items": []map[string]any{}, "patch": patchOut, "scope": scope, "champion_id": champion, "source": "仅本人已同步参与的对局；非官方、非全服，包含该版本内不同活动规则。胜率为持有后的相关性，不是选择收益。"})
+		}
+		if e != nil {
+			return nil, dbError(e)
+		}
+	}
 	if f.Patch == "" || strings.HasSuffix(f.Patch, ".*") {
-		e = s.Pool.QueryRow(ctx, `SELECT COALESCE((
+		if compactStorage {
+			e = s.Pool.QueryRow(ctx, `SELECT COALESCE((
+ SELECT p.patch FROM (
+  SELECT DISTINCT patch FROM capacity.participants
+  WHERE player_id=$2 AND queue_id=$3 AND patch<>'unknown'
+   AND ($4='' OR patch LIKE replace($4,'*','%'))
+ ) p
+ WHERE EXISTS (
+  SELECT 1 FROM capacity.participants own
+  JOIN matches m ON m.game_id=own.game_id
+  WHERE own.player_id=$2 AND own.queue_id=$3 AND own.patch=p.patch
+   AND m.platform_id=$1 AND m.queue_id=$3 AND m.schema_version=2 AND COALESCE(m.duration_seconds,0)>=240
+ )
+ ORDER BY split_part(p.patch,'.',1)::int DESC,split_part(p.patch,'.',2)::int DESC LIMIT 1
+ ),CASE WHEN $4='' THEN 'unknown' ELSE $4 END)`, a.PlatformID, ownPID, f.QueueID, f.Patch).Scan(&f.Patch)
+		} else {
+			e = s.Pool.QueryRow(ctx, `SELECT COALESCE((
  SELECT m.patch FROM match_participants own
  CROSS JOIN LATERAL (
   SELECT patch FROM matches WHERE game_id=own.game_id AND platform_id=$1
-   AND queue_id=$3 AND schema_version=2 AND patch<>'unknown'
+   AND queue_id=$3 AND schema_version=2 AND COALESCE(duration_seconds,0)>=240 AND patch<>'unknown'
    AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
  ) m WHERE own.puuid=$2
  ORDER BY split_part(m.patch,'.',1)::int DESC,split_part(m.patch,'.',2)::int DESC LIMIT 1
  ),CASE WHEN $4='' THEN 'unknown' ELSE $4 END)`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&f.Patch)
+		}
 		if e != nil {
 			return nil, e
 		}
@@ -356,11 +498,29 @@ func (s *Store) AugmentStats(ctx context.Context, f MatchFilter, champion int, s
 	// Keep both lookups tied to one owned game. Deduplicate and count within
 	// that game before combining totals, avoiding a full-table augment scan or
 	// a history-sized DISTINCT spill for the observed scope.
-	rows, e := s.Pool.Query(ctx, `SELECT ag.augment_id,sum(ag.games)::bigint,sum(ag.wins)::bigint
+	var rows pgx.Rows
+	if compactStorage {
+		rows, e = s.Pool.Query(ctx, `SELECT ag.augment_id,sum(ag.games)::bigint,sum(ag.wins)::bigint
+ FROM capacity.participants own
+ JOIN matches m ON m.game_id=own.game_id AND m.schema_version=2
+  AND m.platform_id=$1 AND m.queue_id=$3 AND COALESCE(m.duration_seconds,0)>=240 AND m.patch=$4
+ CROSS JOIN LATERAL (
+  SELECT augment_id,count(*) AS games,count(*) FILTER(WHERE is_win) AS wins FROM (
+   SELECT DISTINCT p.player_id,a.augment_id,p.is_win
+   FROM capacity.participants p
+   CROSS JOIN LATERAL unnest(p.slots) AS a(augment_id)
+   WHERE p.game_id=m.game_id AND a.augment_id IS NOT NULL AND a.augment_id>0
+    AND ($5=0 OR p.champion_id=$5) AND ($6='observed' OR p.player_id=$2)
+  ) selections GROUP BY augment_id OFFSET 0
+ ) ag
+ WHERE own.player_id=$2 AND own.queue_id=$3 AND own.patch=$4
+ GROUP BY ag.augment_id ORDER BY sum(ag.games) DESC,ag.augment_id`, a.PlatformID, ownPID, f.QueueID, f.Patch, champion, scope)
+	} else {
+		rows, e = s.Pool.Query(ctx, `SELECT ag.augment_id,sum(ag.games)::bigint,sum(ag.wins)::bigint
  FROM match_participants own
  CROSS JOIN LATERAL (
   SELECT game_id FROM matches WHERE game_id=own.game_id AND schema_version=2
-   AND platform_id=$1 AND queue_id=$3 AND patch=$4 OFFSET 0
+   AND platform_id=$1 AND queue_id=$3 AND COALESCE(duration_seconds,0)>=240 AND patch=$4 OFFSET 0
  ) m
  CROSS JOIN LATERAL (
   SELECT augment_id,count(*) AS games,count(*) FILTER(WHERE is_win) AS wins FROM (
@@ -369,6 +529,7 @@ func (s *Store) AugmentStats(ctx context.Context, f MatchFilter, champion int, s
   ) selections GROUP BY augment_id OFFSET 0
  ) ag WHERE own.puuid=$2
  GROUP BY ag.augment_id ORDER BY sum(ag.games) DESC,ag.augment_id`, a.PlatformID, a.PUUID, f.QueueID, f.Patch, champion, scope)
+	}
 	if e != nil {
 		return nil, e
 	}

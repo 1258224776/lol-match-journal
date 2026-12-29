@@ -86,6 +86,13 @@ func (s *Store) Migrate(ctx context.Context) error {
 			return e
 		}
 	}
+	var activeCompact bool
+	if err = tx.QueryRow(ctx, `SELECT relkind='v' FROM pg_class WHERE oid='public.match_participants'::regclass`).Scan(&activeCompact); err != nil {
+		return err
+	}
+	if activeCompact != compactStorage {
+		return errors.New("database and compact storage mode disagree")
+	}
 	return tx.Commit(ctx)
 }
 func dbError(err error) error {

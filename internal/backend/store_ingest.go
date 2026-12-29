@@ -247,6 +247,18 @@ func (s *Store) Ingest(ctx context.Context, user, account string, u MatchUpload)
 		}
 		archivedMap[p.PUUID] = p
 		archiveDirty = true
+		if compactStorage {
+			one := u
+			one.Participants = []Participant{p}
+			rows, choices, _, _, buildErr := freshParticipantRows(one)
+			if buildErr != nil {
+				return result, buildErr
+			}
+			if err = copyParticipantRows(ctx, tx, rows, choices, nil); err != nil {
+				return result, err
+			}
+			continue
+		}
 		complete := p.Complete() && (u.QueueID != 2400 || p.Augments != nil)
 		metrics := participantRadarValues(p)
 		_, err = tx.Exec(ctx, `INSERT INTO match_participants(game_id,puuid,game_created_at,champion_id,is_win,kills,deaths,assists,damage_to_champions,damage_taken,gold_earned,healing,fingerprint,platform_id,patch,queue_id,items,payload,data_complete,detail_version,kill_participation,healing_to_teammates,shielding_to_teammates,crowd_control_seconds)

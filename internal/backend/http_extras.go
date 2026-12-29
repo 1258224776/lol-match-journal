@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"time"
 )
 
 type insightsRepository interface {
@@ -15,6 +16,22 @@ type insightsRepository interface {
 }
 
 func (h *httpHandler) registerExtras(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/v2/site-config", func(w http.ResponseWriter, r *http.Request) {
+		startAt := time.Date(2026, 12, 28, 0, 0, 0, 0, beijingZone)
+		endAt := time.Date(2027, 1, 11, 23, 59, 59, 0, beijingZone)
+		now := time.Now().In(beijingZone)
+		enabled := !now.Before(startAt) && !now.After(endAt)
+		httpJSON(w, 200, map[string]any{
+			"annual_summary": map[string]any{
+				"enabled":  enabled,
+				"year":     2026,
+				"start_at": startAt.Format(time.RFC3339),
+				"end_at":   endAt.Format(time.RFC3339),
+				"url":      "/annual/2026.html",
+			},
+		})
+	})
+	mux.HandleFunc("GET /api/v2/annual/2026", h.browser(false, h.annual2026))
 	mux.HandleFunc("GET /api/v2/insights", h.browser(false, func(w http.ResponseWriter, r *http.Request, session BrowserSession) {
 		f, ok := h.readFilter(w, r, session)
 		if !ok {

@@ -24,7 +24,7 @@ func (s *Store) StrangerHonor(ctx context.Context, f MatchFilter) (json.RawMessa
  JOIN match_participants own ON own.puuid=a.puuid
  JOIN matches m ON m.game_id=own.game_id AND m.platform_id=a.platform_id
  JOIN match_participants peer ON peer.game_id=m.game_id AND peer.team_id=own.team_id AND peer.puuid<>own.puuid
- WHERE m.schema_version=2 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
+ WHERE m.schema_version=2 AND m.queue_id=$3 AND COALESCE(m.duration_seconds,0)>=240 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
  AND NOT EXISTS (SELECT 1 FROM account_friend_relationships r WHERE r.account_id=a.id AND r.puuid=peer.puuid)
  AND NOT EXISTS (SELECT 1 FROM account_companions c WHERE c.account_id=a.id AND c.puuid=peer.puuid AND c.is_friend)
  ORDER BY peer.puuid,m.game_created_at DESC,m.game_id DESC

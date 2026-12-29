@@ -31,6 +31,7 @@ type httpHandler struct {
 	loginWaiters  chan struct{}
 	uploadSlots   chan struct{}
 	uploadWaiters chan struct{}
+	annualSlots   chan struct{}
 	mailer        MailSender
 	mailSlots     chan struct{}
 	analysisCache *analysisCache
@@ -76,6 +77,7 @@ func NewHandlerWithOptions(repo Repository, sessions SessionStore, adminToken st
 		loginWaiters:  make(chan struct{}, opts.LoginWaiters),
 		uploadSlots:   make(chan struct{}, opts.UploadSlots),
 		uploadWaiters: make(chan struct{}, opts.UploadWaiters),
+		annualSlots:   make(chan struct{}, 4),
 		mailSlots:     make(chan struct{}, 4),
 		analysisCache: newAnalysisCache(),
 		accel:         opts.Accel,

@@ -106,6 +106,9 @@ func (s *Store) SyncFriends(ctx context.Context, user, account, syncID string, s
 	if err != nil {
 		return result, err
 	}
+	if err = invalidateAccountSnapshotsTx(ctx, tx, platform, []string{owner}, "insights"); err != nil {
+		return result, err
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return FriendSyncReceipt{}, err
 	}

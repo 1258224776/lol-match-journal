@@ -197,7 +197,11 @@ func (c *analysisCache) compute(ctx context.Context, key analysisCacheKey, fligh
 					c.remove(oldest)
 				}
 				c.sequence++
-				c.entries[key] = analysisCacheEntry{body: flight.body, expires: now.Add(analysisCacheTTL), used: c.sequence, cost: cost}
+				ttl := analysisCacheTTL
+				if key.Endpoint == "annual2026" {
+					ttl = 2 * time.Minute
+				}
+				c.entries[key] = analysisCacheEntry{body: flight.body, expires: now.Add(ttl), used: c.sequence, cost: cost}
 				c.bytes += cost
 			}
 		}

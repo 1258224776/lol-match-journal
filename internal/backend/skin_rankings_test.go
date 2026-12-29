@@ -10,7 +10,7 @@ import (
 
 func TestSkinRankingScores(t *testing.T) {
 	catalog := skinRankingCatalog{
-		ids:        map[int32]int32{1000: 0, 1001: 1001, 60001001: 1001, 1002: 1002, 1003: 1003, 1014: 0},
+		ids:        map[int32]int32{1000: 0, 1001: 1001, 60001001: 0, 60001301: 0, 1002: 1002, 1003: 1003, 1014: 0},
 		priceCents: map[int32]int64{1001: 1250, 1003: 0},
 		scoring:    skinScoreSheet{BasePoints: 1, Scores: map[int32]int{1001: 2, 1003: 5}},
 	}
@@ -21,7 +21,8 @@ func TestSkinRankingScores(t *testing.T) {
 		want                   float64 // -1 means unranked
 		reference              float64 // -1 means no price known
 	}{
-		{"canonical alias, chroma, base and repeats", "skin_count", []int32{1000, 1001, 1001, 1002, 1014, 60001001, 999, 999}, 2, 1, 1, 2, 12.5},
+		{"classic skins, chroma, base and repeats ignored", "skin_count", []int32{1000, 1001, 1001, 1002, 1014, 60001001, 60001301, 999, 999}, 2, 1, 1, 2, 12.5},
+		{"classic-only skin never counts or marks unknown", "skin_count", []int32{60001001, 60001301}, 0, 0, 0, 0, 0},
 		{"sum distinct scores independently of price", "skin_value", []int32{60001001, 1001, 1002, 1003, 999}, 3, 2, 1, 8, 12.5},
 		{"missing quality and price earns base score", "skin_value", []int32{1002}, 1, 0, 0, 1, -1},
 		{"explicit free earns collection score", "skin_value", []int32{1003}, 1, 1, 0, 5, 0},
@@ -58,7 +59,7 @@ func TestSkinRankingDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if catalog.ids[60001001] != 1001 || catalog.ids[1000] != 0 || catalog.ids[1014] != 0 {
+	if catalog.ids[60001001] != 0 || catalog.ids[60001301] != 0 || catalog.ids[1000] != 0 || catalog.ids[1014] != 0 {
 		t.Fatal("wardrobe classification mismatch")
 	}
 	var pricedSkin, unpricedSkin int32

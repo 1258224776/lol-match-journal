@@ -1,4 +1,4 @@
-/dist/
+﻿/dist/
 /tmp/
 /.env
 /.env.*
@@ -19,3 +19,15 @@ __pycache__/
 /web/match.html.gz
 /web/style.css.gz
 /web/ui/entry-comic.js.gz
+
+# Guard against secrets, email recipient lists, and generated gzip/backup bloat
+*.gz
+*.bak
+*.bak.*
+ses.env
+smtp.json
+sent_annual_*.jsonl
+annual_2026_group_*.txt
+/web/preview/haidou-2026-cinema.html
+/web/preview/haidou-2026.html
+/web/preview/mail-2026-*.html

@@ -149,6 +149,7 @@ const radarAggregateSQL = `SELECT
  CROSS JOIN LATERAL (
   SELECT game_id,duration_seconds FROM matches
   WHERE game_id=own.game_id AND schema_version=2 AND platform_id=$1 AND queue_id=$3
+   AND COALESCE(duration_seconds,0)>=240
    AND ($4='' OR patch LIKE replace($4,'*','%')) OFFSET 0
  ) m
  CROSS JOIN LATERAL (

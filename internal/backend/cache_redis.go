@@ -67,6 +67,7 @@ const (
 	detailL2TTL   = 30 * time.Minute
 	detailL1Max   = 4 * 1024 * 1024
 	analysisL2TTL = 60 * time.Second
+	annualL2TTL   = 10 * time.Minute
 	rankingL2TTL  = 30 * time.Second
 )
 
@@ -320,20 +321,39 @@ func (a *RedisAccel) GetAnalysisL2(ctx context.Context, k analysisCacheKey) (jso
 	if err != nil || len(raw) == 0 {
 		return nil, false
 	}
+	if len(raw) >= 2 && raw[0] == 0x1f && raw[1] == 0x8b {
+		plain, decErr := decodeParticipantsArchiveRaw(raw)
+		if decErr != nil || len(plain) == 0 {
+			return nil, false
+		}
+		return json.RawMessage(plain), true
+	}
 	return json.RawMessage(raw), true
 }
 
 func (a *RedisAccel) SetAnalysisL2(ctx context.Context, k analysisCacheKey, body json.RawMessage) {
-	if a == nil || len(body) == 0 || len(body) > 512*1024 {
+	maxBytes := 512 * 1024
+	ttl := analysisL2TTL
+	if k.Endpoint == "annual2026" {
+		maxBytes = 2 * 1024 * 1024
+		ttl = annualL2TTL
+	}
+	if a == nil || len(body) == 0 || len(body) > maxBytes {
 		return
 	}
 	epoch := a.AccountEpoch(ctx, k.Filter.UserID, k.Filter.AccountID)
 	if epoch < 0 {
 		return
 	}
+	payload := []byte(body)
+	if k.Endpoint == "annual2026" {
+		if gz, err := gzipCompressBytes(payload); err == nil && len(gz) > 0 {
+			payload = gz
+		}
+	}
 	opCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	_ = a.client.Set(opCtx, a.analysisRedisKey(k, epoch), []byte(body), analysisL2TTL).Err()
+	_ = a.client.Set(opCtx, a.analysisRedisKey(k, epoch), payload, ttl).Err()
 }
 
 func (a *RedisAccel) analysisRedisKey(k analysisCacheKey, epoch int64) string {

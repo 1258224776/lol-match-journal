@@ -276,6 +276,16 @@ func updateRollupsFreshBatch(ctx context.Context, tx pgx.Tx, uploads []MatchUplo
 	if len(bound) == 0 {
 		return nil
 	}
+	byPlatBound := map[string][]string{}
+	for pair := range bound {
+		byPlatBound[pair[0]] = append(byPlatBound[pair[0]], pair[1])
+	}
+	for plat, puuids := range byPlatBound {
+		sort.Strings(puuids)
+		if err := invalidateAccountSnapshotsTx(ctx, tx, plat, puuids, ""); err != nil {
+			return err
+		}
+	}
 
 	type patchKey struct {
 		platform, puuid, patch string
@@ -289,6 +299,9 @@ func updateRollupsFreshBatch(ctx context.Context, tx pgx.Tx, uploads []MatchUplo
 	champDeltas := map[champKey]*champRollupDelta{}
 
 	for idx, u := range uploads {
+		if u.DurationSeconds < 240 {
+			continue
+		}
 		comp := completes[idx]
 		dur := float64(u.DurationSeconds)
 		for _, p := range u.Participants {
@@ -703,6 +716,9 @@ func refreshRollupsForMatch(ctx context.Context, tx pgx.Tx, platform string, que
 		if _, err = tx.Exec(ctx, `SELECT refresh_account_patch_rollup($1,$2,$3,$4)`, platform, pu, queue, patch); err != nil {
 			return err
 		}
+	}
+	if err = invalidateAccountSnapshotsTx(ctx, tx, platform, targets, ""); err != nil {
+		return err
 	}
 	return nil
 }

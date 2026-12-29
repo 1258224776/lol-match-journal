@@ -1,0 +1,1691 @@
+@font-face{font-family:Barlow;font-weight:700 900;src:url('../ui/barlow-bold.woff2') format('woff2');font-display:swap}
+@font-face{font-family:Barlow;font-weight:700 900;font-style:italic;src:url('../ui/barlow-italic.woff2') format('woff2');font-display:swap}
+@font-face{font-family:ComicSFX;src:url("fonts/annual-comic-bangers.woff2") format("woff2");font-weight:400 900;font-display:swap}@font-face{font-family:SmileyTitle;src:url("fonts/annual-smiley-title.woff2?v=b20b42fb") format("woff2");font-weight:400 900;font-display:swap}
+/* Hextech Comic Issue #26 v5 — 100% Flat Borderless Pop-Comic Poster System
+   ZERO borders, ZERO card boxes, ZERO drop shadows, ZERO blur, ZERO murky wallpaper gradients.
+   Pure flat high-contrast color slabs + razor diagonal cuts + colossal typography + 1 idea per screen. */
+:root {
+  --ink: #08080b;
+  --ink-2: #16161e;
+  --paper: #f5f1e6;
+  --lime: #ccff00;
+  --yellow: #ffe135;
+  --red: #ff2a5f;
+  --bp-bg: #071426;
+  --bp-cyan: #6ce5ff;
+  --white: #ffffff;
+  --muted-dark: rgba(245, 241, 230, 0.72);
+  --muted-paper: rgba(8, 8, 11, 0.65);
+  --font-display: SmileyTitle, Annual, "Noto Sans SC", "Microsoft YaHei", sans-serif;
+  --font-comic: ComicSFX, Barlow, Impact, sans-serif;
+  --font-cn: Annual, "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-num: Barlow, "Arial Narrow", Impact, sans-serif;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-snap: cubic-bezier(0.22, 1.32, 0.36, 1);
+}
+
+*, *::before, *::after { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+  background: var(--ink); color: var(--paper); font-family: var(--font-cn);
+  -webkit-font-smoothing: antialiased; user-select: none; touch-action: pan-y;
+}
+button, a { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; padding: 0; }
+img { display: block; max-width: 100%; -webkit-user-drag: none; }
+
+.comic-reader { position: relative; width: 100vw; height: 100dvh; display: flex; }
+.stage { position: relative; width: 100%; height: 100%; overflow: clip; background: var(--ink); }
+
+/* Preloader */
+.preloader {
+  position: fixed; inset: 0; z-index: 60; background: var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  transition: opacity 0.34s var(--ease-out);
+}
+.preloader.done { opacity: 0; pointer-events: none; }
+.loader-num { font: italic 900 clamp(80px, 20vw, 150px)/0.9 var(--font-num); color: var(--lime); }
+.loader-tag { font: 400 18px/1 var(--font-comic); letter-spacing: 0.16em; color: var(--paper); }
+
+/* ==================== BARE FLAT TOP CHROME (ZERO blur, ZERO rounded pills, ZERO borders) ==================== */
+.bare-chrome {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 18px 0;
+  display: flex; align-items: center; justify-content: space-between;
+  pointer-events: none;
+}
+.chrome-left, .chrome-right { pointer-events: auto; display: inline-flex; align-items: center; gap: 6px; }
+.exit-link {
+  display: inline-flex; align-items: center; gap: 3px; padding: 5px 10px 5px 6px;
+  background: var(--ink); color: var(--paper); text-decoration: none;
+  font-family: var(--font-display); font-size: 14px; letter-spacing: 0.04em;
+  transition: background 0.14s, color 0.14s;
+}
+.exit-link:hover { background: var(--lime); color: var(--ink); }
+.exit-link svg { width: 14px; height: 14px; fill: none; stroke: var(--lime); stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.exit-link:hover svg { stroke: var(--ink); }
+.exit-link em { font-style: normal; }
+.exit-extra { display: none; }
+.chrome-mark {
+  padding: 5px 8px; background: var(--lime); color: var(--ink);
+  font: italic 900 13px/1 var(--font-num); letter-spacing: 0.04em;
+}
+.chrome-count {
+  padding: 5px 9px; background: var(--ink); color: var(--paper);
+  font: italic 900 13px/1 var(--font-num); letter-spacing: 0.06em;
+}
+.bare-icon {
+  width: 28px; height: 28px; display: grid; place-items: center;
+  background: var(--ink); color: var(--paper); transition: background 0.14s, color 0.14s;
+}
+.bare-icon:hover, .bare-icon.active { background: var(--lime); color: var(--ink); }
+.bare-icon svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Flush Edge Progress Line Only (NO Prev/Next Buttons) */
+.edge-progress { position: fixed; left: 0; right: 0; bottom: 0; height: 4px; z-index: 32; background: rgba(255, 255, 255, 0.14); }
+.edge-progress i { display: block; height: 100%; width: 6.25%; background: var(--lime); transition: width 0.35s var(--ease-out); }
+
+/* ==================== NATIVE FULL-SCREEN VERTICAL SCROLL DECK ==================== */
+.deck {
+  position: relative; width: 100%; height: 100%; z-index: 2;
+  overflow-y: auto; overflow-x: hidden;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none; -ms-overflow-style: none; touch-action: pan-y;
+}
+.deck::-webkit-scrollbar { display: none; }
+.deck.is-locked { overflow-y: hidden; }
+.scene {
+  position: relative; width: 100%; height: 100%; overflow: clip;
+  display: flex; flex-direction: column; contain: layout style paint;
+  scroll-snap-align: start; scroll-snap-stop: always;
+}
+.scene.is-far > * { visibility: hidden; }
+.pad { position: relative; z-index: 5; width: 100%; height: 100%; padding: 62px 20px 36px; display: flex; flex-direction: column; }
+
+/* ==================== COVER ISSUE LAUNCH CURTAIN (Closes slowly -> waits for user click -> parts smoothly!) ==================== */
+.launch-burst {
+  position: fixed; inset: 0; z-index: 38; pointer-events: none; overflow: hidden;
+  visibility: hidden; display: grid; place-items: center;
+}
+.launch-burst.is-waiting { visibility: visible; pointer-events: auto; cursor: pointer; }
+.launch-burst.is-opening { visibility: visible; pointer-events: none; }
+.lb-half {
+  position: absolute; inset: -12% -12%;
+  transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.lb-top {
+  background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% 48%, 0 64%);
+  transform: translate3d(-112%, -18%, 0);
+}
+.lb-bot {
+  background: var(--lime);
+  clip-path: polygon(0 64%, 100% 48%, 100% 100%, 0 100%);
+  transform: translate3d(112%, 18%, 0);
+}
+.lb-stamp {
+  position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px;
+  padding: 20px 44px; background: var(--red); color: #fff;
+  transform: skewX(-10deg) scale(0.84); opacity: 0;
+  transition: transform 0.66s cubic-bezier(0.22, 1, 0.36, 1) 0.16s, opacity 0.52s ease 0.16s;
+}
+.lb-stamp em { font: 400 18px/1 var(--font-comic); font-style: normal; letter-spacing: 0.16em; color: var(--yellow); }
+.lb-stamp b { font-family: var(--font-display); font-weight: 400; font-size: clamp(46px, 9.5vw, 94px); line-height: 0.96; }
+.lb-cta {
+  margin-top: 6px; padding: 7px 18px; background: var(--ink); color: var(--lime);
+  font-family: var(--font-display); font-size: 16px; letter-spacing: 0.06em;
+  animation: lbPulse 1.5s ease-in-out infinite;
+}
+@keyframes lbPulse { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+
+.launch-burst.is-waiting .lb-top,
+.launch-burst.is-waiting .lb-bot { will-change: transform; transform: translate3d(0, 0, 0); }
+.launch-burst.is-waiting .lb-stamp { will-change: transform, opacity; opacity: 1; transform: skewX(-10deg) scale(1); }
+
+.launch-burst.is-opening .lb-top { will-change: transform; transition-duration: 0.84s; transform: translate3d(-112%, -24%, 0); }
+.launch-burst.is-opening .lb-bot { will-change: transform; transition-duration: 0.84s; transform: translate3d(112%, 24%, 0); }
+.launch-burst.is-opening .lb-stamp {
+  will-change: transform, opacity; transition-delay: 0ms; transition-duration: 0.42s;
+  opacity: 0; transform: skewX(-10deg) scale(1.16);
+}
+
+/* ==================== COMIC DIAGONAL PAGE-SWITCH TRANSITION CURTAIN (Smooth Relaxed 2-Band GPU) ==================== */
+.page-wipe {
+  position: fixed; inset: 0; z-index: 25; pointer-events: none; overflow: hidden;
+  visibility: hidden;
+}
+.page-wipe i {
+  position: absolute; left: -12vw; right: -12vw;
+  transform: translate3d(0, 140vh, 0) skewY(-4deg);
+}
+.page-wipe i:nth-child(1) { background: var(--ink); height: 22vh; }
+.page-wipe i:nth-child(2) { background: var(--lime); height: 7vh; }
+
+@keyframes wipeSweepUp {
+  0%   { transform: translate3d(0, 120vh, 0) skewY(-4deg); }
+  100% { transform: translate3d(0, -40vh, 0) skewY(-4deg); }
+}
+@keyframes wipeSweepDown {
+  0%   { transform: translate3d(0, -40vh, 0) skewY(4deg); }
+  100% { transform: translate3d(0, 120vh, 0) skewY(4deg); }
+}
+.page-wipe.run-down, .page-wipe.run-up { visibility: visible; }
+.page-wipe.run-down i, .page-wipe.run-up i { will-change: transform; }
+.page-wipe.run-down i:nth-child(1) { animation: wipeSweepUp 0.54s cubic-bezier(0.25, 0.85, 0.35, 1) 0ms forwards; }
+.page-wipe.run-down i:nth-child(2) { animation: wipeSweepUp 0.54s cubic-bezier(0.25, 0.85, 0.35, 1) 70ms forwards; }
+.page-wipe.run-up i:nth-child(1)   { animation: wipeSweepDown 0.54s cubic-bezier(0.25, 0.85, 0.35, 1) 0ms forwards; }
+.page-wipe.run-up i:nth-child(2)   { animation: wipeSweepDown 0.54s cubic-bezier(0.25, 0.85, 0.35, 1) 70ms forwards; }
+
+/* Relaxed, Readable Per-Scene Piece-by-Piece Assembly Choreography (100% GPU transform/opacity!) */
+.anim { opacity: 0; transform: translate3d(0, 26px, 0); transition: opacity 0.66s var(--ease-out), transform 0.74s var(--ease-out); transition-delay: calc(140ms + var(--d, 0ms) * 1.45); }
+.scene.is-active .anim, .scene.is-seen .anim, .s-cover .anim { opacity: 1; transform: translate3d(0, 0, 0); }
+.anim-slam { opacity: 0; transform: scale(1.06) translate3d(0, 18px, 0); transition: opacity 0.62s var(--ease-out), transform 0.74s var(--ease-out); transition-delay: calc(140ms + var(--d, 0ms) * 1.45); }
+.scene.is-active .anim-slam, .scene.is-seen .anim-slam, .s-cover .anim-slam { opacity: 1; transform: scale(1) translate3d(0, 0, 0); }
+
+/* 00 Cover diagonal lime slash assembly on load */
+@keyframes coverSlashIn {
+  0%   { opacity: 0; transform: translate3d(0, -100%, 0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.cover-slash-accent { animation: coverSlashIn 0.85s var(--ease-out) 0.15s both; }
+
+/* 01 Games: Bottom volt-lime floor rises + 3 hero strips drop in sequentially */
+.games-lime-slab {
+  transform: translate3d(0, 42%, 0); opacity: 0;
+  transition: transform 0.82s var(--ease-out) 140ms, opacity 0.56s ease 120ms;
+}
+.s-games.is-active .games-lime-slab, .s-games.is-seen .games-lime-slab { transform: translate3d(0, 0, 0); opacity: 1; }
+
+.gt-strip { opacity: 0; transform: translate3d(0, -34%, 0); transition: opacity 0.64s var(--ease-out), transform 0.78s var(--ease-out); }
+.gt-strip:nth-child(1) { transition-delay: 160ms; }
+.gt-strip:nth-child(2) { transition-delay: 300ms; }
+.gt-strip:nth-child(3) { transition-delay: 440ms; }
+.scene.is-active .gt-strip, .scene.is-seen .gt-strip { opacity: 1; transform: translate3d(0, 0, 0); }
+
+/* 02 Hours & 04 Midnight: Right art panels glide in + 12-month bars wave up + leave bar stretches */
+.cover-right-art img, .mid-right-art img, .hours-art-cut img {
+  transform: translate3d(36px, 0, 0) scale(1.08); opacity: 0;
+  transition: transform 0.92s var(--ease-out) 160ms, opacity 0.70s var(--ease-out) 120ms;
+}
+.scene.is-active .cover-right-art img,
+.scene.is-active .mid-right-art img,
+.scene.is-active .hours-art-cut img,
+.scene.is-seen .cover-right-art img,
+.scene.is-seen .mid-right-art img,
+.scene.is-seen .hours-art-cut img { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+
+.f12-bar { transform-origin: bottom center; transform: scaleY(0.04); transition: transform 0.76s var(--ease-out) calc(220ms + var(--i, 0) * 52ms), background 0.18s; }
+.scene.is-active .f12-bar, .scene.is-seen .f12-bar { transform: scaleY(1); }
+
+.mid-leave-bar { transform-origin: left center; transform: scaleX(0); transition: transform 0.84s var(--ease-out) 480ms; }
+.s-midnight.is-active .mid-leave-bar, .s-midnight.is-seen .mid-leave-bar { transform: scaleX(1); }
+
+/* 03 Win/Loss: Black diagonal half + opposing hero frames + crimson ribbon slice across */
+.wl-black-half {
+  transform: translate3d(24%, 14%, 0); opacity: 0;
+  transition: transform 0.86s var(--ease-out) 140ms, opacity 0.56s ease 120ms;
+}
+.s-winloss.is-active .wl-black-half, .s-winloss.is-seen .wl-black-half { transform: translate3d(0, 0, 0); opacity: 1; }
+.wl-win-frame {
+  transform: translate3d(-24px, 24px, 0); opacity: 0;
+  transition: transform 0.88s var(--ease-out) 260ms, opacity 0.68s ease 240ms;
+}
+.s-winloss.is-active .wl-win-frame, .s-winloss.is-seen .wl-win-frame { transform: translate3d(0, 0, 0); opacity: 1; }
+.wl-slash-ribbon { transform: translate3d(-28%, 0, 0); opacity: 0; transition: transform 0.82s var(--ease-out) 300ms, opacity 0.52s var(--ease-out) 260ms; }
+.scene.is-active .wl-slash-ribbon, .scene.is-seen .wl-slash-ribbon { transform: translate3d(0, 0, 0); opacity: 1; }
+
+/* 05 Protagonist: Diagonal left hero + staggered 5 cast portraits */
+.protag-left-art img {
+  transform: translate3d(-38px, 0, 0) scale(1.1); opacity: 0;
+  transition: transform 0.96s var(--ease-out) 180ms, opacity 0.72s var(--ease-out) 140ms;
+}
+.s-protag.is-unveiled .protag-left-art img { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+.ps-btn {
+  opacity: 0; transform: translate3d(0, 22px, 0);
+  transition: opacity 0.52s var(--ease-out) calc(380ms + var(--i, 0) * 75ms), transform 0.58s var(--ease-out) calc(380ms + var(--i, 0) * 75ms), background 0.14s;
+}
+.s-protag.is-unveiled .ps-btn { opacity: 1; transform: translate3d(0, 0, 0); }
+
+@keyframes heroSwapPop {
+  0%   { opacity: 0.45; transform: translate3d(-18px, 0, 0) scale(1.04); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+.protag-left-art.is-switching img { animation: heroSwapPop 0.56s var(--ease-out) forwards; }
+
+/* 06 Hero Pool: Top-7 leaderboard rows slide in one-by-one from right */
+.fr-row {
+  opacity: 0; transform: translate3d(32px, 0, 0);
+  transition: opacity 0.56s var(--ease-out) calc(220ms + var(--i, 0) * 72ms), transform 0.64s var(--ease-out) calc(220ms + var(--i, 0) * 72ms);
+}
+.s-pool.is-active .fr-row, .s-pool.is-seen .fr-row { opacity: 1; transform: translate3d(0, 0, 0); }
+
+/* 07 Peak Damage: Hero zoom + crimson/lime seam draws left-to-right + loadout icons pop sequentially */
+.peak-top-art img { transform: scale(1.14); opacity: 0; transition: transform 1.0s var(--ease-out) 120ms, opacity 0.68s var(--ease-out) 80ms; }
+.s-peak.is-unveiled .peak-top-art img { transform: scale(1); opacity: 1; }
+.peak-seam-bar { transform-origin: left center; transform: scaleX(0); transition: transform 0.84s var(--ease-out) 240ms; }
+.s-peak.is-unveiled .peak-seam-bar { transform: scaleX(1); }
+.pk-ico {
+  opacity: 0; transform: translate3d(0, 16px, 0) scale(0.84);
+  transition: opacity 0.44s var(--ease-out) calc(420ms + var(--i, 0) * 58ms), transform 0.52s var(--ease-out) calc(420ms + var(--i, 0) * 58ms);
+}
+.s-peak.is-unveiled .pk-ico { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+
+/* 08 Lightning Split: Left crimson & right lime halves collide inward + lightning bolt strikes! */
+.duel-left-solid {
+  transform: translate3d(-18%, 0, 0); opacity: 0;
+  transition: transform 0.82s var(--ease-out) 140ms, opacity 0.54s ease 120ms;
+}
+.duel-right-solid {
+  transform: translate3d(18%, 0, 0); opacity: 0;
+  transition: transform 0.82s var(--ease-out) 140ms, opacity 0.54s ease 120ms;
+}
+.s-duel.is-active .duel-left-solid, .s-duel.is-seen .duel-left-solid,
+.s-duel.is-active .duel-right-solid, .s-duel.is-seen .duel-right-solid { transform: translate3d(0, 0, 0); opacity: 1; }
+.duel-bolt-svg { transform-origin: center top; transform: scaleY(0.08); opacity: 0; transition: transform 0.72s var(--ease-out) 340ms, opacity 0.46s ease 300ms; }
+.scene.is-active .duel-bolt-svg, .scene.is-seen .duel-bolt-svg { transform: scaleY(1); opacity: 1; }
+
+/* 09 Three Extreme Monoliths: Alternating vertical column assembly (Top -> Bottom -> Top) */
+.s-tri .tri-col.is-paper { opacity: 0; transform: translate3d(0, -14%, 0); transition: opacity 0.66s var(--ease-out) 140ms, transform 0.80s var(--ease-out) 140ms; }
+.s-tri .tri-col.is-lime  { opacity: 0; transform: translate3d(0, 14%, 0);  transition: opacity 0.66s var(--ease-out) 280ms, transform 0.80s var(--ease-out) 280ms; }
+.s-tri .tri-col.is-black { opacity: 0; transform: translate3d(0, -14%, 0); transition: opacity 0.66s var(--ease-out) 420ms, transform 0.80s var(--ease-out) 420ms; }
+.s-tri.is-active .tri-col, .s-tri.is-seen .tri-col { opacity: 1; transform: translate3d(0, 0, 0); }
+
+/* 10 Dramatic Wanted-Poster Villain Lock-In Reveal + Staggered Stat Blocks */
+.vil-left-art img {
+  transform: translate3d(-36px, 0, 0) scale(1.22); opacity: 0;
+  transition: transform 1.05s cubic-bezier(0.16, 1, 0.3, 1) 120ms, opacity 0.68s ease 80ms;
+}
+.s-villain.is-unveiled .vil-left-art img { transform: translate3d(0, 0, 0) scale(1); opacity: 1; }
+.vil-lock-flash {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none;
+  background: var(--red); opacity: 0;
+}
+@keyframes vilRedFlash {
+  0%   { opacity: 0.48; }
+  100% { opacity: 0; }
+}
+.s-villain.is-unveiled .vil-lock-flash { animation: vilRedFlash 0.72s ease-out 100ms forwards; }
+.vil-marks {
+  position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3;
+  transform: scale(1.26); opacity: 0;
+  transition: transform 0.72s cubic-bezier(0.22, 1.24, 0.36, 1) 240ms, opacity 0.44s ease 200ms;
+}
+.s-villain.is-unveiled .vil-marks { transform: scale(1); opacity: 1; }
+.vb {
+  opacity: 0; transform: translate3d(0, 20px, 0);
+  transition: opacity 0.54s var(--ease-out) calc(340ms + var(--i, 0) * 85ms), transform 0.62s var(--ease-out) calc(340ms + var(--i, 0) * 85ms);
+}
+.s-villain.is-unveiled .vb { opacity: 1; transform: translate3d(0, 0, 0); }
+
+/* Gate gated-veil scenes' inner text until unveiled so reveals actually animate fresh! */
+.s-villain:not(.is-unveiled) .anim, .s-villain:not(.is-unveiled) .anim-slam,
+.s-peak:not(.is-unveiled) .anim, .s-peak:not(.is-unveiled) .anim-slam,
+.s-protag:not(.is-unveiled) .anim, .s-protag:not(.is-unveiled) .anim-slam {
+  opacity: 0; transform: translate3d(0, 22px, 0);
+}
+.s-villain.is-unveiled .anim, .s-villain.is-unveiled .anim-slam,
+.s-peak.is-unveiled .anim, .s-peak.is-unveiled .anim-slam,
+.s-protag.is-unveiled .anim, .s-protag.is-unveiled .anim-slam {
+  opacity: 1; transform: translate3d(0, 0, 0) scale(1);
+}
+
+/* 11 Blueprint Hextech Archive Unveil Cascade */
+.s-blueprint .aug-left {
+  opacity: 0; transform: translate3d(-28px, 0, 0);
+  transition: opacity 0.74s var(--ease-out) 160ms, transform 0.80s var(--ease-out) 160ms;
+}
+.s-blueprint.is-unveiled .aug-left { opacity: 1; transform: translate3d(0, 0, 0); }
+.s-blueprint .aug-toolbar {
+  opacity: 0; transform: translate3d(0, -16px, 0);
+  transition: opacity 0.58s var(--ease-out) 160ms, transform 0.64s var(--ease-out) 160ms;
+}
+.s-blueprint.is-unveiled .aug-toolbar { opacity: 1; transform: translate3d(0, 0, 0); }
+.s-blueprint .aug-row {
+  opacity: 0; transform: translate3d(28px, 0, 0);
+  transition: opacity 0.58s var(--ease-out) calc(220ms + var(--i, 0) * 72ms), transform 0.64s var(--ease-out) calc(220ms + var(--i, 0) * 72ms), background 0.14s, color 0.14s;
+}
+.s-blueprint.is-unveiled .aug-row { opacity: 1; transform: translate3d(0, 0, 0); }
+.s-blueprint .aug-bar-bg {
+  transform-origin: left center; transform: scaleX(0);
+  transition: transform 0.76s var(--ease-out) calc(360ms + var(--i, 0) * 72ms);
+}
+.s-blueprint.is-unveiled .aug-bar-bg { transform: scaleX(1); }
+
+/* 12 Core Arsenal: Left solid volt-lime slab glides from left + right 5 equipment rows cascade from right */
+.arm-left {
+  opacity: 0; transform: translate3d(-22%, 0, 0);
+  transition: opacity 0.68s var(--ease-out) 140ms, transform 0.82s var(--ease-out) 140ms;
+}
+.s-arsenal.is-active .arm-left, .s-arsenal.is-seen .arm-left { opacity: 1; transform: translate3d(0, 0, 0); }
+.arm-tabs {
+  opacity: 0; transform: translate3d(0, -14px, 0);
+  transition: opacity 0.58s var(--ease-out) 260ms, transform 0.64s var(--ease-out) 260ms;
+}
+.s-arsenal.is-active .arm-tabs, .s-arsenal.is-seen .arm-tabs { opacity: 1; transform: translate3d(0, 0, 0); }
+.arm-row {
+  opacity: 0; transform: translate3d(32px, 0, 0);
+  transition: opacity 0.56s var(--ease-out) calc(280ms + var(--i, 0) * 80ms), transform 0.64s var(--ease-out) calc(280ms + var(--i, 0) * 80ms), background 0.14s, color 0.14s;
+}
+.s-arsenal.is-active .arm-row, .s-arsenal.is-seen .arm-row { opacity: 1; transform: translate3d(0, 0, 0); }
+
+/* 13 Jinx x Vi Partner: Left/Right comic clash + bottom bar rises + call-and-response speech bubbles */
+.pt-jinx { transform: translate3d(-18%, 0, 0); opacity: 0; transition: transform 0.86s var(--ease-out) 140ms, opacity 0.62s ease 120ms; }
+.pt-vi { transform: translate3d(18%, 0, 0); opacity: 0; transition: transform 0.86s var(--ease-out) 140ms, opacity 0.62s ease 120ms; }
+.scene.is-active .pt-jinx, .scene.is-active .pt-vi,
+.scene.is-seen .pt-jinx, .scene.is-seen .pt-vi { transform: translate3d(0, 0, 0); opacity: 1; }
+.pt-bar { transform: translate3d(0, 26%, 0); opacity: 0; transition: transform 0.82s var(--ease-out) 260ms, opacity 0.60s ease 240ms; }
+.s-partner.is-active .pt-bar, .s-partner.is-seen .pt-bar { transform: translate3d(0, 0, 0); opacity: 1; }
+.pt-jinx .flat-bubble, .pt-vi .flat-bubble { opacity: 0; transform: scale(0.76); transition: opacity 0.52s var(--ease-out) 440ms, transform 0.58s var(--ease-out) 440ms; }
+.scene.is-active .pt-jinx .flat-bubble, .scene.is-seen .pt-jinx .flat-bubble { opacity: 1; transform: scale(1); }
+.scene.is-active .pt-vi .flat-bubble, .scene.is-seen .pt-vi .flat-bubble { opacity: 1; transform: scale(1); transition-delay: 680ms; }
+
+/* 14 Carry vs Tilt: Left Carry half glides from left, right Tilt half glides from right + bubbles pop */
+.s-mates .mate-half.is-carry { opacity: 0; transform: translate3d(-16%, 0, 0); transition: opacity 0.68s var(--ease-out) 140ms, transform 0.84s var(--ease-out) 140ms; }
+.s-mates .mate-half.is-oops  { opacity: 0; transform: translate3d(16%, 0, 0);  transition: opacity 0.68s var(--ease-out) 300ms, transform 0.84s var(--ease-out) 300ms; }
+.s-mates.is-active .mate-half, .s-mates.is-seen .mate-half { opacity: 1; transform: translate3d(0, 0, 0); }
+.s-mates .flat-bubble { opacity: 0; transform: scale(0.78); transition: opacity 0.50s var(--ease-out) 540ms, transform 0.56s var(--ease-out) 540ms; }
+.s-mates.is-active .is-carry .flat-bubble, .s-mates.is-seen .is-carry .flat-bubble { opacity: 1; transform: scale(1); }
+.s-mates.is-active .is-oops .flat-bubble, .s-mates.is-seen .is-oops .flat-bubble { opacity: 1; transform: scale(1); transition-delay: 720ms; }
+
+/* 15 Finale & Power Grid: Left Black Archive & Right Paper Cover converge + Power Grid charges + KPIs pop */
+.s-finale .fin-left  { opacity: 0; transform: translate3d(-16%, 0, 0); transition: opacity 0.68s var(--ease-out) 140ms, transform 0.84s var(--ease-out) 140ms; }
+.s-finale .fin-right { opacity: 0; transform: translate3d(16%, 0, 0);  transition: opacity 0.68s var(--ease-out) 260ms, transform 0.84s var(--ease-out) 260ms; }
+.s-finale.is-active .fin-left, .s-finale.is-seen .fin-left,
+.s-finale.is-active .fin-right, .s-finale.is-seen .fin-right { opacity: 1; transform: translate3d(0, 0, 0); }
+.pg-blocks i.on { transform-origin: left center; transform: scaleX(0); transition: transform 0.50s var(--ease-out) calc(340ms + var(--i, 0) * 72ms); }
+.scene.is-active .pg-blocks i.on, .scene.is-seen .pg-blocks i.on { transform: scaleX(1); }
+.fin-kpis > div {
+  opacity: 0; transform: translate3d(0, 18px, 0);
+  transition: opacity 0.52s var(--ease-out) calc(420ms + var(--i, 0) * 75ms), transform 0.58s var(--ease-out) calc(420ms + var(--i, 0) * 75ms);
+}
+.s-finale.is-active .fin-kpis > div, .s-finale.is-seen .fin-kpis > div { opacity: 1; transform: translate3d(0, 0, 0); }
+
+/* Flat Pop-Comic Building Blocks (ZERO borders, ZERO shadows) */
+.flat-label { display: inline-block; align-self: flex-start; padding: 5px 12px; font: 800 12px/1.15 var(--font-cn); letter-spacing: 0.08em; }
+.flat-label.is-dark { background: var(--ink); color: var(--lime); }
+.flat-label.is-lime { background: var(--lime); color: var(--ink); }
+.flat-label.is-yellow { background: var(--yellow); color: var(--ink); }
+.flat-label.is-red { background: var(--red); color: #fff; }
+
+.sfx-flat { display: inline-block; align-self: flex-start; padding: 4px 14px; font: 400 26px/1 var(--font-comic); letter-spacing: 0.08em; transform: skewX(-10deg); }
+.sfx-flat.is-red { background: var(--red); color: #fff; }
+.sfx-flat.is-lime-sfx { background: var(--lime); color: var(--ink); }
+.sfx-flat.is-ink-sfx { background: var(--ink); color: var(--yellow); }
+.sfx-flat.is-sm { font-size: 18px; padding: 3px 10px; }
+
+.flat-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 14px 26px; font-family: var(--font-display); font-size: 18px; letter-spacing: 0.05em; text-decoration: none;
+  transition: transform 0.14s, background 0.14s, color 0.14s;
+}
+.flat-btn.is-lime { background: var(--lime); color: var(--ink); }
+.flat-btn.is-lime:hover { background: var(--yellow); }
+.flat-btn.is-dark-alt { background: var(--ink-2); color: var(--paper); }
+.flat-btn.is-dark-alt:hover { background: var(--paper); color: var(--ink); }
+.flat-btn.is-paper-alt { background: #e5dfd0; color: var(--ink); }
+.flat-btn.is-paper-alt:hover { background: var(--ink); color: var(--lime); }
+.flat-btn.is-yellow { background: var(--yellow); color: var(--ink); }
+.flat-btn.is-red-cta { background: var(--red); color: #fff; }
+.flat-btn.is-red-cta:hover { background: var(--yellow); color: var(--ink); }
+.flat-btn.is-sm { padding: 8px 16px; font-size: 14px; }
+
+/* Guided Narrative Next-Chapter Cue + 1-Tap Suspense Reveal Veils */
+.story-cue {
+  margin-top: 10px; align-self: flex-start; padding: 4px 10px;
+  background: rgba(204, 255, 0, 0.14); color: var(--lime);
+  font-size: 12px; font-weight: 800; letter-spacing: 0.04em;
+}
+.story-cue.is-paper { background: var(--ink); color: var(--lime); }
+
+.suspense-veil {
+  position: absolute; inset: 0; z-index: 18; background: var(--ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; gap: 14px; padding: 28px;
+  background-image: radial-gradient(rgba(204, 255, 0, 0.12) 1.8px, transparent 1.8px);
+  background-size: 18px 18px;
+  transition: opacity 0.48s var(--ease-out), transform 0.52s var(--ease-out);
+}
+.suspense-veil.is-red-veil {
+  background-image: radial-gradient(rgba(255, 42, 95, 0.16) 1.8px, transparent 1.8px);
+}
+.suspense-veil.is-bp-veil {
+  overflow: hidden;
+  background-color: var(--ink);
+  background-image:
+    radial-gradient(rgba(204, 255, 0, 0.14) 2px, transparent 2px);
+  background-size: 16px 16px;
+}
+.sv-core {
+  position: relative; z-index: 4; display: flex; flex-direction: column; align-items: center; gap: 14px;
+  padding: 40px 44px;
+  background: radial-gradient(ellipse at center, rgba(8, 8, 11, 0.97) 0%, rgba(8, 8, 11, 0.90) 56%, rgba(8, 8, 11, 0) 100%);
+}
+.sv-badges { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; }
+
+/* Pop-Comic 3-Ring Rotating Hextech Augment Wheel (48 Augments + Comic Speed Sunburst!) */
+.aug-astrolabe {
+  position: absolute; left: 50%; top: 50%; z-index: 1; pointer-events: none;
+  width: min(104vw, 112vh); height: min(104vw, 112vh);
+  transform: translate3d(-50%, -50%, 0);
+}
+.ao-reticle {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  animation: aoSpinCW 88s linear infinite;
+}
+.ao-ring { position: absolute; inset: 0; }
+.ao-ring.is-inner { animation: aoSpinCW 38s linear infinite; }
+.ao-ring.is-mid   { animation: aoSpinCCW 54s linear infinite; }
+.ao-ring.is-outer { animation: aoSpinCW 72s linear infinite; }
+.s-blueprint.is-far .ao-reticle,
+.s-blueprint.is-far .ao-ring,
+.s-blueprint.is-far .ao-tile,
+#aug-veil.done .ao-reticle,
+#aug-veil.done .ao-ring,
+#aug-veil.done .ao-tile { animation-play-state: paused; }
+
+@keyframes aoSpinCW  { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes aoSpinCCW { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+
+.ao-spoke { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+.ao-ring.is-inner .ao-spoke { transform: rotate(var(--deg)) translateY(calc(-26 * min(1.04vw, 1.12vh))); }
+.ao-ring.is-mid .ao-spoke   { transform: rotate(var(--deg)) translateY(calc(-37 * min(1.04vw, 1.12vh))); }
+.ao-ring.is-outer .ao-spoke { transform: rotate(var(--deg)) translateY(calc(-48 * min(1.04vw, 1.12vh))); }
+
+.ao-tile {
+  position: absolute; left: -24px; top: -24px; width: 48px; height: 48px; padding: 3px;
+  display: grid; place-items: center; background: var(--paper);
+  opacity: 0.78;
+}
+.ao-ring.is-inner .ao-tile { animation: aoSpinCCW 38s linear infinite; }
+.ao-ring.is-mid .ao-tile   { animation: aoSpinCW 54s linear infinite; opacity: 0.62; }
+.ao-ring.is-outer .ao-tile { animation: aoSpinCCW 72s linear infinite; opacity: 0.44; }
+.ao-tile.is-prism  { background: var(--red); }
+.ao-tile.is-gold   { background: var(--yellow); }
+.ao-tile.is-silver { background: var(--paper); }
+.ao-tile img {
+  width: 100%; height: 100%; object-fit: cover; background: var(--ink);
+  transform: rotate(calc(-1 * var(--deg)));
+}
+.suspense-veil .flat-label { align-self: center; }
+.suspense-veil.done { opacity: 0; transform: scale(1.04); pointer-events: none; visibility: hidden; }
+.sv-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(32px, 8vw, 68px); line-height: 1.04; color: var(--paper); }
+.sv-title b { color: var(--lime); }
+.suspense-veil.is-red-veil .sv-title b { color: var(--red); }
+.sv-clue { margin: 0; max-width: 560px; font-size: clamp(14px, 3.6vw, 19px); font-weight: 700; line-height: 1.55; color: var(--muted-dark); }
+.sv-clue b { color: var(--yellow); }
+.sv-btn { margin-top: 6px; }
+
+.mono-giant { font: italic 900 clamp(104px, 28vw, 290px)/0.82 var(--font-num); letter-spacing: -0.04em; color: var(--ink); }
+.mono-giant.is-white { color: var(--paper); }
+.mono-unit { font-family: var(--font-display); font-size: clamp(36px, 9vw, 92px); line-height: 1; color: var(--ink); }
+.mono-unit.is-lime { color: var(--lime); }
+.mega-copy { margin: 0; font-size: clamp(14px, 3.8vw, 21px); font-weight: 700; line-height: 1.55; color: var(--paper); }
+.mega-copy.is-ink { color: var(--ink); }
+.mega-copy b { color: var(--lime); }
+.mega-copy.is-ink b { color: var(--red); }
+
+.comic-barcode { width: 98px; height: 32px; display: block; }
+
+/* ==================== 00: COVER (Flat Black + Razor-Cut Bright Hero + Kinetic Launch CTA) ==================== */
+.s-cover { background: var(--ink); color: var(--paper); }
+.cover-right-art { position: absolute; inset: 0 0 46% 0; z-index: 2; overflow: hidden; clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%); background: #101018; }
+.cover-right-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.1) saturate(1.14); }
+.cover-slash-accent { display: none; }
+.cover-launch-btn em { font-style: normal; display: inline-block; animation: ctaNudge 1.5s ease-in-out infinite; }
+@keyframes ctaNudge { 0%, 100% { transform: translateX(0); } 50% { transform: translateX(5px); } }
+.cover-dots {
+  position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0.16;
+  background-image: radial-gradient(var(--lime) 2px, transparent 2px); background-size: 14px 14px;
+  mask-image: linear-gradient(0deg, black 0%, rgba(0, 0, 0, 0.55) 36%, transparent 68%);
+  -webkit-mask-image: linear-gradient(0deg, black 0%, rgba(0, 0, 0, 0.55) 36%, transparent 68%);
+}
+.cover-grid { justify-content: flex-end; }
+.cover-left { display: flex; flex-direction: column; }
+.cover-year { font: italic 900 clamp(68px, 18vw, 176px)/0.82 var(--font-num); color: var(--lime); letter-spacing: -0.04em; }
+.cover-kicker { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; font-weight: 800; color: var(--muted-dark); }
+.cover-cn { margin: 6px 0 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(60px, 16vw, 152px); line-height: 0.92; color: var(--paper); }
+.cover-cn span { color: var(--lime); }
+.cover-sub { margin: 12px 0 0; font-size: clamp(14px, 3.6vw, 19px); font-weight: 800; color: var(--yellow); }
+.cover-who { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 13px; color: var(--muted-dark); }
+.cover-who b { font-family: var(--font-display); font-size: clamp(20px, 5vw, 28px); color: var(--paper); }
+
+/* Consent Modal Inner Controls (Clean Cover — NO box on Cover!) */
+.cover-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.scroll-cue { margin-top: 16px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.06em; color: var(--muted-dark); }
+.consent-body { display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; font-size: 13.5px; line-height: 1.65; color: var(--muted-dark); }
+.consent-body p { margin: 0; }
+.consent-body strong { color: var(--paper); }
+.consent-body b { color: var(--lime); }
+.consent-modal-check {
+  margin-bottom: 16px; padding: 12px 14px; background: var(--ink-2);
+  border-left: 3px solid var(--yellow); transition: border-color 0.2s, background 0.2s;
+}
+.consent-modal-check.is-agreed { border-left-color: var(--lime); }
+@keyframes consentShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.consent-modal-check.is-shake { border-left-color: var(--red); background: #261018; animation: consentShake 0.28s ease; }
+.consent-label { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; font-size: 13px; line-height: 1.5; color: var(--paper); font-weight: 700; }
+.consent-label input { width: 18px; height: 18px; margin-top: 2px; accent-color: var(--lime); flex: none; cursor: pointer; }
+.consent-warn { display: block; margin-top: 6px; padding-left: 28px; font-size: 12px; font-weight: 800; color: var(--red); }
+.consent-modal-actions { display: flex; flex-direction: column; gap: 8px; }
+
+/* ==================== 01: TOTAL GAMES (Paper + 3-Strip Comic Hero Art + Volt Lime Slab) ==================== */
+.s-games { background: var(--paper); color: var(--ink); }
+.games-hero-trio {
+  position: absolute; top: 0; right: 0; width: 48%; height: 64%; z-index: 1;
+  display: grid; grid-template-columns: repeat(var(--cols, 3), 1fr); gap: 6px; overflow: hidden;
+  clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+}
+.gt-strip { position: relative; overflow: hidden; background: var(--ink); }
+.gt-strip img { width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.12) saturate(1.16); }
+.gt-strip:first-child img { object-position: 44% 16%; }
+.games-lime-slab { position: absolute; left: 0; right: 0; bottom: 0; height: 42%; z-index: 2; background: var(--lime); clip-path: polygon(0 18%, 100% 0, 100% 100%, 0 100%); }
+.games-dots {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0.14;
+  background-image: radial-gradient(var(--ink) 2.2px, transparent 2.2px); background-size: 16px 16px;
+}
+.games-layout { justify-content: space-between; }
+.games-hero { display: flex; align-items: baseline; gap: 14px; margin: auto 0; }
+.games-foot { max-width: 780px; padding-bottom: 14px; }
+.s-games .mega-copy.is-ink b { background: var(--ink); color: var(--lime); padding: 0 7px; }
+
+/* ==================== 02: HOURS & 12-MONTH BARS (Pure Black + Time Hero Cutout) ==================== */
+.s-hours { background: var(--ink); color: var(--paper); }
+.hours-art-cut {
+  position: absolute; top: 0; right: 0; width: 52%; height: 48%; z-index: 0; overflow: hidden;
+  clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%); background: var(--ink);
+  mask-image: linear-gradient(180deg, black 0%, black 62%, transparent 100%);
+  -webkit-mask-image: linear-gradient(180deg, black 0%, black 62%, transparent 100%);
+}
+.hours-art-cut img { width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.08) saturate(1.12) brightness(0.92); }
+.hours-layout { justify-content: space-between; gap: 14px; }
+.hours-top { display: flex; flex-direction: column; gap: 10px; }
+.hours-num-wrap { display: flex; align-items: baseline; gap: 12px; }
+.hours-side { display: flex; flex-direction: column; gap: 8px; }
+.month-readout { font-size: 13px; font-weight: 800; color: var(--yellow); }
+.month-readout b { color: var(--lime); }
+.flat-12-bars { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; align-items: end; }
+.f12-col { display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--paper); cursor: pointer; }
+.f12-val { font: italic 900 11px/1 var(--font-num); height: 13px; color: var(--lime); }
+.f12-track { width: 100%; height: 168px; display: flex; align-items: flex-end; background: #14141b; }
+.f12-bar { width: 100%; background: #363646; transition: background 0.15s; }
+.f12-col.is-peak .f12-bar { background: var(--yellow); }
+.f12-col.is-active .f12-bar { background: var(--lime); }
+.f12-mo { font-size: 10.5px; font-weight: 700; opacity: 0.72; }
+
+/* ==================== 03: WIN / LOSS DIAGONAL SLASH (Exact Percentage-Locked Geometry!) ==================== */
+.s-winloss { background: var(--lime); color: var(--ink); }
+.wl-win-art {
+  position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none;
+  clip-path: polygon(0 58%, 100% 42%, 100% 100%, 0 100%);
+}
+.wl-win-frame { position: absolute; left: 0; bottom: 0; width: 100%; height: 47%; }
+.wl-win-frame img { width: 100%; height: 100%; object-fit: cover; object-position: center 12%; filter: grayscale(1) contrast(1.18) brightness(1.18); mix-blend-mode: multiply; opacity: 0.62; }
+.wl-black-half { position: absolute; inset: 0; z-index: 1; background: var(--ink); clip-path: polygon(0 62%, 100% 38%, 100% 100%, 0 100%); overflow: hidden; }
+.wl-loss-art {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  clip-path: polygon(0 0, 100% 0, 100% 42%, 0 58%);
+}
+.wl-loss-frame { position: absolute; right: 0; top: 0; width: 100%; height: 46%; }
+.wl-loss-frame img { width: 100%; height: 100%; object-fit: cover; object-position: center 14%; filter: grayscale(0.65) contrast(1.16) brightness(1.08); opacity: 0.86; }
+.wl-slash-ribbon {
+  position: absolute; inset: 0; z-index: 3; pointer-events: none;
+  background: var(--red); color: #fff;
+  clip-path: polygon(0 54.5%, 100% 38.5%, 100% 45.5%, 0 61.5%);
+  display: grid; place-items: center;
+}
+.wl-slash-ribbon span {
+  display: block; white-space: nowrap; transform: rotate(-19deg);
+  font: 400 clamp(18px, 4.5vw, 34px)/1 var(--font-comic); letter-spacing: 0.12em;
+}
+.wl-layout { justify-content: space-between; }
+.wl-wins { display: flex; flex-direction: column; gap: 6px; }
+.wl-losses { align-self: flex-end; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; padding-bottom: 12px; }
+.wl-big { display: flex; align-items: baseline; gap: 8px; }
+.wl-big strong { font: italic 900 clamp(94px, 26vw, 240px)/0.82 var(--font-num); letter-spacing: -0.04em; }
+.wl-big b { font-family: var(--font-display); font-size: clamp(36px, 9vw, 84px); font-weight: 400; }
+.wl-big.is-ink { color: var(--ink); }
+.wl-big.is-white { color: var(--paper); }
+.wl-note { margin: 0; font-size: clamp(13px, 3.4vw, 18px); font-weight: 700; color: var(--paper); }
+.wl-note b { color: var(--lime); }
+
+/* ==================== 04: MIDNIGHT LATE SHIFT (Midnight Hero Splash Cut) ==================== */
+.s-midnight { background: var(--ink); color: var(--paper); }
+.mid-right-art { position: absolute; inset: 0 0 56% 0; z-index: 0; overflow: hidden; clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%); }
+.mid-right-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 18%; filter: contrast(1.16) saturate(1.14); }
+.mid-layout { justify-content: flex-end; }
+.mid-left { display: flex; flex-direction: column; gap: 10px; }
+.mid-top-row { display: flex; align-items: center; gap: 10px; }
+.mid-giant-time { font: italic 900 clamp(84px, 24vw, 240px)/0.82 var(--font-num); color: var(--lime); letter-spacing: -0.03em; }
+.mid-leave { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+.mid-leave-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; font-size: 13px; color: var(--muted-dark); }
+.mid-leave-head b { font-family: var(--font-display); font-size: 20px; color: var(--yellow); }
+.mid-leave-bar { display: flex; height: 28px; font-size: 12px; font-weight: 900; }
+.mlb-w { background: var(--lime); color: var(--ink); display: grid; place-items: center; }
+.mlb-l { background: var(--red); color: #fff; display: grid; place-items: center; }
+
+/* ==================== 05: PROTAGONIST REVEAL ==================== */
+.s-protag { background: var(--ink); color: var(--paper); }
+.roulette-veil { position: absolute; inset: 0; z-index: 20; background: var(--ink); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; transition: opacity 0.3s ease; }
+.roulette-veil.done { opacity: 0; pointer-events: none; }
+.roulette-box { width: 132px; height: 132px; overflow: hidden; }
+.roulette-box img { width: 100%; height: 100%; object-fit: cover; }
+.roulette-label { font: 400 22px/1 var(--font-comic); letter-spacing: 0.14em; color: var(--lime); }
+
+.protag-left-art { position: absolute; inset: 0 0 48% 0; z-index: 0; overflow: hidden; clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%); }
+.protag-left-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 18%; }
+.protag-layout { justify-content: flex-end; }
+.protag-right { display: flex; flex-direction: column; gap: 6px; }
+.protag-code { font: 400 16px/1 var(--font-comic); color: var(--yellow); letter-spacing: 0.12em; margin-top: 4px; }
+.protag-name { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(48px, 14vw, 118px); line-height: 0.94; color: var(--paper); }
+.protag-big-stat { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
+.protag-big-stat strong { font: italic 900 clamp(34px, 9vw, 66px)/0.95 var(--font-num); color: var(--lime); }
+.protag-big-stat span { font-size: 14px; font-weight: 700; color: var(--muted-dark); }
+.protag-big-stat b { color: var(--paper); }
+.protag-strip { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 10px; }
+.ps-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 5px 4px; background: var(--ink-2); color: var(--paper); transition: background 0.14s; }
+.ps-btn.active { background: var(--lime); color: var(--ink); }
+.ps-btn img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.ps-btn b { font-family: var(--font-display); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.ps-btn span { font: italic 900 11px/1 var(--font-num); opacity: 0.85; }
+
+/* ==================== 06: HERO POOL & TOP CAST (Pure Paper) ==================== */
+.s-pool { background: var(--paper); color: var(--ink); }
+.pool-layout { justify-content: space-between; gap: 14px; }
+.pool-left { display: flex; flex-direction: column; gap: 8px; }
+.pool-giant { display: flex; align-items: baseline; gap: 8px; }
+.pool-giant strong { font: italic 900 clamp(78px, 22vw, 220px)/0.82 var(--font-num); color: var(--ink); letter-spacing: -0.04em; }
+.pool-giant span { font: italic 900 clamp(26px, 7vw, 64px)/1 var(--font-num); color: var(--red); }
+.ace-flat { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+.ace-splash {
+  display: none; width: 100%; height: 152px; overflow: hidden; background: var(--ink);
+  clip-path: polygon(0 0, 100% 0, 100% 88%, 0 100%);
+}
+.ace-splash img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.08) saturate(1.14);
+  transform: scale(1.1); opacity: 0;
+  transition: transform 0.92s var(--ease-out) 260ms, opacity 0.66s ease 220ms;
+}
+.s-pool.is-active .ace-splash img, .s-pool.is-seen .ace-splash img { transform: scale(1); opacity: 1; }
+.ace-meta-row { display: flex; flex-direction: column; gap: 6px; }
+.ace-flat-row { display: flex; align-items: center; gap: 10px; }
+.ace-flat-row img { width: 42px; height: 42px; object-fit: cover; }
+.ace-flat-row b { display: block; font-family: var(--font-display); font-size: 20px; }
+.ace-flat-row span { font-size: 12.5px; font-weight: 700; color: var(--muted-paper); }
+.ace-flat-row strong { color: var(--red); font: italic 900 18px/1 var(--font-num); }
+
+.flat-rank-list { display: flex; flex-direction: column; }
+.fr-row {
+  display: grid; grid-template-columns: 28px 34px 1fr auto 58px; align-items: center; gap: 10px;
+  padding: 6px 8px; border-bottom: 1.5px solid rgba(8, 8, 11, 0.14);
+}
+.fr-row.is-top { background: var(--lime); border-bottom-color: transparent; }
+.fr-row i { font: 400 16px/1 var(--font-comic); font-style: normal; opacity: 0.6; }
+.fr-row img { width: 34px; height: 34px; object-fit: cover; }
+.fr-row b { font-family: var(--font-display); font-size: 16px; }
+.fr-row span { font-size: 12px; font-weight: 800; opacity: 0.72; }
+.fr-row strong { font: italic 900 20px/1 var(--font-num); text-align: right; }
+
+/* ==================== 07: PEAK DAMAGE (Bright Crisp Full-Color Hero Top + Pure Black Bottom) ==================== */
+.s-peak { background: var(--ink); color: var(--paper); }
+.peak-top-art { position: absolute; inset: 0 0 44% 0; z-index: 0; overflow: hidden; background: #0f1018; }
+.peak-top-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.06) saturate(1.16) brightness(1.16); }
+.peak-seam-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 5px; z-index: 2; pointer-events: none; background: linear-gradient(90deg, var(--red) 0 64%, var(--lime) 64% 100%); }
+.peak-layout { justify-content: flex-end; }
+.peak-bottom { display: flex; flex-direction: column; gap: 10px; padding-bottom: 8px; }
+.peak-sfx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.peak-num-row { display: flex; flex-direction: column; gap: 6px; }
+.peak-num-row strong { font: italic 900 clamp(68px, 20vw, 204px)/0.82 var(--font-num); color: var(--paper); letter-spacing: -0.04em; }
+.peak-meta b { display: block; font-family: var(--font-display); font-size: clamp(20px, 5vw, 32px); color: var(--lime); }
+.peak-meta span { font-size: 13.5px; color: var(--muted-dark); font-weight: 700; }
+.peak-meta em { font-style: normal; color: var(--yellow); font-weight: 900; }
+.peak-loadout { display: flex; flex-wrap: wrap; gap: 6px; }
+.pk-ico { width: 38px; height: 38px; background: #000; }
+.pk-ico.is-aug { outline: 2.5px solid var(--red); outline-offset: -2px; }
+.pk-ico img { width: 100%; height: 100%; object-fit: cover; }
+
+/* ==================== 08: FULL-HEIGHT LIGHTNING SPLIT (Solid Crimson vs Solid Lime + Print Duotone Art) ==================== */
+.s-duel { background: var(--red); color: var(--paper); }
+.duel-left-solid { position: absolute; inset: 0 0 50% 0; background: var(--red); z-index: 0; overflow: hidden; }
+.duel-right-solid { position: absolute; inset: 50% 0 0 0; background: var(--lime); z-index: 0; overflow: hidden; }
+.duel-left-solid img, .duel-right-solid img {
+  position: absolute; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 16%;
+  filter: grayscale(1) contrast(1.2) brightness(1.22); mix-blend-mode: multiply; opacity: 0.44;
+}
+.duel-bolt-svg { display: none; }
+.duel-grid { justify-content: space-between; gap: 12px; }
+.duel-col { display: flex; flex-direction: column; justify-content: center; flex: 1; }
+.duel-huge { font: italic 900 clamp(84px, 24vw, 240px)/0.82 var(--font-num); letter-spacing: -0.04em; margin-top: 6px; }
+.duel-huge.is-white { color: #fff; }
+.duel-huge.is-ink { color: var(--ink); }
+.duel-tag { font-family: var(--font-display); font-size: clamp(28px, 7vw, 56px); line-height: 1; }
+.duel-tag.is-white { color: var(--yellow); }
+.duel-tag.is-ink { color: var(--ink); }
+.duel-copy { margin: 8px 0 0; font-size: 13.5px; font-weight: 700; line-height: 1.5; max-width: 440px; }
+.duel-copy.is-white { color: rgba(255, 255, 255, 0.92); }
+.duel-copy.is-ink { color: rgba(8, 8, 11, 0.82); }
+
+/* ==================== 09: THREE EXTREME MONOLITHS (Symmetric 3-Column Triptych + Unobstructed Hero Splashes!) ==================== */
+.s-tri { display: grid; grid-template-rows: repeat(3, 1fr); }
+.tri-col { display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.tri-art { display: none; position: relative; width: 100%; overflow: hidden; background: var(--ink); }
+.tri-art img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.08) saturate(1.14);
+  transform: scale(1.12); opacity: 0;
+  transition: transform 0.96s var(--ease-out) 220ms, opacity 0.68s ease 180ms;
+}
+.s-tri.is-active .tri-art img, .s-tri.is-seen .tri-art img { transform: scale(1); opacity: 1; }
+.tri-body { display: flex; flex-direction: column; justify-content: center; gap: 6px; padding: 16px 22px; flex: 1; }
+.tri-col.is-paper { background: var(--paper); color: var(--ink); }
+.tri-col.is-paper .tri-body { padding-top: 56px; }
+.tri-col.is-lime { background: var(--lime); color: var(--ink); }
+.tri-col.is-black { background: var(--ink); color: var(--paper); }
+.tri-col.is-black .tri-body { padding-bottom: 50px; }
+.tri-num { font: italic 900 clamp(46px, 13vw, 102px)/0.86 var(--font-num); letter-spacing: -0.03em; }
+.tri-num small { font-family: var(--font-display); font-style: normal; font-size: 0.42em; margin-left: 4px; }
+.tri-num.is-lime-txt { color: var(--lime); }
+.tri-hero { display: flex; align-items: center; gap: 8px; }
+.tri-hero img { width: 32px; height: 32px; object-fit: cover; }
+.tri-hero b { font-family: var(--font-display); font-size: 18px; }
+.tri-col p { margin: 0; font-size: 13px; font-weight: 700; opacity: 0.84; max-width: 340px; line-height: 1.5; }
+
+/* 10 Combat Ledger (Total K/D/A + 3 Symmetric Hero-Splash Record Cards) */
+.s-ledger { background: var(--ink); color: var(--paper); }
+.ledger-layout { justify-content: center; gap: 14px; }
+.ledger-head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.ledger-sub { font-size: 13px; font-weight: 700; color: var(--muted-dark); }
+.ledger-kda-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lk-slab {
+  padding: 14px 12px; display: flex; flex-direction: column; gap: 4px;
+  opacity: 0; transform: translate3d(0, -24px, 0);
+  transition: opacity 0.62s var(--ease-out) calc(160ms + var(--i, 0) * 110ms), transform 0.72s var(--ease-out) calc(160ms + var(--i, 0) * 110ms);
+}
+.s-ledger.is-active .lk-slab, .s-ledger.is-seen .lk-slab { opacity: 1; transform: translate3d(0, 0, 0); }
+.lk-slab.is-lime { background: var(--lime); color: var(--ink); }
+.lk-slab.is-red { background: var(--red); color: #fff; }
+.lk-slab.is-paper { background: var(--paper); color: var(--ink); }
+.lk-slab span { font: 800 11px/1.2 var(--font-cn); letter-spacing: 0.06em; opacity: 0.82; }
+.lk-slab strong { font: italic 900 clamp(34px, 9.5vw, 108px)/0.86 var(--font-num); letter-spacing: -0.04em; }
+
+.ledger-records { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.lr-card {
+  background: var(--ink-2); overflow: hidden; display: flex; flex-direction: column;
+  opacity: 0; transform: translate3d(0, 26px, 0);
+  transition: opacity 0.62s var(--ease-out) calc(400ms + var(--i, 0) * 110ms), transform 0.72s var(--ease-out) calc(400ms + var(--i, 0) * 110ms);
+}
+.s-ledger.is-active .lr-card, .s-ledger.is-seen .lr-card { opacity: 1; transform: translate3d(0, 0, 0); }
+.lr-art { display: none; width: 100%; height: 164px; overflow: hidden; background: var(--ink); clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%); }
+.lr-art img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.08) saturate(1.14);
+  transform: scale(1.12); opacity: 0;
+  transition: transform 0.92s var(--ease-out) calc(460ms + var(--i, 0) * 110ms), opacity 0.66s ease calc(440ms + var(--i, 0) * 110ms);
+}
+.s-ledger.is-active .lr-art img, .s-ledger.is-seen .lr-art img { transform: scale(1); opacity: 1; }
+.lr-body { padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; }
+.lr-big { display: flex; align-items: baseline; gap: 6px; }
+.lr-big strong { font: italic 900 clamp(34px, 9vw, 66px)/0.86 var(--font-num); color: var(--lime); }
+.lr-card.is-accent .lr-big strong { color: var(--yellow); }
+.lr-big small { font-family: var(--font-display); font-size: clamp(18px, 4.5vw, 28px); color: var(--paper); }
+.lr-meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.lr-meta b { font-family: var(--font-display); font-size: 18px; color: var(--paper); }
+.lr-meta span { font-size: 12.5px; color: var(--muted-dark); font-weight: 700; }
+.lr-note { margin: 0; font-size: 12.5px; color: var(--muted-dark); font-weight: 700; line-height: 1.45; }
+.lr-note b { color: var(--lime); }
+
+/* 11 Blitz vs Marathon Tempo Split */
+.s-tempo { display: grid; grid-template-rows: 1fr 1fr; background: var(--ink); }
+.tempo-half { position: relative; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.tempo-half.is-blitz {
+  background: var(--yellow); color: var(--ink);
+  opacity: 0; transform: translate3d(-16%, 0, 0);
+  transition: opacity 0.66s var(--ease-out) 140ms, transform 0.82s var(--ease-out) 140ms;
+}
+.tempo-half.is-marathon {
+  background: var(--ink); color: var(--paper);
+  opacity: 0; transform: translate3d(16%, 0, 0);
+  transition: opacity 0.66s var(--ease-out) 260ms, transform 0.82s var(--ease-out) 260ms;
+}
+.s-tempo.is-active .tempo-half, .s-tempo.is-seen .tempo-half { opacity: 1; transform: translate3d(0, 0, 0); }
+.tempo-art {
+  position: absolute; inset: 0 0 46% 0; z-index: 0; overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% 84%, 0 100%);
+}
+.tempo-art img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.08) saturate(1.14);
+  transform: scale(1.12); opacity: 0;
+  transition: transform 0.96s var(--ease-out) 240ms, opacity 0.68s ease 200ms;
+}
+.s-tempo.is-active .tempo-art img, .s-tempo.is-seen .tempo-art img { transform: scale(1); opacity: 1; }
+.tempo-body { position: relative; z-index: 2; padding: 18px 22px 26px; display: flex; flex-direction: column; gap: 6px; }
+.tempo-clock {
+  font: italic 900 clamp(64px, 18vw, 176px)/0.82 var(--font-num); letter-spacing: -0.04em;
+  opacity: 0; transform: translate3d(0, 22px, 0);
+  transition: opacity 0.64s var(--ease-out) 380ms, transform 0.72s var(--ease-out) 380ms;
+}
+.s-tempo.is-active .tempo-clock, .s-tempo.is-seen .tempo-clock { opacity: 1; transform: translate3d(0, 0, 0); }
+.tempo-clock.is-ink { color: var(--ink); }
+.tempo-clock.is-white { color: var(--lime); }
+.tempo-desc { margin: 0; font-size: 13.5px; font-weight: 700; line-height: 1.5; }
+.tempo-desc.is-ink { color: rgba(8, 8, 11, 0.84); }
+.tempo-desc.is-ink b { color: var(--red); }
+.tempo-desc.is-white { color: var(--muted-dark); }
+.tempo-desc.is-white b { color: var(--yellow); }
+
+/* 17 Lucky Charm vs Cursed Duo Partner (Symmetric Top Hero Splashes + Bottom Comic Slabs!) */
+.s-luck { display: grid; grid-template-rows: 1fr 1fr; background: var(--ink); }
+.luck-half { display: flex; flex-direction: column; overflow: hidden; }
+.luck-half.is-lucky {
+  background: var(--lime); color: var(--ink);
+  opacity: 0; transform: translate3d(-18%, 0, 0);
+  transition: opacity 0.68s var(--ease-out) 140ms, transform 0.84s var(--ease-out) 140ms;
+}
+.luck-half.is-cursed {
+  background: var(--red); color: #fff;
+  opacity: 0; transform: translate3d(18%, 0, 0);
+  transition: opacity 0.68s var(--ease-out) 280ms, transform 0.84s var(--ease-out) 280ms;
+}
+.s-luck.is-unveiled .luck-half { opacity: 1; transform: translate3d(0, 0, 0); }
+.luck-art { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--ink); }
+.luck-art img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 16%; filter: contrast(1.08) saturate(1.14);
+  transform: scale(1.12); opacity: 0;
+  transition: transform 0.96s var(--ease-out) 220ms, opacity 0.68s ease 180ms;
+}
+.s-luck.is-unveiled .luck-art img { transform: scale(1); opacity: 1; }
+.luck-art.is-mono img { filter: grayscale(0.9) contrast(1.36) brightness(1.04); }
+.s-luck .flat-bubble { opacity: 0; transform: scale(0.76); transition: opacity 0.48s var(--ease-out) 460ms, transform 0.54s var(--ease-out) 460ms; }
+.s-luck.is-unveiled .is-lucky .flat-bubble { opacity: 1; transform: scale(1); }
+.s-luck.is-unveiled .is-cursed .flat-bubble { opacity: 1; transform: scale(1); transition-delay: 580ms; }
+.luck-body { padding: 14px 20px 22px; display: flex; flex-direction: column; gap: 5px; flex: none; }
+.luck-half.is-cursed .luck-body { padding-bottom: 44px; }
+.luck-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.luck-rate {
+  font: italic 900 clamp(44px, 12vw, 112px)/0.84 var(--font-num); letter-spacing: -0.04em;
+  opacity: 0; transform: translate3d(0, 18px, 0);
+  transition: opacity 0.62s var(--ease-out) 360ms, transform 0.68s var(--ease-out) 360ms;
+}
+.s-luck.is-unveiled .luck-rate { opacity: 1; transform: translate3d(0, 0, 0); }
+.luck-rate.is-ink { color: var(--ink); }
+.luck-rate.is-white { color: #fff; }
+.luck-name { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(26px, 7vw, 54px); line-height: 1.02; }
+.luck-name.is-ink { color: var(--ink); }
+.luck-name.is-white { color: var(--yellow); }
+.luck-stat { font-size: 13px; font-weight: 800; }
+.luck-stat.is-ink b { background: var(--ink); color: var(--lime); padding: 1px 6px; }
+.luck-stat.is-white b { background: var(--ink); color: var(--yellow); padding: 1px 6px; }
+.luck-quote { margin: 2px 0 0; font-size: 13px; font-weight: 700; opacity: 0.86; }
+
+/* ==================== 10: ARCH-NEMESIS (Crisp B&W + Solid Black) ==================== */
+.s-villain { background: var(--ink); color: var(--paper); }
+.vil-left-art { position: absolute; inset: 0 0 52% 0; z-index: 0; overflow: hidden; }
+.vil-left-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 18%; filter: grayscale(0.75) contrast(1.22) brightness(1.1); }
+.vil-layout { justify-content: flex-end; }
+.vil-right { display: flex; flex-direction: column; gap: 10px; }
+.vil-head-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.vil-name { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(48px, 13vw, 118px); line-height: 0.94; color: var(--paper); }
+.vil-blocks { display: grid; grid-template-columns: repeat(3, 1fr); }
+.vb { padding: 12px 10px; display: flex; flex-direction: column; }
+.vb.is-red { background: var(--red); color: #fff; }
+.vb.is-ink { background: var(--ink-2); color: var(--paper); }
+.vb strong { font: italic 900 clamp(26px, 7vw, 52px)/0.9 var(--font-num); }
+.vb span { font-size: 11px; font-weight: 800; opacity: 0.85; margin-top: 4px; }
+.vil-desc { margin: 0; font-size: 13.5px; color: var(--muted-dark); font-weight: 700; }
+.vil-desc b { color: var(--lime); }
+.vil-others { display: flex; flex-direction: column; }
+.vil-others > div { display: grid; grid-template-columns: 28px 34px 1fr auto 56px; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(245, 241, 230, 0.14); }
+.vil-others i { font: 400 16px/1 var(--font-comic); color: var(--red); font-style: normal; }
+.vil-others img { width: 34px; height: 34px; object-fit: cover; filter: grayscale(0.5); }
+.vil-others b { font-family: var(--font-display); font-size: 16px; }
+.vil-others span { font-size: 12px; color: var(--muted-dark); }
+.vil-others strong { font: italic 900 20px/1 var(--font-num); color: var(--lime); text-align: right; }
+
+/* ==================== 13: FULL HEXTECH AUGMENT ARCHIVE (100% Unified Pop-Comic Black/Lime/Red/Yellow!) ==================== */
+.s-blueprint {
+  background: var(--ink); color: var(--paper);
+  background-image: radial-gradient(rgba(204, 255, 0, 0.11) 2px, transparent 2px);
+  background-size: 16px 16px;
+}
+.aug-layout { gap: 14px; overflow: hidden; }
+.aug-left { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.aug-hero-head { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.aug-hero-pic { width: 58px; height: 58px; flex: none; background: var(--ink-2); outline: 3px solid var(--lime); outline-offset: -3px; }
+.aug-hero-pic.is-prism { outline-color: var(--red); }
+.aug-hero-pic.is-gold { outline-color: var(--yellow); }
+.aug-hero-pic.is-silver { outline-color: var(--paper); }
+.aug-hero-pic img { width: 100%; height: 100%; object-fit: cover; }
+.aug-hero-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.aug-tier-tag { display: inline-block; align-self: flex-start; padding: 2px 8px; font-size: 11px; font-weight: 900; background: var(--ink-2); color: var(--lime); }
+.aug-tier-tag.is-prism { background: var(--red); color: #fff; }
+.aug-tier-tag.is-gold { background: var(--yellow); color: var(--ink); }
+.aug-tier-tag.is-silver { background: var(--paper); color: var(--ink); }
+.aug-hero-name { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(28px, 7.5vw, 58px); line-height: 1.02; color: var(--paper); text-wrap: balance; }
+.aug-hero-nums { display: flex; align-items: baseline; gap: 12px; }
+.aug-hero-nums strong { font: italic 900 clamp(28px, 8vw, 54px)/0.95 var(--font-num); color: var(--lime); }
+.aug-hero-nums span { font-size: 13.5px; font-weight: 700; color: var(--muted-dark); }
+.aug-hero-nums b { color: var(--yellow); }
+.aug-summary-strip { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; }
+.aug-summary-strip > div { background: var(--ink-2); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+.aug-summary-strip strong { font: italic 900 22px/1 var(--font-num); color: var(--yellow); }
+.aug-summary-strip span { font-size: 11px; font-weight: 700; color: var(--muted-dark); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aug-tip { display: none; margin: 0; font-size: 12.5px; color: var(--muted-dark); line-height: 1.5; }
+
+.aug-right { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+.aug-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; flex: none; }
+.aug-tabs, .aug-sorts { display: flex; flex-wrap: wrap; gap: 5px; }
+.aug-tab, .aug-sort-btn { padding: 5px 10px; background: var(--ink-2); color: var(--paper); font-family: var(--font-display); font-size: 13px; transition: background 0.14s, color 0.14s; }
+.aug-tab.active { background: var(--lime); color: var(--ink); }
+.aug-sort-btn.active { background: var(--yellow); color: var(--ink); }
+.aug-list {
+  display: flex; flex-direction: column; gap: 5px;
+}
+.aug-pager {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding-top: 6px; font-size: 12.5px; font-weight: 700; color: var(--muted-dark);
+}
+.aug-pager b { color: var(--lime); }
+.aug-page-btn {
+  padding: 6px 14px; background: var(--ink-2); color: var(--paper); font-family: var(--font-display); font-size: 14px;
+  transition: background 0.14s, color 0.14s;
+}
+.aug-page-btn:not(:disabled):hover { background: var(--lime); color: var(--ink); }
+.aug-page-btn:disabled { opacity: 0.35; cursor: not-allowed; }
+.aug-row {
+  position: relative; overflow: hidden; flex: none;
+  display: grid; grid-template-columns: 28px 34px 1fr auto 52px 58px; align-items: center; gap: 8px;
+  padding: 7px 10px; text-align: left; background: var(--ink-2); color: var(--paper);
+  transition: background 0.14s, color 0.14s;
+}
+.aug-row:hover { background: #22222f; }
+.aug-row.active { background: var(--lime); color: var(--ink); }
+.aug-bar-bg { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(204, 255, 0, 0.13); pointer-events: none; z-index: 0; }
+.aug-row.active .aug-bar-bg { display: none; }
+.aug-row > *:not(.aug-bar-bg) { position: relative; z-index: 1; }
+.aug-row i { font: 400 15px/1 var(--font-comic); font-style: normal; color: var(--yellow); }
+.aug-row.active i { color: var(--ink); }
+.aug-row img { width: 34px; height: 34px; object-fit: cover; background: var(--ink); }
+.aug-row b { font-family: var(--font-display); font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aug-tier-mini { font-style: normal; padding: 2px 6px; font-size: 10.5px; font-weight: 900; background: var(--ink); color: var(--lime); }
+.aug-tier-mini.is-prism { background: var(--red); color: #fff; }
+.aug-tier-mini.is-gold { background: var(--yellow); color: var(--ink); }
+.aug-tier-mini.is-silver { background: var(--paper); color: var(--ink); }
+.aug-row.active .aug-tier-mini { background: var(--ink); color: var(--lime); }
+.aug-wr { font-size: 12px; font-weight: 800; color: var(--yellow); text-align: right; }
+.aug-row.active .aug-wr { color: var(--ink); }
+.aug-row strong { font: italic 900 18px/1 var(--font-num); text-align: right; color: var(--lime); }
+.aug-row.active strong { color: var(--ink); }
+.aug-empty { padding: 24px; text-align: center; color: var(--muted-dark); font-size: 14px; }
+
+/* ==================== 12: CORE ARSENAL & GOLD (Lime Left + Black Right) ==================== */
+.s-arsenal { background: var(--ink); color: var(--paper); }
+.arm-split { display: flex; flex-direction: column; width: 100%; height: 100%; }
+.arm-left {
+  background: var(--lime); color: var(--ink); padding: 58px 20px 16px;
+  display: flex; flex-direction: column; justify-content: center; gap: 6px;
+}
+.arm-hero-pic { width: 64px; height: 64px; margin-top: 4px; background: var(--ink); }
+.arm-hero-pic img { width: 100%; height: 100%; object-fit: cover; }
+.arm-hero-name { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(32px, 5vw, 68px); line-height: 1.04; color: var(--ink); text-wrap: balance; }
+.arm-hero-nums { display: flex; align-items: baseline; gap: 12px; }
+.arm-hero-nums strong { font: italic 900 clamp(28px, 8vw, 56px)/0.95 var(--font-num); }
+.arm-hero-nums span { font-size: 13.5px; font-weight: 800; }
+.arm-gold-line { margin-top: 4px; font-size: 12.5px; font-weight: 800; color: rgba(8, 8, 11, 0.85); line-height: 1.6; }
+.arm-gold-line b { background: var(--ink); color: var(--lime); padding: 1px 6px; font-weight: 800; }
+
+.arm-right { flex: 1; background: var(--ink); color: var(--paper); padding: 14px 20px 50px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.arm-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.arm-tab { padding: 5px 12px; background: var(--ink-2); color: var(--paper); font-family: var(--font-display); font-size: 14px; }
+.arm-tab.active { background: var(--lime); color: var(--ink); }
+.arm-rows { display: flex; flex-direction: column; }
+.arm-row { display: grid; grid-template-columns: 28px 36px 1fr auto 64px; align-items: center; gap: 10px; padding: 8px 10px; text-align: left; color: var(--paper); border-bottom: 1px solid rgba(245, 241, 230, 0.14); }
+.arm-row.active { background: var(--lime); color: var(--ink); border-bottom-color: transparent; }
+.arm-row i { font: 400 16px/1 var(--font-comic); color: var(--yellow); font-style: normal; }
+.arm-row.active i, .arm-row.active span { color: var(--ink); }
+.arm-row img { width: 36px; height: 36px; object-fit: cover; }
+.arm-row b { font-family: var(--font-display); font-size: 16px; }
+.arm-row span { font-size: 12px; color: var(--muted-dark); }
+.arm-row strong { font: italic 900 20px/1 var(--font-num); text-align: right; }
+
+/* ==================== 13: FULL-SCREEN JINX × VI PARTNER ==================== */
+.s-partner { background: var(--ink); color: var(--paper); }
+.pt-art-row { flex: 60; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+.pt-jinx, .pt-vi { position: relative; overflow: hidden; }
+.pt-jinx img, .pt-vi img { width: 100%; height: 100%; object-fit: cover; object-position: center 18%; }
+
+.flat-bubble { position: absolute; z-index: 4; padding: 6px 14px; font-family: var(--font-display); font-size: 14px; }
+.flat-bubble::after { content: ""; position: absolute; width: 10px; height: 10px; background: inherit; transform: rotate(45deg); }
+.flat-bubble.b-l { top: 64px; left: 16px; background: var(--white); color: var(--ink); }
+.flat-bubble.b-l::after { left: 18px; bottom: -5px; }
+.flat-bubble.b-r { top: 64px; right: 16px; background: var(--lime); color: var(--ink); }
+.flat-bubble.b-r::after { right: 18px; bottom: -5px; }
+
+.pt-bar { flex: 40; background: var(--ink); display: flex; align-items: center; justify-content: center; padding: 14px 20px 48px; }
+.pt-bar-inner { width: 100%; max-width: 780px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+.pt-bar-inner .flat-label { align-self: center; }
+.pt-seal-box { position: relative; min-height: 54px; width: min(460px, 92%); display: grid; place-items: center; }
+.pt-name { font-family: var(--font-display); font-size: clamp(36px, 10vw, 76px); line-height: 1; color: var(--lime); }
+.hazard-tape-btn {
+  position: absolute; inset: 0; z-index: 3; display: grid; place-items: center;
+  background: repeating-linear-gradient(-45deg, var(--yellow) 0 14px, var(--ink) 14px 28px);
+  transition: transform 0.62s var(--ease-out), opacity 0.46s;
+}
+.hazard-tape-btn span { padding: 5px 16px; background: var(--ink); color: var(--lime); font-family: var(--font-display); font-size: 17px; }
+.hazard-tape-btn.torn { transform: translateX(120%) rotate(6deg); opacity: 0; pointer-events: none; }
+.pt-meta { display: flex; gap: 18px; font-size: 14px; font-weight: 800; }
+.pt-meta b { font: italic 900 24px/1 var(--font-num); color: var(--yellow); }
+.pt-note { margin: 0; font-size: 13px; color: var(--muted-dark); }
+.pt-others { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; font-size: 12px; color: var(--muted-dark); }
+.pt-others b { color: var(--lime); }
+
+/* ==================== 14: CARRY VS TILT FULL-SCREEN SPLIT ==================== */
+.s-mates { display: grid; grid-template-rows: 1fr 1fr; background: var(--ink); }
+.mate-half { display: flex; flex-direction: column; overflow: hidden; }
+.mh-art { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.mh-art img { width: 100%; height: 100%; object-fit: cover; object-position: center 20%; }
+.mh-art.is-mono img { filter: grayscale(1) contrast(1.44); }
+.flat-bubble.b-carry { bottom: 12px; left: 16px; background: var(--yellow); color: var(--ink); }
+.flat-bubble.b-carry::after { left: 18px; top: -5px; }
+.flat-bubble.b-oops { bottom: 12px; left: 16px; background: var(--white); color: var(--ink); }
+.flat-bubble.b-oops::after { left: 18px; top: -5px; }
+
+.mh-slab { padding: 14px 20px; display: flex; flex-direction: column; gap: 4px; }
+.mh-slab.is-lime { background: var(--lime); color: var(--ink); }
+.mh-slab.is-red { background: var(--red); color: #fff; padding-bottom: 48px; }
+.mh-big { font: italic 900 clamp(30px, 8vw, 68px)/0.9 var(--font-num); }
+.mh-big span { font-family: var(--font-cn); font-style: normal; font-size: 14px; font-weight: 800; margin-left: 8px; }
+.mh-big.is-white { color: #fff; }
+.mh-slab p { margin: 0; font-size: 12.5px; font-weight: 700; line-height: 1.45; }
+
+/* ==================== 15: POWER GRID & FINALE ==================== */
+.s-finale { display: flex; flex-direction: column; }
+.fin-left { background: var(--ink); color: var(--paper); padding: 56px 20px 16px; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+.fin-grade-row { display: flex; align-items: center; gap: 10px; }
+.fin-code { font: 400 20px/1 var(--font-comic); color: var(--lime); letter-spacing: 0.1em; }
+.fin-arch { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(34px, 9vw, 84px); line-height: 0.96; color: var(--paper); }
+.fin-quote { margin: 0; font-size: 13px; font-weight: 800; color: var(--yellow); }
+.power-open-grid { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.pg-row { display: grid; grid-template-columns: 38px 64px 1fr 30px; align-items: center; gap: 8px; }
+.pg-code { font: 400 17px/1 var(--font-comic); color: var(--lime); }
+.pg-label { font-size: 12px; font-weight: 800; }
+.pg-blocks { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.pg-blocks i { height: 12px; background: #1c1c26; }
+.pg-blocks i.on { background: var(--lime); }
+.pg-row:last-child .pg-blocks i.on { background: var(--red); }
+.pg-val { font: italic 900 18px/1 var(--font-num); text-align: right; color: var(--yellow); }
+.fin-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fin-tags i { font-style: normal; padding: 3px 9px; background: var(--ink-2); color: var(--lime); font-size: 11px; font-weight: 800; }
+
+.fin-right { flex: 1; background: var(--paper); color: var(--ink); padding: 16px 20px 52px; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.fin-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: clamp(38px, 11vw, 96px); line-height: 0.96; color: var(--ink); }
+.fin-title mark { background: var(--lime); color: var(--ink); padding: 0 8px; }
+.fin-kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 10px 0; border-top: 2px solid rgba(8,8,11,0.14); border-bottom: 2px solid rgba(8,8,11,0.14); }
+.fin-kpis strong { display: block; font: italic 900 clamp(20px, 5vw, 34px)/0.95 var(--font-num); }
+.fin-kpis span { font-size: 10.5px; font-weight: 800; color: var(--muted-paper); }
+.fin-actions { display: flex; flex-direction: column; gap: 8px; }
+.fin-sub-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fin-foot { display: none; align-items: center; justify-content: space-between; font-size: 12px; font-weight: 800; color: var(--muted-paper); margin-top: auto; }
+
+/* ==================== MODALS ==================== */
+.sheet-backdrop { position: fixed; inset: 0; z-index: 50; background: rgba(6, 6, 10, 0.94); display: flex; flex-direction: column; justify-content: flex-end; opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+.sheet { background: #0e0e14; color: var(--paper); border-top: 4px solid var(--lime); max-height: 92%; overflow-y: auto; padding: 20px 22px 26px; touch-action: pan-y; }
+.sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.sheet-head h3 { margin: 0; font-family: var(--font-display); font-size: 22px; color: var(--lime); }
+.sheet-close { width: 34px; height: 34px; background: var(--ink-2); color: var(--paper); font-size: 22px; display: grid; place-items: center; }
+.toc-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.toc-item { padding: 9px 11px; text-align: left; background: var(--ink-2); color: var(--paper); }
+.toc-item.current { background: var(--lime); color: var(--ink); }
+.toc-item i { display: block; font: 400 13px/1 var(--font-comic); color: var(--yellow); font-style: normal; }
+.toc-item.current i, .toc-item.current small { color: var(--ink); }
+.toc-item b { display: block; font-family: var(--font-display); font-size: 15px; margin-top: 2px; }
+.toc-item small { font-size: 11px; color: var(--muted-dark); }
+
+.poster-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+.poster-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.poster-tab { padding: 10px 8px; font-family: var(--font-display); font-size: 15px; background: var(--ink-2); color: var(--paper); }
+.poster-tab.active { background: var(--lime); color: var(--ink); }
+.poster-heroes { display: flex; justify-content: center; gap: 8px; }
+.poster-hero-btn { width: 44px; height: 44px; overflow: hidden; opacity: 0.5; }
+.poster-hero-btn.active { opacity: 1; outline: 3px solid var(--lime); }
+.poster-hero-btn img { width: 100%; height: 100%; object-fit: cover; }
+.poster-preview-box { width: 100%; max-width: 248px; aspect-ratio: 9 / 16; margin: 0 auto 12px; overflow: hidden; background: #000; display: grid; place-items: center; }
+.poster-preview-box img { width: 100%; height: 100%; object-fit: cover; }
+.poster-toggle { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--muted-dark); margin-bottom: 10px; }
+.poster-hint { text-align: center; font-size: 11.5px; color: var(--muted-dark); margin: 8px 0 0; }
+
+/* ==================== PC 16:9 FULL-SCREEN FLAT POSTERS (>= 900px) ==================== */
+@media (min-width: 900px) {
+  .mob-only, .mob-ticker, .wl-ribbon-mob { display: none !important; }
+  .arm-hero-row, .arm-hero-txt { display: contents; }
+  .bare-chrome { padding: 18px 36px 0; }
+  .exit-link { font-size: 15px; padding: 6px 12px 6px 8px; }
+  .exit-extra { display: inline; }
+  .chrome-mark, .chrome-count { font-size: 14px; padding: 6px 10px; }
+  .bare-icon { width: 32px; height: 32px; }
+
+  .pad { padding: 76px 76px 46px; }
+
+  /* 00 Cover 16:9 */
+  .cover-right-art { inset: 0 0 0 46%; clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%); }
+  .cover-slash-accent {
+    display: block; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: var(--lime);
+    clip-path: polygon(52.2% 0, 53.0% 0, 46.6% 100%, 45.8% 100%);
+  }
+  .cover-dots { clip-path: polygon(0 0, 52.48% 0, 46% 100%, 0 100%); }
+  .cover-grid { justify-content: center; }
+  .cover-left { max-width: 52%; }
+
+  /* 01 Games 16:9 */
+  .games-hero-trio { width: 52%; height: 70%; clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%); gap: 8px; }
+  .games-lime-slab { height: 36%; clip-path: polygon(0 24%, 100% 0, 100% 100%, 0 100%); }
+
+  /* 02 Hours 16:9 — Bright unobstructed hero on right, copy cleanly to its left */
+  .hours-art-cut { width: 34%; height: 52%; clip-path: polygon(22% 0, 100% 0, 100% 100%, 0 100%); }
+  .hours-art-cut img { filter: contrast(1.08) saturate(1.14) brightness(0.96); object-position: center 16%; }
+  .hours-top { flex-direction: row; align-items: flex-end; justify-content: flex-start; gap: 56px; padding-right: 30%; }
+  .hours-side { max-width: 460px; padding-bottom: 16px; }
+  .flat-12-bars { gap: 10px; }
+  .f12-track { height: 290px; }
+  .f12-val { font-size: 14px; height: 16px; }
+  .f12-mo { font-size: 13px; }
+
+  /* 03 Win/Loss 16:9 — Full Hero Faces Unobstructed + 0px Seamless Ribbon/Diagonal Fit */
+  .wl-win-frame { left: 0; bottom: 0; width: 47%; height: 47%; }
+  .wl-black-half { clip-path: polygon(58% 0, 100% 0, 100% 100%, 38% 100%); }
+  .wl-loss-frame { right: 0; top: 0; width: 49%; height: 46%; }
+  .wl-slash-ribbon { clip-path: polygon(0 54.5%, 100% 38.5%, 100% 45.5%, 0 61.5%); }
+  .wl-slash-ribbon span { transform: rotate(-5.7deg); }
+  .wl-layout { flex-direction: row; align-items: stretch; justify-content: space-between; }
+  .wl-wins { justify-content: flex-start; padding-top: 24px; }
+  .wl-losses { justify-content: flex-end; padding-bottom: 24px; }
+
+  /* 04 Midnight 16:9 */
+  .mid-right-art { inset: 0 0 0 54%; clip-path: polygon(12% 0, 100% 0, 100% 100%, 0 100%); }
+  .mid-layout { justify-content: center; }
+  .mid-left { max-width: 52%; gap: 16px; }
+  .mid-leave-bar { height: 34px; font-size: 13.5px; }
+
+  /* 05 Protagonist 16:9 */
+  .protag-left-art { inset: 0 44% 0 0; clip-path: polygon(0 0, 100% 0, 88% 100%, 0 100%); }
+  .protag-layout { justify-content: center; align-items: flex-end; }
+  .protag-right { width: 44%; gap: 10px; }
+  .ps-btn { padding: 8px 6px; }
+  .ps-btn b { font-size: 14px; }
+
+  /* 06 Pool 16:9 */
+  .pool-layout { flex-direction: row; align-items: center; gap: 64px; }
+  .pool-left { flex: 0.95; gap: 14px; }
+  .ace-splash { display: block; }
+  .pool-right { flex: 1.05; }
+  .fr-row { padding: 12px 14px; grid-template-columns: 36px 46px 1fr auto 74px; gap: 14px; }
+  .fr-row img { width: 46px; height: 46px; }
+  .fr-row b { font-size: 20px; }
+  .fr-row strong { font-size: 26px; }
+
+  /* 07 Peak Damage 16:9 */
+  .peak-top-art { inset: 0 0 42% 0; }
+  .peak-num-row { flex-direction: row; align-items: flex-end; gap: 36px; }
+  .peak-meta { padding-bottom: 12px; }
+  .pk-ico { width: 48px; height: 48px; }
+
+  /* 08 Lightning Split 16:9 — Exact Zig-Zag Seam + Each Hero Framed Cleanly in Its Own 50% Half! */
+  .duel-left-solid { inset: 0; clip-path: polygon(0 0, 52% 0, 48.2% 46%, 51.4% 46%, 47.4% 100%, 0 100%); }
+  .duel-left-solid img { left: 0; width: 52%; object-position: center 14%; }
+  .duel-right-solid { inset: 0; clip-path: polygon(52% 0, 100% 0, 100% 100%, 47.4% 100%, 51.4% 46%, 48.2% 46%); }
+  .duel-right-solid img { right: 0; width: 52%; object-position: center 14%; }
+  .duel-bolt-svg { display: block; position: absolute; top: 0; bottom: 0; left: calc(50% - 66px); width: 132px; height: 100%; z-index: 4; pointer-events: none; }
+  .duel-grid { flex-direction: row; align-items: center; gap: 140px; }
+  .duel-col.is-right { padding-left: 24px; }
+
+  /* 09 Three Monoliths 16:9 — 3 Symmetric Hero Splash Triptych! */
+  .s-tri { grid-template-rows: 1fr; grid-template-columns: repeat(3, 1fr); }
+  .tri-col { padding: 0; justify-content: flex-start; }
+  .tri-art { display: block; height: 42%; flex: none; clip-path: polygon(0 0, 100% 0, 100% 90%, 0 100%); }
+  .tri-body { padding: 28px 36px 48px; gap: 12px; }
+  .tri-col.is-paper .tri-body { padding-top: 28px; }
+  .tri-col.is-black .tri-body { padding-bottom: 48px; }
+  .tri-hero img { width: 44px; height: 44px; }
+  .tri-hero b { font-size: 22px; }
+  .tri-col p { font-size: 14.5px; }
+
+  /* 10 Combat Ledger 16:9 — 3 Symmetric Hero Splash Record Cards! */
+  .ledger-layout { gap: 18px; }
+  .ledger-kda-grid { gap: 14px; }
+  .lk-slab { padding: 22px 26px; }
+  .lk-slab span { font-size: 13px; }
+  .ledger-records { grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .lr-art { display: block; height: 176px; }
+  .lr-body { padding: 16px 20px 18px; gap: 6px; }
+
+  /* 11 Blitz vs Marathon 16:9 */
+  .s-tempo { grid-template-rows: 1fr; grid-template-columns: 1fr 1fr; }
+  .tempo-art { inset: 0 0 46% 0; }
+  .tempo-body { padding: 24px 54px 62px; gap: 10px; }
+  .tempo-desc { font-size: 15.5px; }
+
+  /* 17 Lucky Charm vs Cursed Duo 16:9 — Symmetric Top Hero Splashes + Bottom Slabs! */
+  .s-luck { grid-template-rows: 1fr; grid-template-columns: 1fr 1fr; }
+  .luck-art { flex: 52; }
+  .luck-body { flex: 48; justify-content: center; padding: 22px 52px 54px; gap: 8px; }
+  .luck-half.is-cursed .luck-body { padding-bottom: 54px; }
+  .luck-stat { font-size: 16px; }
+  .luck-quote { font-size: 15px; }
+
+  /* 12 Villain 16:9 */
+  .vil-left-art { inset: 0 48% 0 0; clip-path: polygon(0 0, 100% 0, 90% 100%, 0 100%); }
+  .vil-layout { justify-content: center; align-items: flex-end; }
+  .vil-right { width: 46%; gap: 16px; }
+  .vb { padding: 18px 16px; }
+
+  /* 11 Full Hextech Augment Archive 16:9 */
+  .aug-layout { flex-direction: row; align-items: stretch; gap: 48px; }
+  .aug-left { width: 39%; justify-content: center; gap: 16px; }
+  .aug-hero-pic { width: 88px; height: 88px; }
+  .aug-summary-strip { gap: 10px; }
+  .aug-summary-strip > div { padding: 14px 16px; }
+  .aug-summary-strip strong { font-size: 32px; }
+  .aug-summary-strip span { font-size: 12.5px; }
+  .aug-tip { display: block; }
+  .aug-right { width: 61%; justify-content: center; gap: 12px; }
+  .aug-tab, .aug-sort-btn { padding: 7px 14px; font-size: 15px; }
+  .aug-row { padding: 10px 14px; grid-template-columns: 34px 42px 1fr auto 64px 74px; gap: 12px; }
+  .aug-row img { width: 42px; height: 42px; }
+  .aug-row b { font-size: 18px; }
+  .aug-row strong { font-size: 22px; }
+  .aug-astrolabe { width: min(94vw, 114vh); height: min(94vw, 114vh); }
+  .ao-ring.is-inner .ao-spoke { transform: rotate(var(--deg)) translateY(calc(-27 * min(0.94vw, 1.14vh))); }
+  .ao-ring.is-mid .ao-spoke   { transform: rotate(var(--deg)) translateY(calc(-37.5 * min(0.94vw, 1.14vh))); }
+  .ao-ring.is-outer .ao-spoke { transform: rotate(var(--deg)) translateY(calc(-48 * min(0.94vw, 1.14vh))); }
+  .ao-tile { left: -30px; top: -30px; width: 60px; height: 60px; padding: 3.5px; }
+  .sv-core { padding: 56px 96px; }
+
+  /* 12 Arsenal 16:9 */
+  .arm-split { flex-direction: row; }
+  .arm-left { width: 45%; padding: 84px 56px 72px; gap: 14px; }
+  .arm-hero-pic { width: 120px; height: 120px; }
+  .arm-gold-line { margin-top: auto; font-size: 15px; }
+  .arm-right { width: 55%; padding: 84px 64px 72px; gap: 18px; }
+  .arm-tab { padding: 8px 18px; font-size: 16px; }
+  .arm-row { padding: 14px 16px; grid-template-columns: 36px 48px 1fr auto 84px; gap: 14px; }
+  .arm-row img { width: 48px; height: 48px; }
+  .arm-row b { font-size: 20px; }
+  .arm-row strong { font-size: 26px; }
+
+  /* 13 Partner 16:9 */
+  .pt-art-row { flex: 62; }
+  .flat-bubble { font-size: 20px; padding: 8px 18px; }
+  .flat-bubble.b-l { top: 82px; left: 48px; }
+  .flat-bubble.b-r { top: 82px; right: 48px; }
+  .pt-bar { flex: 38; padding: 20px 64px 56px; }
+  .pt-note { font-size: 15px; }
+
+  /* 14 Mates 16:9 */
+  .s-mates { grid-template-rows: 1fr; grid-template-columns: 1fr 1fr; }
+  .mh-slab { padding: 24px 44px 64px; gap: 8px; }
+  .mh-slab.is-red { padding-bottom: 64px; }
+  .mh-slab p { font-size: 14.5px; }
+
+  /* 15 Finale 16:9 */
+  .s-finale { flex-direction: row; }
+  .fin-left { width: 50%; padding: 82px 58px 72px; gap: 14px; }
+  .power-open-grid { gap: 14px; margin-top: 12px; }
+  .pg-row { grid-template-columns: 44px 80px 1fr 38px; gap: 12px; }
+  .pg-code { font-size: 20px; }
+  .pg-label { font-size: 14.5px; }
+  .pg-blocks i { height: 20px; }
+  .pg-val { font-size: 24px; }
+  .fin-right { width: 50%; padding: 82px 64px 72px; gap: 18px; }
+  .fin-foot { display: flex; }
+
+  /* Modals Desktop */
+  .sheet-backdrop { justify-content: center; align-items: center; }
+  .sheet { width: min(640px, 92vw); max-height: 92vh; padding: 24px 28px; }
+  .toc-grid { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+}
+
+/* Laptop compact height safety (1280x720) */
+@media (min-width: 900px) and (max-height: 780px) {
+  .pad { padding: 62px 56px 54px; }
+  .ace-splash { height: 112px; }
+  .tri-art { height: 38%; }
+  .tri-body { padding: 18px 26px 36px; gap: 8px; }
+  .tri-col.is-paper .tri-body { padding-top: 18px; }
+  .tri-col.is-black .tri-body { padding-bottom: 36px; }
+  .lk-slab { padding: 14px 18px; }
+  .lk-slab strong { font-size: 74px; }
+  .lr-art { height: 124px; }
+  .lr-body { padding: 12px 14px; }
+  .lr-big strong { font-size: 46px; }
+  .tempo-clock { font-size: 132px; }
+  .tempo-body { padding: 18px 42px 46px; }
+  .luck-art { flex: 46; }
+  .luck-body { flex: 54; padding: 14px 36px 40px; gap: 5px; }
+  .luck-half.is-cursed .luck-body { padding-bottom: 40px; }
+  .luck-rate { font-size: 82px; }
+  .luck-name { font-size: 40px; }
+  .cover-year { font-size: 120px; }
+  .cover-cn { font-size: 112px; }
+  .mono-giant { font-size: 196px; }
+  .f12-track { height: 204px; }
+  .wl-big strong { font-size: 170px; }
+  .mid-giant-time { font-size: 164px; }
+  .protag-name { font-size: 86px; }
+  .pool-giant strong { font-size: 156px; }
+  .fr-row { padding: 8px 12px; }
+  .peak-num-row strong { font-size: 142px; }
+  .duel-huge { font-size: 168px; }
+  .tri-num { font-size: 78px; }
+  .vil-name { font-size: 86px; }
+  .aug-left { gap: 10px; }
+  .aug-hero-pic { width: 68px; height: 68px; }
+  .aug-row { padding: 7px 10px; }
+  .arm-left, .arm-right { padding: 64px 44px 56px; }
+  .arm-hero-pic { width: 88px; height: 88px; }
+  .arm-row { padding: 9px 12px; }
+  .fin-left, .fin-right { padding: 64px 44px 56px; }
+  .fin-title { font-size: 72px; }
+  .mh-slab { padding: 16px 34px 54px; }
+  .mh-slab.is-red { padding-bottom: 54px; }
+}
+
+/* ==================== MOBILE 9:19.5 FULL-BLEED COMIC POSTER SYSTEM (< 900px) ==================== */
+@media (max-width: 899px) {
+  /* Slim top chrome + editorial marquee chapter strip */
+  .bare-chrome {
+    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 0;
+  }
+  .exit-link { font-size: 13px; padding: 4px 8px 4px 5px; }
+  .chrome-mark { font-size: 11.5px; padding: 4px 7px; }
+  .chrome-count { font-size: 11.5px; padding: 4px 8px; }
+  .bare-icon { width: 26px; height: 26px; }
+
+  .mob-ticker {
+    position: fixed;
+    top: calc(env(safe-area-inset-top, 0px) + 42px);
+    left: 0; right: 0; height: 22px; z-index: 28;
+    background: var(--ink); color: var(--lime);
+    border-top: 1.5px solid rgba(204, 255, 0, 0.35);
+    border-bottom: 1.5px solid rgba(204, 255, 0, 0.35);
+    overflow: hidden; display: flex; align-items: center;
+    pointer-events: none; transition: opacity 0.25s, transform 0.25s;
+  }
+  body[data-chrome="light"] .mob-ticker {
+    background: var(--ink); color: var(--lime);
+  }
+  .mob-ticker.is-hidden { opacity: 0; transform: translateY(-100%); }
+  .mob-ticker-track {
+    display: inline-block; white-space: nowrap; padding-left: 14px;
+    font: 800 11px/1 var(--font-cn); letter-spacing: 0.1em;
+    animation: mobTickerScroll 24s linear infinite;
+  }
+  @keyframes mobTickerScroll {
+    0%   { transform: translate3d(0, 0, 0); }
+    100% { transform: translate3d(-50%, 0, 0); }
+  }
+
+  .pad { padding: calc(env(safe-area-inset-top, 0px) + 74px) 18px 26px; }
+
+  /* 00 Cover Mobile: Bold Full-Bleed Top Hero + Diagonal Acid-Lime Slash + Giant Stacked Type */
+  .s-cover .pad { padding-top: 56px; padding-bottom: 24px; }
+  .cover-right-art { inset: 0 0 43% 0; clip-path: polygon(0 0, 100% 0, 100% 89%, 0 100%); }
+  .cover-slash-accent {
+    display: block; position: absolute; inset: 0; z-index: 3; pointer-events: none;
+    background: var(--lime);
+    clip-path: polygon(0 56.2%, 100% 49.8%, 100% 51.0%, 0 57.4%);
+  }
+  .cover-year { font-size: clamp(76px, 23vw, 108px); line-height: 0.8; }
+  .cover-cn { font-size: clamp(64px, 19vw, 88px); line-height: 0.9; margin-top: 4px; }
+  .cover-sub { font-size: 14px; margin-top: 8px; }
+  .cover-who { margin-top: 8px; gap: 8px; }
+  .cover-who b { font-size: 21px; }
+  .cover-btns { margin-top: 14px; display: grid; grid-template-columns: 1fr; gap: 8px; }
+  .cover-btns .flat-btn { width: 100%; padding: 13px 20px; font-size: 17px; }
+  .cover-btns .flat-btn.is-dark-alt { padding: 10px 18px; font-size: 15px; }
+  .scroll-cue { margin-top: 10px; font-size: 12px; text-align: center; }
+
+  /* 01 Games Mobile: Edge-to-Edge Win/Loss Hero Mosaic Wall + Colossal Full-Width Giant Number! */
+  .games-hero-trio { display: none; }
+  .mob-match-wall {
+    position: absolute; top: calc(env(safe-area-inset-top, 0px) + 64px); left: 0; right: 0; height: 34%;
+    z-index: 1; overflow: hidden; background: var(--ink);
+    display: grid; grid-template-columns: repeat(11, 1fr); grid-auto-rows: 1fr; gap: 2px; padding: 2px;
+    border-bottom: 4px solid var(--ink);
+  }
+  .mmw-tile { position: relative; overflow: hidden; background: #14141c; display: block; }
+  .mmw-tile img { width: 100%; height: 100%; object-fit: cover; }
+  .mmw-tile.is-win img { filter: contrast(1.1) saturate(1.18); opacity: 1; }
+  .mmw-tile.is-loss img { filter: grayscale(1) brightness(0.36) contrast(1.15); opacity: 0.72; }
+  .games-lime-slab { height: 48%; clip-path: polygon(0 12%, 100% 0, 100% 100%, 0 100%); }
+  .s-games .pad { padding-top: calc(env(safe-area-inset-top, 0px) + 74px); justify-content: flex-end; gap: 14px; }
+  .s-games .flat-label { position: relative; z-index: 6; margin-top: auto; }
+  .games-hero { margin: 0; align-items: baseline; justify-content: flex-start; gap: 10px; }
+  .s-games .mono-giant { font-size: clamp(120px, 34vw, 158px); line-height: 0.78; }
+  .s-games .mono-unit { font-size: clamp(46px, 13vw, 62px); }
+  .games-foot { padding-bottom: 8px; }
+  .s-games .mega-copy.is-ink { font-size: 15px; line-height: 1.6; }
+
+  /* 02 Hours Mobile: Colossal Top Hours + Tall Vivid 12-Month Bars */
+  .hours-art-cut { width: 58%; height: 34%; top: 58px; opacity: 0.85; }
+  .hours-layout { justify-content: space-between; gap: 12px; }
+  .hours-num-wrap { gap: 10px; }
+  .s-hours .mono-giant { font-size: clamp(106px, 30vw, 144px); line-height: 0.8; }
+  .s-hours .mono-unit { font-size: clamp(36px, 10vw, 48px); }
+  .s-hours .mega-copy { font-size: 14.5px; }
+  .month-readout { font-size: 12.5px; padding: 6px 10px; background: var(--ink-2); border-left: 3px solid var(--lime); }
+  .flat-12-bars { gap: 4px; }
+  .f12-track { height: 224px; }
+  .f12-val { font-size: 10.5px; }
+  .f12-mo { font-size: 10px; }
+
+  /* 03 Win/Loss Mobile: Full-Bleed Top Lime vs Bottom Ink + ZERO-CLIP Diagonal Crimson Ribbon! */
+  .wl-win-art { clip-path: polygon(0 0, 100% 0, 100% 45%, 0 50%); }
+  .wl-win-frame { left: 0; top: 0; bottom: auto; width: 100%; height: 52%; }
+  .wl-win-frame img { opacity: 0.24; object-position: center 14%; }
+  .wl-black-half { clip-path: polygon(0 55%, 100% 50%, 100% 100%, 0 100%); }
+  .wl-loss-art { clip-path: polygon(0 55%, 100% 50%, 100% 100%, 0 100%); }
+  .wl-loss-frame { top: auto; bottom: 0; height: 50%; }
+  .wl-loss-frame img { opacity: 0.34; }
+  .wl-slash-ribbon {
+    clip-path: polygon(0 49%, 100% 44%, 100% 51%, 0 56%);
+  }
+  .wl-slash-ribbon .wl-ribbon-full { display: none !important; }
+  .wl-slash-ribbon .wl-ribbon-mob {
+    display: block !important; white-space: nowrap;
+    transform: rotate(-6.2deg);
+    font: 400 clamp(14px, 4vw, 17px)/1 var(--font-comic);
+    letter-spacing: 0.05em;
+  }
+  .wl-layout { justify-content: space-between; padding-top: calc(env(safe-area-inset-top, 0px) + 84px); padding-bottom: 34px; }
+  .wl-wins { align-items: center; text-align: center; margin-top: 20px; }
+  .wl-wins .flat-label { align-self: center; }
+  .wl-losses { align-self: stretch; align-items: center; text-align: center; margin-bottom: 8px; }
+  .wl-big strong { font-size: clamp(114px, 32vw, 148px); line-height: 0.78; }
+  .wl-big b { font-size: clamp(44px, 12vw, 56px); }
+  .wl-note { font-size: 14px; max-width: 330px; margin-top: 6px; }
+
+  /* 04 Midnight Mobile: Real 24-Hour Comic Radar Clock Dial Centerpiece! */
+  .mid-right-art { inset: 0 0 68% 0; opacity: 0.38; mask-image: linear-gradient(180deg, black 0%, transparent 100%); -webkit-mask-image: linear-gradient(180deg, black 0%, transparent 100%); clip-path: none; }
+  .mid-layout { justify-content: space-between; }
+  .mid-left { flex: 1; justify-content: space-between; gap: 10px; }
+  .mid-giant-time { display: none; }
+  .mob-clock-wrap {
+    position: relative; width: min(74vw, 286px); aspect-ratio: 1;
+    margin: 4px auto; display: grid; place-items: center;
+  }
+  .mob-clock-svg { width: 100%; height: 100%; display: block; }
+  .mob-clock-center {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; pointer-events: none;
+  }
+  .mob-clock-center b {
+    font: italic 900 clamp(50px, 14.5vw, 66px)/0.88 var(--font-num);
+    color: var(--lime); letter-spacing: -0.03em;
+  }
+  .mob-clock-center span {
+    margin-top: 6px; padding: 2px 8px; background: var(--red); color: #fff;
+    font-size: 11px; font-weight: 900; max-width: 132px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .s-midnight .mega-copy { font-size: 14px; line-height: 1.55; }
+  .mid-leave-bar { height: 32px; font-size: 12.5px; }
+
+  /* 05 Protagonist Mobile: Full-Bleed Top Hero Splash + Colossal Name + Thumb Dock */
+  .protag-left-art { inset: 0 0 44% 0; clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%); }
+  .protag-right { gap: 6px; }
+  .protag-name { font-size: clamp(54px, 15.5vw, 72px); }
+  .protag-big-stat strong { font-size: clamp(38px, 10.5vw, 48px); }
+  .protag-strip { gap: 5px; margin-top: 8px; }
+  .ps-btn { padding: 4px 3px; }
+  .ps-btn b { font-size: 11.5px; }
+
+  /* 06 Pool Mobile: Colossal Unlock Counter + Compact ACE Art Strip + Spacious Top-7 */
+  .pool-layout { gap: 10px; }
+  .pool-giant strong { font-size: clamp(86px, 24vw, 114px); line-height: 0.78; }
+  .pool-giant span { font-size: clamp(28px, 8vw, 38px); }
+  .s-pool .mega-copy { font-size: 14px; }
+  .ace-flat { margin-top: 4px; flex-direction: row; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(8, 8, 11, 0.06); }
+  .ace-splash { display: block; width: 92px; height: 58px; flex: none; clip-path: polygon(0 0, 100% 0, 90% 100%, 0 100%); }
+  .ace-flat-row img { display: none; }
+  .ace-flat-row b { font-size: 18px; }
+  .fr-row { padding: 7px 8px; grid-template-columns: 26px 34px 1fr auto 56px; }
+  .fr-row b { font-size: 16px; }
+  .fr-row strong { font-size: 20px; }
+
+  /* 07 Peak Damage Mobile: Bold Full-Color Top Splash + Colossal Damage Slam */
+  .peak-top-art { inset: 0 0 46% 0; }
+  .peak-num-row strong { font-size: clamp(72px, 21vw, 96px); line-height: 0.8; }
+  .peak-meta b { font-size: 22px; }
+  .peak-loadout { gap: 6px; margin-top: 4px; }
+  .pk-ico { width: 40px; height: 40px; }
+
+  /* 08 Lightning Duel Mobile: 50/50 Crimson vs Lime + Horizontal Zig-Zag Lightning Bolt! */
+  .mob-duel-bolt {
+    display: block; position: absolute; left: 0; right: 0; top: calc(50% - 22px);
+    width: 100%; height: 44px; z-index: 4; pointer-events: none;
+  }
+  .duel-grid { gap: 20px; }
+  .duel-huge { font-size: clamp(92px, 26vw, 118px); line-height: 0.8; }
+  .duel-tag { font-size: clamp(30px, 8.5vw, 40px); }
+  .duel-copy { font-size: 13.5px; }
+
+  /* 09 Three Extremes Mobile: 3 Angled Hero-Art-Backed Comic Strips! */
+  .tri-col { position: relative; }
+  .tri-art {
+    display: block; position: absolute; top: 0; right: 0; bottom: 0; width: 44%;
+    z-index: 0; clip-path: polygon(18% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .tri-art img { opacity: 0.92; object-position: center 16%; }
+  .tri-body { position: relative; z-index: 2; padding: 14px 18px; max-width: 64%; }
+  .tri-col.is-paper .tri-body { padding-top: calc(env(safe-area-inset-top, 0px) + 72px); }
+  .tri-col.is-black .tri-body { padding-bottom: 24px; }
+  .tri-num { font-size: clamp(44px, 13vw, 60px); }
+  .tri-hero img { display: none; }
+  .tri-hero b { font-size: 17px; }
+  .tri-col p { font-size: 12px; line-height: 1.45; }
+
+  /* 10 Combat Ledger Mobile: Bigger K/D/A Slabs + Angled Hero Portrait on Each Record Card! */
+  .ledger-layout { justify-content: center; gap: 12px; }
+  .lk-slab { padding: 12px 10px; }
+  .lk-slab strong { font-size: clamp(36px, 10.5vw, 48px); }
+  .lr-card { position: relative; flex-direction: row-reverse; align-items: stretch; min-height: 112px; }
+  .lr-art {
+    display: block; width: 38%; height: auto; flex: none;
+    clip-path: polygon(16% 0, 100% 0, 100% 100%, 0 100%);
+  }
+  .lr-body { flex: 1; justify-content: center; padding: 12px 14px; gap: 4px; }
+  .lr-big strong { font-size: clamp(34px, 9.5vw, 46px); }
+
+  /* 11 Tempo Mobile: Clean 50/50 Vertical Split */
+  .tempo-half.is-blitz .tempo-art { top: 64px; inset: 64px 0 42% 0; }
+  .tempo-art { inset: 0 0 44% 0; }
+  .tempo-clock { font-size: clamp(66px, 19vw, 86px); line-height: 0.8; }
+  .tempo-body { padding: 14px 18px 20px; }
+
+  /* 12 Villain Mobile: ZERO Header Overlap on Wanted Marks! */
+  .vil-left-art { inset: 0 0 50% 0; }
+  .vil-marks {
+    top: calc(env(safe-area-inset-top, 0px) + 74px);
+    left: 10px; right: 10px; bottom: 10px;
+    width: calc(100% - 20px); height: calc(100% - env(safe-area-inset-top, 0px) - 84px);
+  }
+  .vil-name { font-size: clamp(50px, 14.5vw, 66px); }
+  .vb strong { font-size: clamp(28px, 8vw, 38px); }
+
+  /* 13 Hextech Augments Mobile: Astrolabe Fits 100% Inside 390px Width (ZERO Edge Clipping!) */
+  .aug-astrolabe { width: min(88vw, 356px); height: min(88vw, 356px); }
+  .ao-ring.is-inner .ao-spoke { transform: rotate(var(--deg)) translateY(calc(-24 * min(0.88vw, 3.56px))); }
+  .ao-ring.is-mid .ao-spoke   { transform: rotate(var(--deg)) translateY(calc(-34.5 * min(0.88vw, 3.56px))); }
+  .ao-ring.is-outer .ao-spoke { transform: rotate(var(--deg)) translateY(calc(-44.5 * min(0.88vw, 3.56px))); }
+  .ao-tile { left: -18px; top: -18px; width: 36px; height: 36px; padding: 2px; }
+  .sv-core { padding: 26px 20px; }
+  .sv-title { font-size: clamp(28px, 8.2vw, 38px); }
+  .aug-layout { gap: 10px; }
+  .aug-hero-pic { width: 52px; height: 52px; }
+  .aug-hero-name { font-size: clamp(24px, 6.8vw, 32px); }
+  .aug-hero-nums strong { font-size: 28px; }
+  .aug-row { padding: 6px 8px; grid-template-columns: 24px 32px 1fr auto 48px 52px; gap: 6px; }
+  .aug-row img { width: 32px; height: 32px; }
+  .aug-row b { font-size: 14px; }
+  .aug-row strong { font-size: 16px; }
+
+  /* 14 Arsenal Mobile: Dynamic Repeating Core-Item Wallpaper Wall + Giant Gold Punchline! */
+  .arm-left {
+    position: relative; overflow: hidden;
+    padding: calc(env(safe-area-inset-top, 0px) + 74px) 18px 16px;
+    gap: 8px;
+  }
+  .mob-item-wall {
+    position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px;
+    opacity: 0.24; filter: grayscale(0.45) contrast(1.25); mix-blend-mode: multiply;
+    mask-image: linear-gradient(180deg, black 0%, black 55%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, black 0%, black 55%, transparent 100%);
+  }
+  .mob-item-wall img { width: 100%; aspect-ratio: 1; object-fit: cover; }
+  .arm-left > *:not(.mob-item-wall) { position: relative; z-index: 2; }
+  .arm-hero-row { display: flex; align-items: center; gap: 14px; margin-top: 2px; }
+  .arm-hero-pic { width: 76px; height: 76px; margin-top: 0; flex: none; outline: 3px solid var(--ink); }
+  .arm-hero-txt { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .arm-hero-name { font-size: clamp(28px, 8vw, 38px); line-height: 1; }
+  .arm-hero-nums strong { font-size: clamp(32px, 9vw, 44px); }
+  .arm-gold-line { font-size: 13px; padding: 6px 10px; background: rgba(8, 8, 11, 0.08); }
+  .arm-right { padding: 14px 18px 26px; gap: 10px; }
+  .arm-row { padding: 8px 10px; }
+
+  /* 15 Partner Mobile: Bubbles Comfortably Below Top Bar + Ticker */
+  .pt-art-row { flex: 56; }
+  .flat-bubble.b-l { top: calc(env(safe-area-inset-top, 0px) + 78px); left: 12px; font-size: 14px; padding: 6px 12px; }
+  .flat-bubble.b-r { top: calc(env(safe-area-inset-top, 0px) + 78px); right: 12px; font-size: 14px; padding: 6px 12px; }
+  .pt-bar { flex: 44; padding: 14px 18px 28px; }
+  .pt-name { font-size: clamp(34px, 10vw, 46px); }
+
+  /* 16 Mates & 17 Luck Mobile: Clear Top Chrome + Bigger Punchy Numbers */
+  .s-mates .is-carry .mh-art { padding-top: calc(env(safe-area-inset-top, 0px) + 64px); background: var(--ink); }
+  .mh-slab { padding: 12px 18px; }
+  .mh-slab.is-red { padding-bottom: 24px; }
+  .mh-big { font-size: clamp(32px, 9vw, 44px); }
+  .s-luck .is-lucky .luck-art { padding-top: calc(env(safe-area-inset-top, 0px) + 64px); background: var(--ink); }
+  .luck-body { padding: 10px 18px 16px; }
+  .luck-half.is-cursed .luck-body { padding-bottom: 24px; }
+  .luck-rate { font-size: clamp(42px, 12vw, 56px); }
+  .luck-name { font-size: clamp(24px, 7vw, 32px); }
+
+  /* 18 Finale Mobile: Tighter Rhythm Inside 844px */
+  .fin-left { padding: calc(env(safe-area-inset-top, 0px) + 72px) 18px 14px; gap: 6px; }
+  .fin-arch { font-size: clamp(32px, 9.5vw, 44px); }
+  .pg-blocks i { height: 11px; }
+  .fin-right { padding: 14px 18px 24px; gap: 10px; }
+  .fin-title { font-size: clamp(36px, 11vw, 48px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck, .anim, .anim-slam, .cover-slash-accent, .games-lime-slab, .wl-black-half, .wl-win-frame,
+  .cover-right-art img, .mid-right-art img, .hours-art-cut img, .mid-leave-bar,
+  .protag-left-art img, .ps-btn, .fr-row, .vil-left-art img, .vil-marks, .vb, .gt-strip, .f12-bar, .wl-slash-ribbon,
+  .peak-top-art img, .peak-seam-bar, .pk-ico, .duel-left-solid, .duel-right-solid, .duel-bolt-svg, .s-tri .tri-col,
+  .pt-jinx, .pt-vi, .pt-bar, .pt-jinx .flat-bubble, .pt-vi .flat-bubble,
+  .aug-left, .aug-toolbar, .aug-row, .aug-bar-bg, .arm-left, .arm-tabs, .arm-row,
+  .s-mates .mate-half, .s-mates .flat-bubble, .s-finale .fin-left, .s-finale .fin-right, .fin-kpis > div,
+  .lk-slab, .lr-card, .lr-art img, .ace-splash img, .tri-art img, .tempo-half, .tempo-art img, .tempo-clock, .luck-half, .luck-art img, .luck-rate, .s-luck .flat-bubble,
+  .pg-blocks i.on, .cover-launch-btn em, .lb-cta, .ao-reticle, .ao-ring, .ao-tile { transition: none !important; animation: none !important; transform: none !important; opacity: 1 !important; }
+  .page-wipe, .launch-burst { display: none !important; }
+}

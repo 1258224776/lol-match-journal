@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>海斗 2026 年度报告 · 手机竖屏实机预览 (390×844)</title>
+<style>
+  :root {
+    --bg: #0c0c12;
+    --panel: #161620;
+    --lime: #ccff00;
+    --red: #ff2a5f;
+    --paper: #f5f1e6;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: radial-gradient(circle at 50% 0%, #1b1b28 0%, #09090e 70%);
+    color: var(--paper);
+    font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .toolbar {
+    position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 8px; padding: 6px 12px;
+    background: rgba(14, 14, 20, 0.94); border: 1.5px solid rgba(204, 255, 0, 0.35);
+    z-index: 20; white-space: nowrap;
+  }
+  .badge {
+    padding: 3px 8px; background: var(--lime); color: #08080b;
+    font-weight: 900; font-size: 12px; letter-spacing: 0.06em;
+  }
+  .toolbar span.hint { font-size: 12px; color: rgba(245, 241, 230, 0.72); margin: 0 4px; }
+  .sz-btn {
+    border: 0; background: #232332; color: var(--paper); padding: 4px 10px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .sz-btn.active { background: var(--lime); color: #08080b; }
+  .sz-btn:hover:not(.active) { background: #333348; }
+  .pc-link {
+    text-decoration: none; color: var(--lime); font-size: 12px; font-weight: 800;
+    margin-left: 6px; padding: 4px 8px; border: 1px solid rgba(204,255,0,0.4);
+  }
+  .phone-wrap {
+    margin-top: 38px;
+    padding: 12px;
+    border-radius: 40px;
+    background: #14141d;
+    border: 2px solid #2e2e40;
+    box-shadow: 0 28px 80px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(204, 255, 0, 0.14);
+    transform-origin: center center;
+  }
+  .phone-screen {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    border-radius: 28px;
+    overflow: hidden;
+    background: #08080b;
+  }
+  .phone-screen iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: #08080b;
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <span class="badge">MOBILE 竖屏预览</span>
+    <button class="sz-btn active" data-w="390" data-h="844">iPhone 15 (390×844)</button>
+    <button class="sz-btn" data-w="375" data-h="667">小屏 SE (375×667)</button>
+    <button class="sz-btn" data-w="430" data-h="932">Pro Max (430×932)</button>
+    <span class="hint">· 直接在手机框内滚轮或点击体验</span>
+    <a class="pc-link" href="haidou-2026-cinema.html">切回 PC 横屏 ↗</a>
+  </div>
+  <div class="phone-wrap" id="phone-wrap">
+    <div class="phone-screen" id="phone-screen">
+      <iframe id="mobile-frame" src="haidou-2026-cinema.html" title="2026 年度报告手机竖屏"></iframe>
+    </div>
+  </div>
+<script>
+  const wrap = document.getElementById('phone-wrap');
+  const scr = document.getElementById('phone-screen');
+  let curW = 390, curH = 844;
+  function fit() {
+    const availH = window.innerHeight - 84;
+    const availW = window.innerWidth - 40;
+    const scale = Math.min(1, availH / (curH + 28), availW / (curW + 28));
+    wrap.style.transform = 'scale(' + scale.toFixed(4) + ')';
+  }
+  document.querySelectorAll('.sz-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.sz-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      curW = Number(btn.dataset.w);
+      curH = Number(btn.dataset.h);
+      scr.style.width = curW + 'px';
+      scr.style.height = curH + 'px';
+      fit();
+    });
+  });
+  window.addEventListener('resize', fit);
+  fit();
+</script>
+</body>
+</html>

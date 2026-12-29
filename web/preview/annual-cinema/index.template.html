@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#08080b">
+<meta name="description" content="《再来一局！》海斗数据 2026 纯平无框全屏美漫年度报告：19 幕高反差平涂色块与超大字视觉海报。">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="再来一局！ · 海斗 2026 年度报告">
+<meta property="og:description" content="19 幕无框纯平美漫视觉年报，回顾你 2026 年在海克斯大乱斗的高光、宿敌、拍档与专属能力档案。">
+%%OG_IMAGE%%%%PRELOAD%%<title>再来一局！ · 海斗 2026 年度报告</title>
+<link rel="icon" href="%%FAVICON%%">
+%%STYLE_TAG%%
+</head>
+<body data-chrome="dark">
+<main class="comic-reader">
+  <div class="stage" id="stage">
+    <div class="preloader" id="preloader" aria-hidden="true">
+      <div class="loader-num" id="loader-pct">0%</div>
+      <div class="loader-tag">HAIDOU 2026 · ISSUE #26</div>
+    </div>
+
+    <!-- Pure Borderless Typography Chrome (ZERO pills, ZERO blur, ZERO boxes) -->
+    <header class="bare-chrome">
+      <div class="chrome-left">
+        <a class="exit-link" id="exit-btn" href="/" aria-label="中途退出年度报告，返回海斗数据主页" title="中途退出，返回主站">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+          <span>退出<em class="exit-extra">年报</em></span>
+        </a>
+        <span class="chrome-mark">H× #26</span>
+      </div>
+      <div class="chrome-right">
+        <span class="chrome-count" id="page-folio">01 / 19</span>
+        <button class="bare-icon" id="sound-btn" aria-label="开启或关闭音效" aria-pressed="false" title="音效">
+          <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </button>
+        <button class="bare-icon" id="toc-btn" aria-label="打开全部章节目录" title="目录">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Mobile-only slim comic marquee chapter ticker (hidden on PC >= 900px) -->
+    <div class="mob-ticker is-hidden" id="mob-ticker" aria-hidden="true">
+      <div class="mob-ticker-track" id="mob-ticker-track"></div>
+    </div>
+
+    <div class="deck is-locked" id="deck" role="region" aria-label="海斗 2026 美漫年度报告"></div>
+
+    <!-- Comic Issue Opening Launch Sequence (closes smoothly, waits for user click to tear open!) -->
+    <div class="launch-burst" id="launch-burst" role="button" tabindex="0" aria-label="点击揭开你的 2026 年度报告">
+      <div class="lb-half lb-top"></div>
+      <div class="lb-half lb-bot"></div>
+      <div class="lb-stamp">
+        <em>ISSUE #26 · 2026 年度特刊</em>
+        <b>再来一局!</b>
+        <span class="lb-cta">点击任意处 · 揭开你的 2026 →</span>
+      </div>
+    </div>
+
+    <!-- Comic Diagonal Speed-Wipe Transition Curtain (non-blocking pointer-events: none) -->
+    <div class="page-wipe" id="page-wipe" aria-hidden="true"><i></i><i></i></div>
+
+    <!-- Pure Scroll Mode: Flush Edge Progress Line Only (NO Prev/Next Buttons) -->
+    <div class="edge-progress" aria-hidden="true"><i id="edge-progress-fill"></i></div>
+
+    <!-- Data Usage & Authorization Consent Modal (triggered on first scroll / enter) -->
+    <div class="sheet-backdrop" id="consent-sheet">
+      <div class="sheet consent-sheet-box" role="dialog" aria-modal="true" aria-label="年度报告数据使用确认">
+        <div class="sheet-head"><h3>2026 年度报告数据使用确认</h3><button class="sheet-close" data-close-sheet aria-label="关闭">×</button></div>
+        <div class="consent-body">
+          <p><strong>1. 数据来源</strong>：本年度报告仅基于你本人主动上传并同步至海斗数据的 <b>2026 年海克斯大乱斗</b>对局记录进行聚合统计，不会读取或收集游戏客户端之外的任何本地文件与隐私信息。</p>
+          <p><strong>2. 展示内容与范围</strong>：报告仅在你当前登录账号的浏览器内生成展示，涵盖年度场次、活跃时段、英雄偏好、高光/尽力局、常同队昵称及纪念海报。你可随时点击左上角「退出年报」返回主页，或在海报页取消勾选「印上我的游戏昵称」。</p>
+          <p><strong>3. 数据更新说明</strong>：年度报告随你已同步的 2026 年对局实时生成；若后续补传了新对局，重新打开年报将自动按最新数据更新。</p>
+        </div>
+        <div class="consent-modal-check" id="consent-box">
+          <label class="consent-label">
+            <input type="checkbox" id="consent-check">
+            <span>我已阅读并确认上述数据说明，同意海斗数据生成本次 2026 年度报告</span>
+          </label>
+          <span class="consent-warn" id="consent-warn" role="alert"></span>
+        </div>
+        <div class="consent-modal-actions">
+          <button class="flat-btn is-lime" id="consent-modal-agree" data-agree-consent style="width:100%">同意授权并开启年度报告 →</button>
+          <a class="flat-btn is-dark-alt" href="/" style="width:100%">暂不查看，返回主页</a>
+        </div>
+      </div>
+    </div>
+
+    <div class="sheet-backdrop" id="toc-sheet">
+      <div class="sheet" role="dialog" aria-label="目录">
+        <div class="sheet-head"><h3>2026 年度特刊 · 全部 19 幕</h3><button class="sheet-close" data-close-sheet aria-label="关闭">×</button></div>
+        <div class="toc-grid" id="toc-grid"></div>
+      </div>
+    </div>
+
+    <div class="sheet-backdrop" id="poster-sheet">
+      <div class="sheet poster-sheet-box" role="dialog" aria-label="印制高清海报">
+        <div class="sheet-head"><h3>2026 无框平涂高清海报</h3><button class="sheet-close" data-close-sheet aria-label="关闭">×</button></div>
+        <div class="poster-controls">
+          <div class="poster-tabs" role="tablist" aria-label="海报版式">
+            <button type="button" class="poster-tab active" data-poster-tpl="issue">刊头战绩版</button>
+            <button type="button" class="poster-tab" data-poster-tpl="card">五维档案版</button>
+          </div>
+          <div class="poster-heroes" id="poster-heroes" aria-label="切换封面主角"></div>
+        </div>
+        <div class="poster-preview-box" id="poster-preview"></div>
+        <label class="poster-toggle"><input type="checkbox" id="poster-name-toggle" checked> 印上我的游戏昵称</label>
+        <button class="flat-btn is-lime" id="poster-save" style="width:100%" disabled>保存高清纪念海报（1080 × 1920）</button>
+        <p class="poster-hint">PNG 无损原图 · 手机端长按图片即可直接保存发群</p>
+      </div>
+    </div>
+  </div>
+</main>
+%%SCRIPT_TAG%%
+</body>
+</html>

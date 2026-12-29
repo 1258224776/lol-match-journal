@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"os"
 	"sort"
 
 	"github.com/jackc/pgx/v5"
@@ -54,8 +55,30 @@ func freshParticipantRows(u MatchUpload) ([][]any, [][]any, []byte, bool, error)
 		// Store full lossless JSON once in match_payload_archive; keep hot
 		// match_participants free of TOAST chunks.
 		participants = append(participants, []any{u.GameID(), p.PUUID, u.StartedAt, p.ChampionID, p.Win, p.Kills, p.Deaths, p.Assists, p.Damage, p.DamageTaken, p.Gold, p.Healing, fingerprint, u.PlatformID, u.Patch, u.QueueID, p.Items, nil, valid, p.DetailVersion, metrics.Participation, metrics.Healing, metrics.Shielding, metrics.Control, team, name, tag})
-		for _, a := range p.Augments {
-			augments = append(augments, []any{u.GameID(), p.PUUID, a.Slot, p.ChampionID, a.ID, p.Win, u.PlatformID, u.Patch, u.QueueID})
+		if compactStorage {
+			var slots []*int32
+			if p.Augments != nil {
+				slots = make([]*int32, 0, 8)
+			}
+			for _, choice := range p.Augments {
+				if choice.Slot < 1 || choice.Slot > 8 || choice.ID < 1 || choice.ID > 2147483647 {
+					return nil, nil, nil, false, ErrInvalid
+				}
+				for len(slots) < choice.Slot {
+					slots = append(slots, nil)
+				}
+				if slots[choice.Slot-1] != nil {
+					return nil, nil, nil, false, ErrConflict
+				}
+				id := int32(choice.ID)
+				slots[choice.Slot-1] = &id
+			}
+			last := len(participants) - 1
+			participants[last] = append(participants[last], slots)
+		} else {
+			for _, a := range p.Augments {
+				augments = append(augments, []any{u.GameID(), p.PUUID, a.Slot, p.ChampionID, a.ID, p.Win, u.PlatformID, u.Patch, u.QueueID})
+			}
 		}
 	}
 	if !sorted {
@@ -72,9 +95,19 @@ func freshParticipantRows(u MatchUpload) ([][]any, [][]any, []byte, bool, error)
 	return participants, augments, arcGz, complete, nil
 }
 
+var compactStorage = os.Getenv("HAIDOU_COMPACT_STORAGE") == "1"
+
 func copyParticipantRows(ctx context.Context, tx pgx.Tx, participants, augments, archives [][]any) error {
 	columns := []string{"game_id", "puuid", "game_created_at", "champion_id", "is_win", "kills", "deaths", "assists", "damage_to_champions", "damage_taken", "gold_earned", "healing", "fingerprint", "platform_id", "patch", "queue_id", "items", "payload", "data_complete", "detail_version", "kill_participation", "healing_to_teammates", "shielding_to_teammates", "crowd_control_seconds", "team_id", "player_name", "player_tag"}
-	if _, err := tx.CopyFrom(ctx, pgx.Identifier{"match_participants"}, columns, pgx.CopyFromRows(participants)); err != nil {
+	target := pgx.Identifier{"match_participants"}
+	if compactStorage {
+		target = pgx.Identifier{"capacity", "incoming"}
+		columns = append(columns, "slots")
+		if len(augments) != 0 {
+			return ErrConflict
+		}
+	}
+	if _, err := tx.CopyFrom(ctx, target, columns, pgx.CopyFromRows(participants)); err != nil {
 		return err
 	}
 	if len(augments) > 0 {

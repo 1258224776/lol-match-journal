@@ -87,7 +87,7 @@ func (h *httpHandler) claim(w http.ResponseWriter, r *http.Request) {
 		"job":                     job,
 		"batch_format":            "fields-v1",
 		"supported_batch_formats": []string{CompactSyncBatchFormat, CompactSyncBatchFormatV2},
-		"max_batch_size":          15,
+		"max_batch_size":          25,
 	})
 }
 func (h *httpHandler) identity(w http.ResponseWriter, r *http.Request, j SyncJob) {

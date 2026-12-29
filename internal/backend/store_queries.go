@@ -54,7 +54,7 @@ func (s *Store) ListMatches(ctx context.Context, f MatchFilter) (MatchPage, erro
 		}
 		before, beforeID = c.At, c.ID
 	}
-	rows, err := s.Pool.Query(ctx, `SELECT row_to_json(r) FROM (
+	query := `SELECT row_to_json(r) FROM (
   SELECT m.game_id,m.platform_id,m.raw_game_id,m.game_created_at,m.duration_seconds,m.queue_id,m.mode AS mode_class,m.patch,m.game_version_raw,m.data_complete,m.detail_version,
    p.champion_id,p.is_win,p.kills,p.deaths,p.assists,p.damage_to_champions,p.damage_taken,p.gold_earned,p.healing,p.items,
    jsonb_build_object('augments', COALESCE((
@@ -64,10 +64,35 @@ func (s *Store) ListMatches(ctx context.Context, f MatchFilter) (MatchPage, erro
   FROM match_participants p JOIN matches m ON m.game_id=p.game_id
   WHERE p.platform_id=$1 AND p.puuid=$2 AND p.queue_id=$3
    AND m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3
+   AND COALESCE(m.duration_seconds,0)>=240
    AND ($4='' OR m.patch LIKE replace($4,'*','%'))
    AND ($5::timestamptz IS NULL OR (p.game_created_at,p.game_id)<($5,$6))
    AND ($8::integer=0 OR p.champion_id=$8)
-  ORDER BY p.game_created_at DESC,p.game_id DESC LIMIT $7) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch, before, beforeID, f.Limit+1, f.ChampionID)
+  ORDER BY p.game_created_at DESC,p.game_id DESC LIMIT $7) r`
+	if compactStorage {
+		// Keep the ordered history scan on the outer side so LIMIT can stop early.
+		query = `SELECT row_to_json(r) FROM (
+  SELECT m.game_id,m.platform_id,m.raw_game_id,m.game_created_at,m.duration_seconds,m.queue_id,m.mode AS mode_class,m.patch,m.game_version_raw,m.data_complete,m.detail_version,
+   p.champion_id,p.is_win,p.kills,p.deaths,p.assists,p.damage_to_champions,p.damage_taken,p.gold_earned,p.healing,p.items,
+   jsonb_build_object('augments', COALESCE((
+    SELECT jsonb_agg(jsonb_build_object('slot',a.slot,'augment_id',a.augment_id) ORDER BY a.slot)
+    FROM unnest(p.slots) WITH ORDINALITY AS a(augment_id,slot) WHERE a.augment_id IS NOT NULL
+   ),'[]'::jsonb)) AS payload
+  FROM (
+    SELECT player_id,game_id,game_created_at FROM capacity.participants
+    WHERE player_id=(SELECT player_id FROM capacity.players WHERE platform_id=$1 AND puuid=$2) AND queue_id=(SELECT $3::integer OFFSET 0)
+      AND ($5::timestamptz IS NULL OR (game_created_at,game_id)<($5,$6))
+      AND ($8::integer=0 OR champion_id=$8)
+    ORDER BY game_created_at DESC,game_id DESC OFFSET 0
+  ) h
+  JOIN LATERAL (SELECT * FROM matches WHERE game_id=h.game_id OFFSET 0) m ON true
+  JOIN LATERAL (SELECT * FROM capacity.participants WHERE game_id=h.game_id AND player_id=h.player_id OFFSET 0) p ON true
+  WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3
+   AND COALESCE(m.duration_seconds,0)>=240
+   AND ($4='' OR m.patch LIKE replace($4,'*','%'))
+  ORDER BY h.game_created_at DESC,h.game_id DESC LIMIT $7) r`
+	}
+	rows, err := s.Pool.Query(ctx, query, a.PlatformID, a.PUUID, f.QueueID, f.Patch, before, beforeID, f.Limit+1, f.ChampionID)
 	if err != nil {
 		return result, err
 	}
@@ -191,7 +216,7 @@ func (s *Store) Profile(ctx context.Context, f MatchFilter) (json.RawMessage, er
    avg(p.healing*60.0/m.duration_seconds) AS healing_per_minute,
    min(m.game_created_at) AS earliest_match,max(m.game_created_at) AS latest_match
   FROM matches m JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2
-  WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&b)
+  WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND COALESCE(m.duration_seconds,0)>=240 AND ($4='' OR m.patch LIKE replace($4,'*','%'))) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&b)
 	if err != nil {
 		return nil, err
 	}
@@ -209,7 +234,7 @@ func (s *Store) Profile(ctx context.Context, f MatchFilter) (json.RawMessage, er
  SELECT p.champion_id,count(*) AS games,count(*) FILTER(WHERE p.is_win) AS wins,
  count(p.is_win) AS decided_games,max(m.game_created_at) AS latest_match
  FROM matches m JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2
- WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
+ WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND COALESCE(m.duration_seconds,0)>=240 AND ($4='' OR m.patch LIKE replace($4,'*','%'))
  GROUP BY p.champion_id) r`, a.PlatformID, a.PUUID, f.QueueID, f.Patch).Scan(&champions)
 	if err != nil {
 		return nil, err
@@ -304,7 +329,7 @@ func (s *Store) Patches(ctx context.Context, user, account string, queue int) ([
 	result := []string{}
 	query := `SELECT patch FROM (
   SELECT DISTINCT m.patch FROM matches m JOIN match_participants p ON p.game_id=m.game_id AND p.puuid=$2
-  WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3
+  WHERE m.schema_version=2 AND m.platform_id=$1 AND m.queue_id=$3 AND COALESCE(m.duration_seconds,0)>=240
  ) r ORDER BY CASE WHEN patch='unknown' THEN 1 ELSE 0 END,
  CASE WHEN patch<>'unknown' THEN split_part(patch,'.',1)::integer END DESC,
  CASE WHEN patch<>'unknown' THEN split_part(patch,'.',2)::integer END DESC`

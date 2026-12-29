@@ -1,0 +1,244 @@
+/* 2026 Hextech Annual Summary — Homepage A+C Entry (First-visit Comic Modal + Corner Capsule) */
+@font-face {
+  font-family: AnnualEntryDisplay;
+  src: url("fonts/entry-smiley.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: AnnualEntryComic;
+  src: url("fonts/annual-comic-bangers.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+
+.ha-backdrop {
+  position: fixed; inset: 0; z-index: 950;
+  background: rgba(6, 8, 16, 0.72);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+  opacity: 0; pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+.ha-backdrop.is-open { opacity: 1; pointer-events: auto; }
+
+.ha-modal {
+  position: relative; width: min(468px, 100%);
+  background: #0c1022; color: #f6f7fb;
+  border: 3px solid #05060b;
+  outline: 2.5px solid #d2ff1a;
+  box-shadow: 10px 10px 0 #ff2a85, -4px -4px 0 #00e5ff;
+  overflow: hidden;
+  transform: scale(0.92) translateY(18px) rotate(-1deg);
+  transition: transform 0.34s cubic-bezier(0.22, 1.38, 0.36, 1);
+  font-family: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+.ha-backdrop.is-open .ha-modal { transform: scale(1) translateY(0) rotate(0deg); }
+
+.ha-hero {
+  position: relative; height: 196px; overflow: hidden; background: #070912;
+  border-bottom: 3px solid #05060b;
+}
+.ha-hero img {
+  width: 100%; height: 100%; object-fit: cover; object-position: center 18%;
+  filter: saturate(1.2) contrast(1.1);
+}
+.ha-hero::after {
+  content: ""; position: absolute; inset: 0;
+  background:
+    radial-gradient(rgba(210, 255, 26, 0.22) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(7, 9, 18, 0.14) 0%, rgba(12, 16, 34, 0.88) 100%);
+  background-size: 7px 7px, auto;
+}
+.ha-close {
+  position: absolute; top: 12px; right: 12px; z-index: 4;
+  width: 34px; height: 34px; border: 2px solid #05060b;
+  background: rgba(12, 16, 34, 0.86); color: #fff;
+  font-size: 20px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+  box-shadow: 3px 3px 0 #05060b;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+.ha-close:hover { background: #d2ff1a; color: #05060b; transform: translate(-1px, -1px); }
+
+.ha-tape {
+  position: absolute; left: 16px; top: 14px; z-index: 3;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 4px 12px 4px 6px;
+  background: #f7f4e8; color: #05060b;
+  border: 2px solid #05060b; box-shadow: 4px 4px 0 #d2ff1a;
+  transform: skewX(-8deg);
+}
+.ha-tape b {
+  padding: 2px 7px; background: #05060b; color: #d2ff1a;
+  font: 400 13px/1 AnnualEntryComic, Impact, sans-serif; letter-spacing: 0.08em;
+}
+.ha-tape span {
+  font-family: AnnualEntryDisplay, "Noto Sans SC", sans-serif;
+  font-size: 13px; color: #05060b;
+}
+
+.ha-countdown {
+  position: absolute; right: 14px; bottom: 12px; z-index: 3;
+  padding: 4px 10px;
+  background: #ff2a85; color: #fff;
+  border: 2px solid #05060b; box-shadow: 3px 3px 0 #05060b;
+  font-size: 12px; font-weight: 800; letter-spacing: 0.04em;
+}
+.ha-hero-title {
+  position: absolute; left: 18px; bottom: 10px; z-index: 3;
+  margin: 0; font-family: AnnualEntryDisplay, "Noto Sans SC", sans-serif;
+  font-size: 38px; font-weight: 400; line-height: 1; color: #fff;
+  text-shadow: 3px 3px 0 #05060b, 6px 6px 0 #ff2a85;
+}
+.ha-hero-title em { font-style: normal; color: #d2ff1a; }
+
+.ha-body { padding: 18px 20px 20px; }
+.ha-lead {
+  margin: 0 0 12px; font-size: 14.5px; line-height: 1.6; color: rgba(240, 244, 255, 0.9);
+}
+.ha-sync-note {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 12px; margin-bottom: 16px;
+  background: rgba(0, 229, 255, 0.1);
+  border: 1.5px solid rgba(0, 229, 255, 0.42);
+  font-size: 12.5px; color: #d6f7ff; line-height: 1.45;
+}
+.ha-sync-note i {
+  flex: none; font-style: normal; font-weight: 900; color: #05060b;
+  background: #00e5ff; padding: 1px 6px; font-size: 11px;
+}
+.ha-actions { display: flex; gap: 10px; }
+.ha-btn-primary {
+  flex: 1.35; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 12px 16px; text-decoration: none; cursor: pointer;
+  background: #d2ff1a; color: #05060b;
+  border: 2.5px solid #05060b; box-shadow: 4px 4px 0 #00e5ff;
+  font-family: AnnualEntryDisplay, "Noto Sans SC", sans-serif;
+  font-size: 18px; letter-spacing: 0.05em;
+  transition: transform 0.14s cubic-bezier(0.22, 1.38, 0.36, 1), box-shadow 0.14s;
+}
+.ha-btn-primary:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 #ff2a85; }
+.ha-btn-secondary {
+  flex: 1; display: inline-flex; align-items: center; justify-content: center;
+  padding: 11px 12px; cursor: pointer;
+  background: #171e38; color: #f7f4e8;
+  border: 2.5px solid #05060b; outline: 1.5px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 4px 4px 0 #05060b;
+  font-family: AnnualEntryDisplay, "Noto Sans SC", sans-serif;
+  font-size: 15.5px; letter-spacing: 0.04em;
+  transition: transform 0.14s, outline-color 0.14s;
+}
+.ha-btn-secondary:hover { transform: translate(-1px, -1px); outline-color: #d2ff1a; }
+
+/* Bottom-Right Floating Comic Capsule (docked after dismissing modal or on repeat visits) */
+.ha-capsule-wrap {
+  position: fixed; right: 22px; bottom: 22px; z-index: 880;
+  display: flex; align-items: center;
+  transform: translateY(20px) scale(0.92); opacity: 0; pointer-events: none;
+  transition: transform 0.32s cubic-bezier(0.22, 1.38, 0.36, 1), opacity 0.24s ease;
+}
+.ha-capsule-wrap.is-visible { transform: translateY(0) scale(1); opacity: 1; pointer-events: auto; }
+
+.ha-capsule {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 7px 14px 7px 8px; text-decoration: none;
+  background: #0c1022; color: #fff;
+  border: 2.5px solid #05060b; outline: 2px solid #d2ff1a;
+  box-shadow: 5px 5px 0 #ff2a85;
+  transition: transform 0.15s cubic-bezier(0.22, 1.38, 0.36, 1), box-shadow 0.15s;
+}
+.ha-capsule:hover { transform: translate(-2px, -3px); box-shadow: 7px 7px 0 #00e5ff; }
+.ha-capsule-avatar {
+  position: relative; width: 34px; height: 34px; flex: none;
+  border: 2px solid #d2ff1a; overflow: hidden; background: #05060b;
+}
+.ha-capsule-avatar img { width: 100%; height: 100%; object-fit: cover; object-position: center 15%; }
+.ha-capsule-text { display: flex; flex-direction: column; line-height: 1.15; }
+.ha-capsule-text b {
+  font-family: AnnualEntryDisplay, "Noto Sans SC", sans-serif;
+  font-size: 16px; font-weight: 400; color: #fff; letter-spacing: 0.04em;
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.ha-capsule-tag {
+  font-family: "Noto Sans SC", sans-serif; font-size: 10px; font-weight: 900;
+  padding: 1px 5px; background: #d2ff1a; color: #05060b;
+}
+.ha-capsule-text small { font-size: 11px; color: rgba(214, 224, 255, 0.78); margin-top: 2px; }
+.ha-capsule-arrow {
+  font: 400 18px/1 AnnualEntryComic, Impact, sans-serif; color: #d2ff1a;
+  margin-left: 2px;
+}
+
+.ha-capsule-hide {
+  position: absolute; top: -10px; right: -10px;
+  width: 22px; height: 22px; border-radius: 50%;
+  background: #05060b; color: #fff; border: 1.5px solid rgba(255, 255, 255, 0.45);
+  font-size: 13px; line-height: 1; cursor: pointer;
+  display: grid; place-items: center;
+  opacity: 0; transition: opacity 0.18s, background 0.15s, color 0.15s;
+}
+.ha-capsule-wrap:hover .ha-capsule-hide,
+.ha-capsule-hide:focus-visible { opacity: 1; }
+.ha-capsule-hide:hover { background: #ff2a85; color: #fff; border-color: #05060b; }
+
+/* Topbar Bilibili-style special-font seasonal nav link (✦ 2026年报) */
+.desktop-nav .ha-topbar-annual {
+  position: relative;
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 5px 10px 6px; margin-left: 4px;
+  text-decoration: none; white-space: nowrap;
+  font-family: AnnualEntryDisplay, "Noto Sans SC", sans-serif;
+  font-size: 16.5px; font-weight: 400; letter-spacing: 0.05em;
+  color: #090b12 !important; background: transparent !important; border: 0 !important;
+  transition: transform 0.16s cubic-bezier(0.22, 1.38, 0.36, 1), color 0.16s;
+}
+.desktop-nav .ha-topbar-annual::before {
+  content: ""; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 7px; z-index: 0;
+  background: #d2ff1a; transform: skewX(-14deg);
+  transition: height 0.16s ease, background 0.16s ease;
+}
+.desktop-nav .ha-topbar-annual > * { position: relative; z-index: 1; }
+.desktop-nav .ha-topbar-annual .ha-tb-spark {
+  font-style: normal; font-size: 13px; color: #ff2a85;
+  display: inline-block; animation: haSparkSpin 3.2s ease-in-out infinite;
+}
+.desktop-nav .ha-topbar-annual .ha-tb-year {
+  font: 400 15px/1 AnnualEntryComic, Impact, sans-serif;
+  letter-spacing: 0.04em; color: #ff2a85; margin-right: 1px;
+  text-shadow: 1px 1px 0 rgba(5, 6, 11, 0.16);
+}
+.desktop-nav .ha-topbar-annual .ha-tb-dot {
+  width: 6px; height: 6px; border-radius: 50%;
+  background: #ff2a85; align-self: flex-start; margin-top: 2px;
+  box-shadow: 0 0 0 2px rgba(255, 42, 133, 0.22);
+}
+.desktop-nav .ha-topbar-annual:hover {
+  transform: translateY(-1.5px) scale(1.04);
+}
+.desktop-nav .ha-topbar-annual:hover::before {
+  height: 11px; background: #d2ff1a;
+}
+@keyframes haSparkSpin {
+  0%, 100% { transform: scale(1) rotate(0deg); }
+  50% { transform: scale(1.22) rotate(16deg); }
+}
+
+/* Sidebar nav highlight pill */
+.ha-nav-annual .ha-nav-badge {
+  display: inline-block; margin-left: 6px; padding: 1px 6px;
+  background: #d2ff1a; color: #05060b; border: 1.5px solid #05060b;
+  font-size: 10.5px; font-weight: 900; vertical-align: 1px;
+}
+
+@media (max-width: 820px) {
+  .ha-capsule-wrap { right: 12px; bottom: 72px; }
+  .ha-capsule-hide { opacity: 1; }
+  .ha-hero { height: 162px; }
+  .ha-hero-title { font-size: 32px; }
+  .ha-actions { flex-direction: column; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ha-backdrop, .ha-modal, .ha-capsule-wrap, .ha-btn-primary, .ha-capsule { transition: none !important; }
+}
